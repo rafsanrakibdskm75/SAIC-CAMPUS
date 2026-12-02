@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — SAIC CAMPUS</title>
+  <link rel="stylesheet" href="/assets/styles.css?v=2" />
+</head>
+<body class="auth-page">
+  <div class="auth-card">
+    <a href="/" class="brand" style="margin-bottom:22px;">
+      <span class="brand-badge">SC</span>
+      <span>
+        <span style="display:block;font-size:15px;letter-spacing:.08em;">SAIC CAMPUS</span>
+        <span style="display:block;font-size:11.5px;color:var(--saic-muted);font-weight:500;">Student, Teacher &amp; Admin Sign In</span>
+      </span>
+    </a>
+
+    <h1 style="margin:0 0 6px;font-size:22px;letter-spacing:-.02em;">Welcome back</h1>
+    <p id="login-subtitle" style="margin:0 0 20px;font-size:13.5px;color:var(--saic-muted);">
+      Sign in with your SAIC CAMPUS email and password to access your portal.
+    </p>
+
+    <form id="login-form" style="display:flex;flex-direction:column;gap:14px;">
+      <div>
+        <label for="email" style="font-size:12.5px;font-weight:600;display:block;margin-bottom:5px;">Campus Email</label>
+        <input type="email" id="email" autocomplete="email" required placeholder="you@saiccampus.edu.bd" />
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+          <label for="password" style="font-size:12.5px;font-weight:600;">Password</label>
+          <a href="/forgot-password" style="font-size:12px;color:var(--saic-primary);font-weight:600;">Forgot password?</a>
+        </div>
+        <div style="position:relative;">
+          <input type="password" id="password" autocomplete="current-password" required placeholder="••••••••" style="padding-right:64px;" />
+          <button
+            type="button"
+            id="toggle-pw"
+            style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:12px;font-weight:600;color:var(--saic-muted);cursor:pointer;padding:4px 8px;"
+          >Show</button>
+        </div>
+      </div>
+
+      <div id="err-box" class="alert alert-err" style="display:none;margin:0;"></div>
+
+      <button type="submit" class="btn btn-primary" id="submit-btn" style="width:100%;border-radius:10px;padding:12px;">
+        Sign In to SAIC CAMPUS
+      </button>
+    </form>
+
+    <div style="margin-top:18px;padding:12px 14px;border-radius:10px;background:var(--saic-surface-alt);font-size:12.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+      <span style="color:var(--saic-muted);">New student at SAIC?</span>
+      <a href="/register" style="color:var(--saic-primary);font-weight:700;">Register Free →</a>
+    </div>
+
+    <div style="margin-top:14px;display:flex;justify-content:space-between;font-size:12.5px;color:var(--saic-muted);gap:8px;flex-wrap:wrap;">
+      <a href="/board-results" style="font-weight:500;">Diploma Board Results (BTEB)</a>
+      <a href="/privacy">Privacy</a>
+    </div>
+
+    <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--saic-border);display:flex;justify-content:space-between;font-size:12px;color:var(--saic-muted);">
+      <a href="/">← Back to Campus Home</a>
+      <a href="/terms">Security &amp; Terms</a>
+    </div>
+  </div>
+
+  <script>
+    const nextParam = new URLSearchParams(window.location.search).get('next') || '';
+    if (nextParam.startsWith('/portal')) {
+      document.getElementById('login-subtitle').textContent =
+        'Sign in to continue to your Student / Teacher Web Portal.';
+    } else if (nextParam.startsWith('/admin')) {
+      document.getElementById('login-subtitle').textContent =
+        'Sign in with an administrator account to open the Admin Portal.';
+    } else if (nextParam.startsWith('/security')) {
+      document.getElementById('login-subtitle').textContent =
+        'Sign in to manage your password and active sessions.';
+    } else if (nextParam.startsWith('/verify-email')) {
+      document.getElementById('login-subtitle').textContent =
+        'Sign in to verify your SAIC CAMPUS email address.';
+    }
+
+    const pwInput = document.getElementById('password');
+    const toggleBtn = document.getElementById('toggle-pw');
+    toggleBtn.addEventListener('click', () => {
+      const hidden = pwInput.type === 'password';
+      pwInput.type = hidden ? 'text' : 'password';
+      toggleBtn.textContent = hidden ? 'Hide' : 'Show';
+    });
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submit-btn');
+      const errBox = document.getElementById('err-box');
+      errBox.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+      try {
+        const res = await fetch('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('email').value.trim(),
+            password: pwInput.value,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json?.error?.message || 'Sign in failed');
+        }
+        localStorage.setItem('saic_access_token', json.data.accessToken);
+        localStorage.setItem('saic_refresh_token', json.data.refreshToken);
+        localStorage.setItem('saic_user', JSON.stringify(json.data.user));
+        const roles = json.data.user?.roles || [];
+        const isAdmin = roles.includes('SUPER_ADMIN') || roles.includes('ADMIN');
+        const safeNext = nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : '';
+        window.location.href = safeNext || (isAdmin ? '/admin' : '/portal');
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In to SAIC CAMPUS';
+      }
+    });
+  </script>
+</body>
+</html>

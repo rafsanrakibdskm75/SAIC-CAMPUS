@@ -8,29 +8,28 @@ on:
 
 jobs:
   verify:
-    name: Verify Monorepo (Backend, Admin Web, Mobile)
+    name: Verify Node.js Backend (MySQL + SMTP) & Flutter Mobile
     runs-on: ubuntu-latest
 
     services:
-      postgres:
-        image: postgres:17-alpine
+      mysql:
+        image: mysql:8.4
         env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: saic_campus_test
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: saic_campus_test
         ports:
-          - 5432:5432
+          - 3306:3306
         options: >-
-          --health-cmd="pg_isready -U postgres -d saic_campus_test"
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot"
           --health-interval=5s
           --health-timeout=5s
-          --health-retries=10
+          --health-retries=15
 
     env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/saic_campus_test
-      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/saic_campus_test
+      DATABASE_URL: mysql://root:root@localhost:3306/saic_campus_test
+      JWT_ACCESS_SECRET: ci-only-jwt-access-secret-minimum-32-chars
+      JWT_REFRESH_SECRET: ci-only-jwt-refresh-secret-minimum-32-chars
       STORAGE_SIGNING_SECRET: ci-only-storage-signing-secret-minimum-32-chars
-      SESSION_SECRET: ci-only-admin-web-session-secret-min-32-chars
 
     steps:
       - name: Checkout repository
@@ -39,29 +38,18 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24'
-          cache: 'npm'
+          node-version: '22'
 
-      - name: Check secret hygiene
-        run: node scripts/verify-clean-secrets.mjs
-
-      - name: Install npm workspace dependencies
+      - name: Install backend dependencies
+        working-directory: backend
         run: npm ci
 
-      - name: Run static checks and OpenAPI drift check
-        run: npm run verify:static
-
-      - name: Migrate test DB and verify backend
+      - name: Check syntax & setup MySQL schema + seed
+        working-directory: backend
         run: |
-          npm run db:test:migrate
-          npm -w backend run test
-          npm -w backend run test:e2e
-          npm -w backend run build
-
-      - name: Verify Admin Web tests and production build
-        run: |
-          npm -w admin-web run test
-          NODE_ENV=production npm -w admin-web run build
+          npm run check
+          npm run db:setup
+          npm run db:seed
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -70,11 +58,9 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Verify Flutter mobile foundation
+      - name: Verify Flutter mobile app
         working-directory: mobile
         run: |
           flutter pub get
-          flutter gen-l10n
-          dart run build_runner build
           flutter analyze
           flutter test

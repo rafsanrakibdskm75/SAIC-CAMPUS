@@ -1,0 +1,470 @@
+-- SAIC CAMPUS — Complete MySQL 8 / MariaDB Schema
+-- Charset: utf8mb4, Engine: InnoDB, UTC timestamps (DATETIME(3))
+
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- 1. Academics Hierarchy
+CREATE TABLE IF NOT EXISTS institutions (
+  id CHAR(36) PRIMARY KEY,
+  code VARCHAR(32) NOT NULL UNIQUE,
+  name VARCHAR(200) NOT NULL,
+  short_name VARCHAR(64) NOT NULL,
+  timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Dhaka',
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS programs (
+  id CHAR(36) PRIMARY KEY,
+  institution_id CHAR(36) NOT NULL,
+  code VARCHAR(32) NOT NULL UNIQUE,
+  name VARCHAR(160) NOT NULL,
+  degree_level ENUM('DIPLOMA','BSC') NOT NULL,
+  duration_terms INT NOT NULL DEFAULT 8,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  CONSTRAINT fk_programs_institution FOREIGN KEY (institution_id) REFERENCES institutions(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS departments (
+  id CHAR(36) PRIMARY KEY,
+  program_id CHAR(36) NOT NULL,
+  code VARCHAR(32) NOT NULL,
+  name VARCHAR(160) NOT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_dept_program_code (program_id, code),
+  CONSTRAINT fk_departments_program FOREIGN KEY (program_id) REFERENCES programs(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS academic_sessions (
+  id CHAR(36) PRIMARY KEY,
+  program_id CHAR(36) NOT NULL,
+  code VARCHAR(32) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  start_date DATE NULL,
+  end_date DATE NULL,
+  is_current TINYINT(1) NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_session_program_code (program_id, code),
+  CONSTRAINT fk_sessions_program FOREIGN KEY (program_id) REFERENCES programs(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS academic_terms (
+  id CHAR(36) PRIMARY KEY,
+  session_id CHAR(36) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  sequence_order INT NOT NULL DEFAULT 1,
+  is_current TINYINT(1) NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT fk_terms_session FOREIGN KEY (session_id) REFERENCES academic_sessions(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS batches (
+  id CHAR(36) PRIMARY KEY,
+  department_id CHAR(36) NOT NULL,
+  session_id CHAR(36) NOT NULL,
+  code VARCHAR(32) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT fk_batches_department FOREIGN KEY (department_id) REFERENCES departments(id),
+  CONSTRAINT fk_batches_session FOREIGN KEY (session_id) REFERENCES academic_sessions(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS sections (
+  id CHAR(36) PRIMARY KEY,
+  batch_id CHAR(36) NOT NULL,
+  code VARCHAR(32) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  shift VARCHAR(32) NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT fk_sections_batch FOREIGN KEY (batch_id) REFERENCES batches(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS subjects (
+  id CHAR(36) PRIMARY KEY,
+  department_id CHAR(36) NOT NULL,
+  code VARCHAR(32) NOT NULL,
+  name VARCHAR(160) NOT NULL,
+  credit_hours DECIMAL(4,1) NOT NULL DEFAULT 3.0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_subject_dept_code (department_id, code),
+  CONSTRAINT fk_subjects_department FOREIGN KEY (department_id) REFERENCES departments(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS subject_offerings (
+  id CHAR(36) PRIMARY KEY,
+  subject_id CHAR(36) NOT NULL,
+  term_id CHAR(36) NOT NULL,
+  section_id CHAR(36) NOT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_offering_sub_term_sec (subject_id, term_id, section_id),
+  CONSTRAINT fk_offerings_subject FOREIGN KEY (subject_id) REFERENCES subjects(id),
+  CONSTRAINT fk_offerings_term FOREIGN KEY (term_id) REFERENCES academic_terms(id),
+  CONSTRAINT fk_offerings_section FOREIGN KEY (section_id) REFERENCES sections(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 2. Identity & RBAC
+CREATE TABLE IF NOT EXISTS users (
+  id CHAR(36) PRIMARY KEY,
+  email VARCHAR(191) NOT NULL UNIQUE,
+  phone VARCHAR(32) NULL UNIQUE,
+  full_name VARCHAR(160) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  account_status ENUM('INCOMPLETE','PENDING_VERIFICATION','UNDER_REVIEW','VERIFIED','REJECTED','SUSPENDED','DEACTIVATED') NOT NULL DEFAULT 'PENDING_VERIFICATION',
+  token_version INT NOT NULL DEFAULT 1,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  email_verified_at DATETIME(3) NULL,
+  last_login_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX idx_users_status (account_status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS roles (
+  id CHAR(36) PRIMARY KEY,
+  code VARCHAR(48) NOT NULL UNIQUE,
+  name VARCHAR(100) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS permissions (
+  id CHAR(36) PRIMARY KEY,
+  code VARCHAR(64) NOT NULL UNIQUE,
+  description VARCHAR(255) NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS role_permissions (
+  role_id CHAR(36) NOT NULL,
+  permission_id CHAR(36) NOT NULL,
+  PRIMARY KEY (role_id, permission_id),
+  CONSTRAINT fk_rp_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_rp_perm FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_roles (
+  user_id CHAR(36) NOT NULL,
+  role_id CHAR(36) NOT NULL,
+  PRIMARY KEY (user_id, role_id),
+  CONSTRAINT fk_ur_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ur_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_permissions (
+  user_id CHAR(36) NOT NULL,
+  permission_id CHAR(36) NOT NULL,
+  PRIMARY KEY (user_id, permission_id),
+  CONSTRAINT fk_up_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_up_perm FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS refresh_sessions (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL,
+  family_id CHAR(36) NOT NULL,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  user_agent VARCHAR(255) NULL,
+  ip_address VARCHAR(64) NULL,
+  expires_at DATETIME(3) NOT NULL,
+  revoked_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX idx_refresh_user (user_id),
+  INDEX idx_refresh_family (family_id),
+  CONSTRAINT fk_refresh_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS security_tokens (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL,
+  purpose ENUM('PASSWORD_RESET','EMAIL_VERIFY') NOT NULL,
+  code_hash CHAR(64) NOT NULL,
+  expires_at DATETIME(3) NOT NULL,
+  used_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX idx_sec_tok_user_purpose (user_id, purpose, expires_at),
+  CONSTRAINT fk_sec_tok_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 3. Students, Verification & Teachers
+CREATE TABLE IF NOT EXISTS student_profiles (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL UNIQUE,
+  student_id_number VARCHAR(64) NOT NULL,
+  verified_student_id_number VARCHAR(64) NULL UNIQUE,
+  program_id CHAR(36) NOT NULL,
+  department_id CHAR(36) NOT NULL,
+  session_id CHAR(36) NOT NULL,
+  batch_id CHAR(36) NOT NULL,
+  section_id CHAR(36) NOT NULL,
+  current_term_id CHAR(36) NULL,
+  guardian_phone VARCHAR(32) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX idx_student_cohort (department_id, batch_id, section_id),
+  CONSTRAINT fk_sp_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_sp_program FOREIGN KEY (program_id) REFERENCES programs(id),
+  CONSTRAINT fk_sp_department FOREIGN KEY (department_id) REFERENCES departments(id),
+  CONSTRAINT fk_sp_session FOREIGN KEY (session_id) REFERENCES academic_sessions(id),
+  CONSTRAINT fk_sp_batch FOREIGN KEY (batch_id) REFERENCES batches(id),
+  CONSTRAINT fk_sp_section FOREIGN KEY (section_id) REFERENCES sections(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS verification_requests (
+  id CHAR(36) PRIMARY KEY,
+  student_profile_id CHAR(36) NOT NULL,
+  submitted_student_id VARCHAR(64) NOT NULL,
+  college_id_storage_key VARCHAR(255) NOT NULL,
+  status ENUM('PENDING_VERIFICATION','UNDER_REVIEW','VERIFIED','REJECTED') NOT NULL DEFAULT 'PENDING_VERIFICATION',
+  reviewer_user_id CHAR(36) NULL,
+  review_notes TEXT NULL,
+  reviewed_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX idx_verif_status (status, created_at),
+  CONSTRAINT fk_vr_student FOREIGN KEY (student_profile_id) REFERENCES student_profiles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_vr_reviewer FOREIGN KEY (reviewer_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS teacher_profiles (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL UNIQUE,
+  department_id CHAR(36) NOT NULL,
+  employee_code VARCHAR(64) NULL UNIQUE,
+  designation VARCHAR(120) NOT NULL DEFAULT 'Lecturer',
+  qualification VARCHAR(160) NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  CONSTRAINT fk_tp_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_tp_department FOREIGN KEY (department_id) REFERENCES departments(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS teacher_assignments (
+  id CHAR(36) PRIMARY KEY,
+  teacher_profile_id CHAR(36) NOT NULL,
+  subject_offering_id CHAR(36) NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_ta_teacher_offering (teacher_profile_id, subject_offering_id),
+  CONSTRAINT fk_ta_teacher FOREIGN KEY (teacher_profile_id) REFERENCES teacher_profiles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ta_offering FOREIGN KEY (subject_offering_id) REFERENCES subject_offerings(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 4. Routine & Attendance
+CREATE TABLE IF NOT EXISTS routine_entries (
+  id CHAR(36) PRIMARY KEY,
+  subject_offering_id CHAR(36) NOT NULL,
+  teacher_profile_id CHAR(36) NULL,
+  weekday ENUM('SATURDAY','SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY') NOT NULL,
+  start_time VARCHAR(8) NOT NULL,
+  end_time VARCHAR(8) NOT NULL,
+  room_label VARCHAR(64) NULL,
+  status ENUM('DRAFT','PUBLISHED','ARCHIVED') NOT NULL DEFAULT 'DRAFT',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX idx_routine_day_status (weekday, status),
+  CONSTRAINT fk_re_offering FOREIGN KEY (subject_offering_id) REFERENCES subject_offerings(id) ON DELETE CASCADE,
+  CONSTRAINT fk_re_teacher FOREIGN KEY (teacher_profile_id) REFERENCES teacher_profiles(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS routine_exceptions (
+  id CHAR(36) PRIMARY KEY,
+  routine_entry_id CHAR(36) NOT NULL,
+  exception_date DATE NOT NULL,
+  exception_type ENUM('CANCELLED','RESCHEDULED') NOT NULL DEFAULT 'CANCELLED',
+  override_start_time VARCHAR(8) NULL,
+  override_end_time VARCHAR(8) NULL,
+  override_room VARCHAR(64) NULL,
+  reason VARCHAR(255) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT fk_rex_entry FOREIGN KEY (routine_entry_id) REFERENCES routine_entries(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS attendance_sessions (
+  id CHAR(36) PRIMARY KEY,
+  subject_offering_id CHAR(36) NOT NULL,
+  teacher_user_id CHAR(36) NOT NULL,
+  session_date DATE NOT NULL,
+  notes TEXT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX idx_att_offering_date (subject_offering_id, session_date),
+  CONSTRAINT fk_as_offering FOREIGN KEY (subject_offering_id) REFERENCES subject_offerings(id) ON DELETE CASCADE,
+  CONSTRAINT fk_as_teacher FOREIGN KEY (teacher_user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS attendance_records (
+  id CHAR(36) PRIMARY KEY,
+  session_id CHAR(36) NOT NULL,
+  student_profile_id CHAR(36) NOT NULL,
+  status ENUM('PRESENT','ABSENT','LATE','EXCUSED') NOT NULL,
+  remarks VARCHAR(255) NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_att_session_student (session_id, student_profile_id),
+  CONSTRAINT fk_ar_session FOREIGN KEY (session_id) REFERENCES attendance_sessions(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ar_student FOREIGN KEY (student_profile_id) REFERENCES student_profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 5. Notices, Materials & Assignments
+CREATE TABLE IF NOT EXISTS notices (
+  id CHAR(36) PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL,
+  priority ENUM('LOW','NORMAL','HIGH','URGENT') NOT NULL DEFAULT 'NORMAL',
+  status ENUM('DRAFT','PUBLISHED','ARCHIVED') NOT NULL DEFAULT 'DRAFT',
+  audience_type ENUM('INSTITUTION','ROLE','PROGRAM','DEPARTMENT','SESSION','BATCH','SECTION') NOT NULL DEFAULT 'INSTITUTION',
+  target_role VARCHAR(48) NULL,
+  target_id CHAR(36) NULL,
+  attachment_storage_key VARCHAR(255) NULL,
+  attachment_name VARCHAR(200) NULL,
+  created_by_user_id CHAR(36) NOT NULL,
+  published_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX idx_notices_status_pub (status, published_at),
+  CONSTRAINT fk_notices_author FOREIGN KEY (created_by_user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS study_materials (
+  id CHAR(36) PRIMARY KEY,
+  subject_offering_id CHAR(36) NOT NULL,
+  uploaded_by_user_id CHAR(36) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  description TEXT NULL,
+  file_storage_key VARCHAR(255) NOT NULL,
+  file_name VARCHAR(200) NOT NULL,
+  status ENUM('DRAFT','PUBLISHED','ARCHIVED') NOT NULL DEFAULT 'PUBLISHED',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT fk_mat_offering FOREIGN KEY (subject_offering_id) REFERENCES subject_offerings(id) ON DELETE CASCADE,
+  CONSTRAINT fk_mat_author FOREIGN KEY (uploaded_by_user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS assignments (
+  id CHAR(36) PRIMARY KEY,
+  subject_offering_id CHAR(36) NOT NULL,
+  created_by_user_id CHAR(36) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  instructions TEXT NOT NULL,
+  due_at DATETIME(3) NOT NULL,
+  max_marks DECIMAL(6,2) NOT NULL DEFAULT 100.00,
+  attachment_storage_key VARCHAR(255) NULL,
+  status ENUM('DRAFT','PUBLISHED','ARCHIVED') NOT NULL DEFAULT 'PUBLISHED',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT fk_asgn_offering FOREIGN KEY (subject_offering_id) REFERENCES subject_offerings(id) ON DELETE CASCADE,
+  CONSTRAINT fk_asgn_author FOREIGN KEY (created_by_user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS assignment_submissions (
+  id CHAR(36) PRIMARY KEY,
+  assignment_id CHAR(36) NOT NULL,
+  student_profile_id CHAR(36) NOT NULL,
+  text_content TEXT NULL,
+  file_storage_key VARCHAR(255) NULL,
+  file_name VARCHAR(200) NULL,
+  status ENUM('SUBMITTED','LATE','REVIEWED','GRADED') NOT NULL DEFAULT 'SUBMITTED',
+  marks_awarded DECIMAL(6,2) NULL,
+  feedback TEXT NULL,
+  submitted_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  graded_at DATETIME(3) NULL,
+  UNIQUE KEY uq_sub_asgn_student (assignment_id, student_profile_id),
+  CONSTRAINT fk_sub_asgn FOREIGN KEY (assignment_id) REFERENCES assignments(id) ON DELETE CASCADE,
+  CONSTRAINT fk_sub_student FOREIGN KEY (student_profile_id) REFERENCES student_profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 6. Grading, Exams & Results
+CREATE TABLE IF NOT EXISTS grading_scales (
+  id CHAR(36) PRIMARY KEY,
+  program_id CHAR(36) NULL,
+  name VARCHAR(120) NOT NULL,
+  bands_json JSON NOT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT fk_gs_program FOREIGN KEY (program_id) REFERENCES programs(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exams (
+  id CHAR(36) PRIMARY KEY,
+  subject_offering_id CHAR(36) NOT NULL,
+  grading_scale_id CHAR(36) NULL,
+  title VARCHAR(160) NOT NULL,
+  exam_date DATE NULL,
+  max_marks DECIMAL(6,2) NOT NULL DEFAULT 100.00,
+  status ENUM('DRAFT','IN_REVIEW','PUBLISHED','ARCHIVED') NOT NULL DEFAULT 'DRAFT',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT fk_exam_offering FOREIGN KEY (subject_offering_id) REFERENCES subject_offerings(id) ON DELETE CASCADE,
+  CONSTRAINT fk_exam_scale FOREIGN KEY (grading_scale_id) REFERENCES grading_scales(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exam_marks (
+  id CHAR(36) PRIMARY KEY,
+  exam_id CHAR(36) NOT NULL,
+  student_profile_id CHAR(36) NOT NULL,
+  marks_obtained DECIMAL(6,2) NOT NULL,
+  grade_letter VARCHAR(8) NULL,
+  grade_point DECIMAL(4,2) NULL,
+  remarks VARCHAR(255) NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_mark_exam_student (exam_id, student_profile_id),
+  CONSTRAINT fk_mark_exam FOREIGN KEY (exam_id) REFERENCES exams(id) ON DELETE CASCADE,
+  CONSTRAINT fk_mark_student FOREIGN KEY (student_profile_id) REFERENCES student_profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 7. Notifications & Audit Logs
+CREATE TABLE IF NOT EXISTS notifications (
+  id CHAR(36) PRIMARY KEY,
+  recipient_user_id CHAR(36) NOT NULL,
+  category VARCHAR(48) NOT NULL DEFAULT 'GENERAL',
+  type VARCHAR(64) NOT NULL DEFAULT 'INFO',
+  title VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL,
+  deep_link_route VARCHAR(255) NULL,
+  is_read TINYINT(1) NOT NULL DEFAULT 0,
+  read_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX idx_notif_user_read (recipient_user_id, is_read, created_at),
+  CONSTRAINT fk_notif_user FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS notification_preferences (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL,
+  category VARCHAR(48) NOT NULL,
+  in_app_enabled TINYINT(1) NOT NULL DEFAULT 1,
+  push_enabled TINYINT(1) NOT NULL DEFAULT 1,
+  email_enabled TINYINT(1) NOT NULL DEFAULT 1,
+  UNIQUE KEY uq_pref_user_cat (user_id, category),
+  CONSTRAINT fk_pref_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS device_tokens (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL,
+  platform ENUM('ANDROID','IOS','WEB') NOT NULL,
+  token VARCHAR(512) NOT NULL UNIQUE,
+  device_label VARCHAR(120) NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT fk_dt_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id CHAR(36) PRIMARY KEY,
+  actor_user_id CHAR(36) NULL,
+  action VARCHAR(100) NOT NULL,
+  entity_type VARCHAR(64) NOT NULL,
+  entity_id VARCHAR(64) NULL,
+  metadata JSON NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX idx_audit_created (created_at),
+  CONSTRAINT fk_audit_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET FOREIGN_KEY_CHECKS = 1;

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Free Student Registration — SAIC CAMPUS</title>
+  <meta name="description" content="Register your free SAIC CAMPUS student account online to access class routines, attendance, study materials, assignments, and results." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#5e7337" />
+  <link rel="stylesheet" href="/assets/styles.css?v=2" />
+</head>
+<body style="padding:28px 16px;">
+  <div class="card" style="max-width:680px;margin:0 auto;padding:32px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+      <a href="/" class="brand">
+        <span class="brand-badge">SC</span>
+        <span>
+          <span style="display:block;font-size:15px;">SAIC CAMPUS</span>
+          <span style="display:block;font-size:11px;color:var(--saic-muted);">Free Student Web Registration</span>
+        </span>
+      </a>
+      <a href="/login" class="btn btn-outline btn-sm">Already registered? Sign In</a>
+    </div>
+
+    <h1 style="margin:0 0 6px;font-size:22px;">Create Your Student Account</h1>
+    <p style="margin:0 0 20px;font-size:13.5px;color:var(--saic-muted);">
+      Use SAIC CAMPUS on the web or mobile app — completely free. Upload your College ID for quick admin verification.
+    </p>
+
+    <form id="reg-form" style="display:flex;flex-direction:column;gap:14px;">
+      <div class="form-row">
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Full Name</label>
+          <input name="fullName" required placeholder="Your full name" />
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">College Student ID / Roll</label>
+          <input name="studentIdNumber" required placeholder="e.g. SIMT-2026-001" />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Email Address</label>
+          <input name="email" type="email" required placeholder="student@example.com" />
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Phone (optional)</label>
+          <input name="phone" placeholder="01XXXXXXXXX" />
+        </div>
+      </div>
+
+      <div>
+        <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Password (minimum 8 characters)</label>
+        <input name="password" type="password" required minlength="8" placeholder="Create a strong password" />
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Program</label>
+          <select name="programId" id="programId" required><option value="">Loading...</option></select>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Department</label>
+          <select name="departmentId" id="departmentId" required><option value="">Select program first</option></select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Session</label>
+          <select name="sessionId" id="sessionId" required><option value="">Select session</option></select>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Batch</label>
+          <select name="batchId" id="batchId" required><option value="">Select batch</option></select>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Section</label>
+          <select name="sectionId" id="sectionId" required><option value="">Select section</option></select>
+        </div>
+      </div>
+
+      <div>
+        <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">College ID Card Image (JPG/PNG/PDF, max 5MB)</label>
+        <input type="file" name="collegeIdImage" accept=".jpg,.jpeg,.png,.webp,.pdf" required />
+      </div>
+
+      <div id="msg-box" style="display:none;margin:0;"></div>
+
+      <button type="submit" class="btn btn-primary" id="submit-btn" style="width:100%;border-radius:10px;">
+        Register &amp; Open Student Portal
+      </button>
+    </form>
+  </div>
+
+  <script>
+    let catalog = { programs: [], departments: [], sessions: [], batches: [], sections: [] };
+    const fill = (id, list, labelFn) => {
+      const el = document.getElementById(id);
+      el.innerHTML = list.length
+        ? list.map((x) => `<option value="${x.id}">${labelFn(x)}</option>`).join('')
+        : '<option value="">Not configured yet</option>';
+    };
+
+    fetch('/api/v1/academics/catalog')
+      .then((r) => r.json())
+      .then((j) => {
+        if (!j?.success) return;
+        catalog = j.data;
+        fill('programId', catalog.programs, (p) => `${p.code} — ${p.name}`);
+        fill('departmentId', catalog.departments, (d) => `${d.code} — ${d.name}`);
+        fill('sessionId', catalog.sessions, (s) => `${s.code} — ${s.name}`);
+        fill('batchId', catalog.batches, (b) => `${b.code} — ${b.name}`);
+        fill('sectionId', catalog.sections, (s) => `${s.code} — ${s.name}`);
+      })
+      .catch(() => {});
+
+    document.getElementById('reg-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submit-btn');
+      const box = document.getElementById('msg-box');
+      btn.disabled = true;
+      btn.textContent = 'Creating account...';
+      box.style.display = 'none';
+      try {
+        const fd = new FormData(e.target);
+        const res = await fetch('/api/v1/auth/register/student', { method: 'POST', body: fd });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json?.error?.message || 'Registration failed');
+        localStorage.setItem('saic_access_token', json.data.accessToken);
+        localStorage.setItem('saic_refresh_token', json.data.refreshToken);
+        localStorage.setItem('saic_user', JSON.stringify(json.data.user));
+        window.location.href = '/portal';
+      } catch (err) {
+        box.className = 'alert alert-err';
+        box.textContent = err.message;
+        box.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Register & Open Student Portal';
+      }
+    });
+  </script>
+</body>
+</html>

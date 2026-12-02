@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BTEB Diploma Board Results Check Online — SAIC CAMPUS</title>
+  <meta name="description" content="Check Bangladesh Technical Education Board (BTEB) Diploma in Engineering, Textile, Agriculture, HSC (BMT), SSC & Dakhil Vocational Board Results instantly by Roll Number & Regulation." />
+  <meta name="keywords" content="BTEB Result, Diploma Board Results, Diploma in Engineering Result 2022 Regulation, BTEB Results Zone, HSC BMT Result, SSC Vocational Result, SAIC CAMPUS" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#5e7337" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="SAIC CAMPUS" />
+  <meta property="og:title" content="BTEB Diploma Board Results Check Online — SAIC CAMPUS" />
+  <meta property="og:description" content="Instant BTEB Diploma & Vocational board result lookup by Roll Number across 20 official BTEB exams — 100% free." />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="BTEB Diploma Board Results — SAIC CAMPUS" />
+  <meta name="twitter:description" content="Check live BTEB Diploma in Engineering & Vocational results by roll number." />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "SAIC CAMPUS BTEB Diploma Board Results Lookup",
+    "applicationCategory": "EducationalApplication",
+    "operatingSystem": "Web",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BDT" }
+  }
+  </script>
+  <link rel="stylesheet" href="/assets/styles.css?v=2" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="/" class="brand">
+        <span class="brand-badge">SC</span>
+        <span>
+          <span style="display:block;font-size:14px;">SAIC CAMPUS</span>
+          <span style="display:block;font-size:11px;color:var(--saic-muted);">Diploma Board Results &amp; BTEB Portal</span>
+        </span>
+      </a>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <a href="/portal" class="btn btn-outline btn-sm">Student / Teacher Portal</a>
+        <a href="/login" class="btn btn-primary btn-sm">Sign In</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container section" style="padding-top:32px;">
+    <div class="eyebrow">BANGLADESH TECHNICAL EDUCATION BOARD (BTEB)</div>
+    <h1 class="section-title">Live Diploma Board Results &amp; Official BTEB Portal</h1>
+    <p class="section-sub">
+      Search your individual BTEB result instantly by Roll Number, Exam &amp; Regulation — or browse the official BTEB websites below, 100% free.
+    </p>
+
+    <div class="card" style="margin-bottom:24px;">
+      <h3 style="margin-bottom:10px;">Instant BTEB Result Lookup</h3>
+      <form id="roll-helper" class="form-row" style="align-items:end;margin-bottom:0;">
+        <div>
+          <label for="bteb-roll" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">BTEB Roll Number (6–10 digits)</label>
+          <input type="text" id="bteb-roll" pattern="\d{6,10}" placeholder="Enter Roll" required />
+        </div>
+        <div>
+          <label for="bteb-exam" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Exam / Curriculum</label>
+          <select id="bteb-exam">
+            <option value="diploma_in_engineering">Diploma in Engineering</option>
+            <option value="ssc_vocational">SSC (Vocational)</option>
+            <option value="dakhil_vocational">Dakhil (Vocational)</option>
+            <option value="diploma_in_engineering_army">Diploma in Engineering (Army)</option>
+            <option value="diploma_in_engineering_naval">Diploma in Engineering (Naval)</option>
+            <option value="diploma_in_textile_engineering">Diploma in Textile Engineering</option>
+            <option value="diploma_in_tourism_and_hospitality">Diploma in Tourism And Hospitality</option>
+            <option value="diploma_in_agriculture">Diploma in Agriculture</option>
+            <option value="diploma_in_fisheries">Diploma in Fisheries</option>
+            <option value="diploma_in_forestry">Diploma in Forestry</option>
+            <option value="diploma_in_livestock">Diploma in Livestock</option>
+            <option value="certificate_in_marine_trade">Certificate In Marine Trade</option>
+            <option value="diploma_in_medical_technology">Diploma in Medical Technology</option>
+            <option value="hsc_bm">HSC (BMT)</option>
+            <option value="hsc_vocational">HSC (Vocational)</option>
+            <option value="advanced_certificate_course">Advanced Certificate Course</option>
+            <option value="national_skill_standard_basic_certificate_course">National Skill Standard Basic Certificate Course</option>
+            <option value="one_year_certificate_course">One Year Certificate Course</option>
+            <option value="diploma_in_commerce">Diploma in Commerce</option>
+            <option value="certificate_in_medical_ultrasound">Certificate In Medical Ultrasound</option>
+          </select>
+        </div>
+        <div>
+          <label for="bteb-reg" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Regulation</label>
+          <select id="bteb-reg">
+            <option value="2022">2022 Regulation</option>
+            <option value="2016">2016 Regulation</option>
+            <option value="2010">2010 Regulation</option>
+            <option value="0">None (0 — BMT / Certificate)</option>
+          </select>
+        </div>
+        <div>
+          <button type="submit" id="lookup-btn" class="btn btn-primary" style="width:100%;border-radius:10px;">Get Board Result</button>
+        </div>
+      </form>
+      <div id="result-output" style="margin-top:16px;"></div>
+    </div>
+
+    <div class="card" style="margin-bottom:24px;">
+      <h3 style="margin-bottom:6px;">All Supported BTEB Board Exams (20)</h3>
+      <p style="margin-bottom:14px;">Click any exam below to select it in the lookup form above.</p>
+      <div id="exam-list-grid" class="grid-2" style="gap:8px 24px;"></div>
+    </div>
+
+    <div class="grid-3" style="margin-bottom:24px;">
+      <div class="card card-hover">
+        <h3>Official BTEB Website</h3>
+        <p style="margin-bottom:14px;">Notices, academic calendar, exam routines, and official PDF publications from BTEB.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="loadBoardSite('https://bteb.gov.bd', 'Official BTEB Website (bteb.gov.bd)')">Load Below</button>
+          <a href="https://bteb.gov.bd" target="_blank" rel="noreferrer" class="btn btn-outline btn-sm">Open New Tab ↗</a>
+        </div>
+      </div>
+      <div class="card card-hover">
+        <h3>BTEB Results Zone</h3>
+        <p style="margin-bottom:14px;">Direct web view of BTEB Results Zone for individual &amp; institute results.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="loadBoardSite('https://btebresultszone.com/results', 'BTEB Results Zone')">Load Below</button>
+          <a href="https://btebresultszone.com/results" target="_blank" rel="noreferrer" class="btn btn-outline btn-sm">Open New Tab ↗</a>
+        </div>
+      </div>
+      <div class="card card-hover">
+        <h3>BTEB Admission Portal</h3>
+        <p style="margin-bottom:14px;">Official Diploma admission portal, registration info, and board circulars.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="loadBoardSite('https://btebadmission.gov.bd', 'BTEB Admission Portal')">Load Below</button>
+          <a href="https://btebadmission.gov.bd" target="_blank" rel="noreferrer" class="btn btn-outline btn-sm">Open New Tab ↗</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="padding:0;overflow:hidden;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 18px;background:var(--saic-surface-alt);border-bottom:1px solid var(--saic-border);">
+        <div>
+          <strong id="viewer-title" style="font-size:14px;">Official BTEB Website (bteb.gov.bd)</strong>
+          <div style="font-size:12px;color:var(--saic-muted);">
+            If a portal blocks iframe embedding in your browser, click <strong>Open Direct ↗</strong>.
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-outline btn-sm" onclick="reloadViewer()">Reload</button>
+          <a id="viewer-external" href="https://bteb.gov.bd" target="_blank" rel="noreferrer" class="btn btn-primary btn-sm">Open Direct ↗</a>
+        </div>
+      </div>
+      <iframe
+        id="board-iframe"
+        src="https://bteb.gov.bd"
+        title="Official BTEB Portal Viewer"
+        style="width:100%;height:640px;border:0;display:block;background:#fff;"
+        referrerpolicy="no-referrer-when-downgrade"
+      ></iframe>
+    </div>
+  </main>
+
+  <script>
+    const iframe = document.getElementById('board-iframe');
+    const titleEl = document.getElementById('viewer-title');
+    const extEl = document.getElementById('viewer-external');
+    const examSelect = document.getElementById('bteb-exam');
+    const examGrid = document.getElementById('exam-list-grid');
+    const rollInput = document.getElementById('bteb-roll');
+    const outputEl = document.getElementById('result-output');
+
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    window.loadBoardSite = (url, label) => {
+      iframe.src = url;
+      titleEl.textContent = label;
+      extEl.href = url;
+    };
+
+    window.reloadViewer = () => {
+      iframe.src = iframe.src;
+    };
+
+    const exams = [...examSelect.options].map((o) => ({ id: o.value, label: o.textContent }));
+    examGrid.innerHTML = exams
+      .map(
+        (ex) =>
+          `<button type="button" data-exam="${ex.id}" style="text-align:left;background:none;border:0;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:13.5px;color:var(--saic-ink);display:flex;align-items:center;gap:8px;" onmouseover="this.style.background='var(--saic-surface-alt)'" onmouseout="this.style.background='none'"><span style="width:7px;height:7px;border-radius:50%;background:var(--saic-primary);flex-shrink:0;"></span><span>${esc(ex.label)}</span></button>`,
+      )
+      .join('');
+    examGrid.querySelectorAll('button[data-exam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        examSelect.value = btn.dataset.exam;
+        rollInput.focus();
+        rollInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
+
+    function renderResultCard(data) {
+      const instName =
+        typeof data.institute === 'object' && data.institute
+          ? `${data.institute.name || ''} ${data.institute.code ? `(${data.institute.code})` : ''}`.trim()
+          : data.institute || 'N/A';
+
+      const semesters = Array.isArray(data.semesterResults) ? data.semesterResults : [];
+      const failed = Array.isArray(data.currentFailedSubjects) ? data.currentFailedSubjects : [];
+
+      const semRows = semesters
+        .map((s) => {
+          const semLabel = s.semester ?? '-';
+          const latestAttempt = Array.isArray(s.results) && s.results.length ? s.results[0] : null;
+          const gpa =
+            latestAttempt?.gpa ??
+            s.gpa ??
+            (latestAttempt?.failedSubjects?.length
+              ? `Referred (${latestAttempt.failedSubjects.length})`
+              : s.status === 'passed'
+                ? 'Passed'
+                : '-');
+          const status = String(s.status || '-').toUpperCase();
+          const dateStr = latestAttempt?.date ? String(latestAttempt.date).slice(0, 10) : '';
+          const promo = latestAttempt?.promotionType ? ` · ${latestAttempt.promotionType}` : '';
+          const passed = status.includes('PASS');
+          return `<tr>
+            <td><strong>Semester ${esc(semLabel)}</strong></td>
+            <td><strong>${esc(gpa)}</strong></td>
+            <td><span class="badge ${passed ? 'badge-ok' : 'badge-warn'}">${esc(status)}</span></td>
+            <td style="font-size:12px;color:var(--saic-muted);">${esc(dateStr + promo)}</td>
+          </tr>`;
+        })
+        .join('');
+
+      const failedHtml = failed.length
+        ? `<div class="alert alert-err" style="margin-top:14px;">
+            <div style="font-weight:700;margin-bottom:6px;">Current Referred / Failed Subjects (${failed.length}):</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              ${failed
+                .map(
+                  (f) =>
+                    `<span class="badge badge-err">${esc(f.subCode)} — ${esc(f.subName || 'Subject')} (Sem ${esc(f.originSemester ?? '-')}, ${esc(f.type || 'T')})</span>`,
+                )
+                .join('')}
+            </div>
+          </div>`
+        : '<div class="alert alert-ok" style="margin-top:14px;">All clear — no pending failed / referred subjects.</div>';
+
+      outputEl.innerHTML = `
+        <div style="border:1px solid var(--saic-border-strong);border-radius:14px;padding:18px;background:var(--saic-bg);">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+            <div>
+              <span class="badge badge-ok">BTEB LIVE RESULT</span>
+              <h3 style="margin:6px 0 2px;font-size:19px;">Roll: ${esc(data.roll)}</h3>
+              <p style="margin:0;font-size:13px;color:var(--saic-muted);">
+                <strong>Institute:</strong> ${esc(instName)} &nbsp;|&nbsp;
+                <strong>Curriculum:</strong> ${esc(data.curriculumId)} &nbsp;|&nbsp;
+                <strong>Regulation:</strong> ${esc(data.regulation)}
+                ${data.deptCode ? `&nbsp;|&nbsp; <strong>Dept Code:</strong> ${esc(data.deptCode)}` : ''}
+              </p>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">Print Result</button>
+              <a href="${esc(data.sourceUrl)}" target="_blank" rel="noreferrer" class="btn btn-primary btn-sm">Open Official Page ↗</a>
+            </div>
+          </div>
+
+          ${
+            semRows
+              ? `<div class="table-wrap"><table><thead><tr><th>Semester</th><th>GPA / Result</th><th>Status</th><th>Details</th></tr></thead><tbody>${semRows}</tbody></table></div>`
+              : `<pre style="background:#fff;padding:12px;border-radius:10px;overflow:auto;font-size:12px;border:1px solid var(--saic-border);">${esc(JSON.stringify(data.latestResults || data, null, 2))}</pre>`
+          }
+          ${failedHtml}
+        </div>`;
+    }
+
+    document.getElementById('roll-helper').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const roll = rollInput.value.trim();
+      const regulation = document.getElementById('bteb-reg').value;
+      const curriculum = examSelect.value;
+      const btn = document.getElementById('lookup-btn');
+
+      btn.disabled = true;
+      btn.textContent = 'Fetching BTEB Result...';
+      outputEl.innerHTML = '<div class="alert">Fetching live result from BTEB Results Zone...</div>';
+
+      const directUrl = `https://btebresultszone.com/results/${encodeURIComponent(roll)}?curriculum=${encodeURIComponent(curriculum)}&regulation=${encodeURIComponent(regulation)}`;
+      loadBoardSite(directUrl, `${examSelect.options[examSelect.selectedIndex].text} — Roll ${roll} (${regulation})`);
+
+      try {
+        const res = await fetch(
+          `/api/v1/board-results/lookup?roll=${encodeURIComponent(roll)}&curriculum=${encodeURIComponent(curriculum)}&regulation=${encodeURIComponent(regulation)}`,
+        );
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json?.error?.message || 'Could not fetch BTEB result');
+        }
+        renderResultCard(json.data);
+      } catch (err) {
+        outputEl.innerHTML = `<div class="alert alert-err">${esc(err.message)} — You can also <a href="${directUrl}" target="_blank" rel="noreferrer" style="font-weight:700;text-decoration:underline;">open directly on BTEB Results Zone ↗</a>.</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Get Board Result';
+      }
+    });
+  </script>
+</body>
+</html>
