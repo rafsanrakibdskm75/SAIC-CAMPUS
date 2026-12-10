@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verify Email — SAIC CAMPUS</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="stylesheet" href="/assets/styles.css?v=4" />
+</head>
+<body class="auth-page">
+  <div class="auth-card">
+    <a href="/" class="brand" style="margin-bottom:18px;">
+      <span class="brand-badge">SC</span>
+      <span>
+        <span style="display:block;font-size:15px;">SAIC CAMPUS</span>
+        <span style="display:block;font-size:11px;color:var(--saic-muted);">Email Verification</span>
+      </span>
+    </a>
+
+    <h2 style="margin:0 0 6px;font-size:20px;">Verify your email address</h2>
+    <p style="margin:0 0 20px;font-size:13.5px;color:var(--saic-muted);">
+      Enter the 6-digit verification code sent to your inbox, or request a fresh code below.
+    </p>
+
+    <form id="verify-form" style="display:flex;flex-direction:column;gap:14px;">
+      <div>
+        <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Email</label>
+        <input type="email" id="email" required placeholder="you@saiccampus.edu.bd" />
+      </div>
+      <div>
+        <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Verification Code</label>
+        <input type="text" id="code" required maxlength="12" placeholder="123456" style="letter-spacing:0.2em;font-weight:600;" />
+      </div>
+      <div id="msg-box" style="display:none;margin:0;"></div>
+      <button type="submit" class="btn btn-primary" id="verify-btn" style="width:100%;border-radius:10px;">
+        Verify Email
+      </button>
+      <button type="button" class="btn btn-outline" id="resend-btn" style="width:100%;border-radius:10px;">
+        Resend Verification Code
+      </button>
+    </form>
+
+    <div style="margin-top:20px;text-align:center;font-size:12.5px;color:var(--saic-muted);">
+      <a href="/login">← Back to Sign In</a>
+    </div>
+  </div>
+
+  <script>
+    const box = document.getElementById('msg-box');
+    const savedUser = JSON.parse(localStorage.getItem('saic_user') || 'null');
+    if (savedUser?.email) {
+      document.getElementById('email').value = savedUser.email;
+    }
+    document.getElementById('verify-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      box.style.display = 'none';
+      try {
+        const res = await fetch('/api/v1/auth/verify-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('email').value.trim(),
+            code: document.getElementById('code').value.trim(),
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json?.error?.message || 'Verification failed');
+        box.className = 'alert alert-ok';
+        box.innerHTML = `${json.data.message} <a href="/login" style="font-weight:700;text-decoration:underline;">Sign in →</a>`;
+        box.style.display = 'block';
+      } catch (err) {
+        box.className = 'alert alert-err';
+        box.textContent = err.message;
+        box.style.display = 'block';
+      }
+    });
+
+    document.getElementById('resend-btn').addEventListener('click', async () => {
+      const email = document.getElementById('email').value.trim();
+      if (!email) {
+        box.className = 'alert alert-err';
+        box.textContent = 'Enter your email address first.';
+        box.style.display = 'block';
+        return;
+      }
+      box.style.display = 'none';
+      try {
+        const res = await fetch('/api/v1/auth/resend-verification', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) throw new Error(json?.error?.message || 'Could not resend code');
+        box.className = 'alert alert-ok';
+        box.textContent = json.data.message;
+        box.style.display = 'block';
+      } catch (err) {
+        box.className = 'alert alert-err';
+        box.textContent = err.message;
+        box.style.display = 'block';
+      }
+    });
+  </script>
+</body>
+</html>

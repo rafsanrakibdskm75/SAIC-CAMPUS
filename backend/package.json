@@ -14,6 +14,7 @@
     "build": "node scripts/build.js",
     "db:setup": "node database/setup.js",
     "db:seed": "node database/seed.js",
+    "db:update": "node database/seedupdate.js",
     "check": "node scripts/build.js"
   },
   "dependencies": {
@@ -27,7 +28,7 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^1.4.5-lts.1",
     "mysql2": "^3.11.5",
-    "nodemailer": "^6.10.0",
-    "zod": "^3.24.2"
+    "nodemailer": "^10.6.2",
+    "zod": "^4.6.7"
   }
 }

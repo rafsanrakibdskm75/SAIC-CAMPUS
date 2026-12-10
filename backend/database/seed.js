@@ -42,9 +42,34 @@ async function seed() {
     const id = randomUUID();
     await query(
       'INSERT INTO institutions (id, code, name, short_name, timezone) VALUES (?, ?, ?, ?, ?)',
-      [id, 'SIMT', 'SAIC Institute of Management and Technology', 'SAIC CAMPUS', 'Asia/Dhaka'],
+      [id, 'SIMT', 'Saic Institute of Management and Technology (SIMT)', 'SAIC CAMPUS', 'Asia/Dhaka'],
     );
     inst = { id };
+  }
+
+  // 1b. Default Branch (Mirpur-14)
+  let defaultBranch = await queryOne('SELECT id FROM branches WHERE code = ?', ['MIRPUR-14']);
+  if (!defaultBranch) {
+    await query(
+      'INSERT INTO branches (id, institution_id, code, name, address, is_default, is_active) VALUES (?, ?, ?, ?, ?, 1, 1)',
+      [randomUUID(), inst.id, 'MIRPUR-14', 'Mirpur-14', 'Mirpur-14, Dhaka, Bangladesh'],
+    );
+  }
+
+  // 1c. Default Super Admin Platform Settings
+  const defaultSettings = [
+    ['institution_name', 'Saic Institute of Management and Technology (SIMT)'],
+    ['default_branch_code', 'MIRPUR-14'],
+    ['allow_student_registration', 'true'],
+    ['allow_teacher_registration', 'true'],
+    ['require_teacher_admin_approval', 'true'],
+    ['require_student_college_id', 'true'],
+  ];
+  for (const [k, v] of defaultSettings) {
+    await query(
+      'INSERT IGNORE INTO platform_settings (setting_key, setting_value) VALUES (?, ?)',
+      [k, v],
+    );
   }
 
   // 2. Programs

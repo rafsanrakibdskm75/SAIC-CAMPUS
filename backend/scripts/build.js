@@ -32,8 +32,11 @@ for (const file of files) {
 
 const requiredPages = [
   'index.html',
+  'about.html',
+  'department.html',
   'login.html',
   'register.html',
+  'register-teacher.html',
   'portal.html',
   'admin.html',
   'board-results.html',

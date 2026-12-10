@@ -86,11 +86,20 @@ class NotificationsRepository {
     await _dio.post<void>('/notifications/read-all');
   }
 
+  List<dynamic> _extractPreferencesList(Object? rawData) {
+    if (rawData is List<dynamic>) return rawData;
+    if (rawData is Map<String, dynamic>) {
+      final prefs = rawData['preferences'] ?? rawData['items'];
+      if (prefs is List<dynamic>) return prefs;
+    }
+    return const <dynamic>[];
+  }
+
   Future<List<NotificationPreferenceDto>> fetchPreferences() async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/notifications/preferences',
     );
-    final raw = response.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+    final raw = _extractPreferencesList(response.data?['data']);
     return raw
         .whereType<Map<String, dynamic>>()
         .map(NotificationPreferenceDto.fromJson)
@@ -106,7 +115,10 @@ class NotificationsRepository {
         'preferences': preferences.map((p) => p.toJson()).toList(),
       },
     );
-    final raw = response.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+    final raw = _extractPreferencesList(response.data?['data']);
+    if (raw.isEmpty) {
+      return preferences;
+    }
     return raw
         .whereType<Map<String, dynamic>>()
         .map(NotificationPreferenceDto.fromJson)

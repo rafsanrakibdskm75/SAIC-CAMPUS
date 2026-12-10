@@ -7,19 +7,26 @@ import '../../features/academics/presentation/teacher_directory_screen.dart';
 import '../../features/assignments/presentation/student_assignments_screen.dart';
 import '../../features/attendance/presentation/student_attendance_screen.dart';
 import '../../features/authentication/application/auth_controller.dart';
+import '../../features/authentication/presentation/account_security_screen.dart';
+import '../../features/authentication/presentation/forgot_reset_password_screen.dart';
 import '../../features/authentication/presentation/login_screen.dart';
+import '../../features/authentication/presentation/splash_screen.dart';
 import '../../features/authentication/presentation/student_registration_screen.dart';
 import '../../features/authentication/presentation/teacher_pending_screen.dart';
+import '../../features/authentication/presentation/teacher_registration_screen.dart';
 import '../../features/authentication/presentation/verification_status_screen.dart';
 import '../../features/dashboard/presentation/student_home_screen.dart';
+import '../../features/messages/presentation/messages_screen.dart';
 import '../../features/notices/presentation/notices_screen.dart';
 import '../../features/notifications/presentation/notification_preferences_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
+import '../../features/profile/presentation/digital_id_card_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/resources/presentation/study_materials_screen.dart';
 import '../../features/results/presentation/student_exam_schedule_screen.dart';
 import '../../features/results/presentation/student_results_screen.dart';
 import '../../features/routine/presentation/routine_screen.dart';
+import '../../features/teacher/presentation/guide_students_screen.dart';
 import '../../features/teacher/presentation/teacher_assignments_screen.dart';
 import '../../features/teacher/presentation/teacher_classes_screen.dart';
 import '../../features/teacher/presentation/teacher_exams_screen.dart';
@@ -40,12 +47,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   });
 
   return GoRouter(
-    initialLocation: '/login',
+    initialLocation: '/splash',
     refreshListenable: refreshListenable,
     redirect: (context, state) {
       final authState = ref.read(authControllerProvider);
       final location = state.matchedLocation;
-      final isPublicRoute = location == '/login' || location == '/register';
+
+      if (authState.status == AuthSessionStatus.initializing) {
+        return location == '/splash' ? null : '/splash';
+      }
+
+      final isPublicRoute =
+          location == '/login' ||
+          location == '/register' ||
+          location == '/register-teacher' ||
+          location == '/forgot-password';
 
       if (authState.status == AuthSessionStatus.unauthenticated ||
           authState.user == null) {
@@ -76,10 +92,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return location.startsWith('/student') ? null : '/student';
     },
     routes: [
+      GoRoute(
+        path: '/splash',
+        builder: (context, state) => const SplashScreen(),
+      ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/register',
         builder: (context, state) => const StudentRegistrationScreen(),
+      ),
+      GoRoute(
+        path: '/register-teacher',
+        builder: (context, state) => const TeacherRegistrationScreen(),
+      ),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotResetPasswordScreen(),
       ),
       GoRoute(
         path: '/verification-status',
@@ -152,6 +180,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'teachers',
                     builder: (context, state) => const TeacherDirectoryScreen(),
+                  ),
+                  GoRoute(
+                    path: 'messages',
+                    builder: (context, state) => const MessagesScreen(),
+                  ),
+                  GoRoute(
+                    path: 'security',
+                    builder: (context, state) => const AccountSecurityScreen(),
+                  ),
+                  GoRoute(
+                    path: 'id-card',
+                    builder: (context, state) => const DigitalIdCardScreen(),
                   ),
                   GoRoute(
                     path: 'notifications',
@@ -227,6 +267,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 label: l10n.routineTabLabel,
               ),
               RoleDestination(
+                icon: Icons.campaign_outlined,
+                selectedIcon: Icons.campaign,
+                label: l10n.noticesTabLabel,
+              ),
+              RoleDestination(
                 icon: Icons.person_outline,
                 selectedIcon: Icons.person,
                 label: l10n.profileTabLabel,
@@ -253,6 +298,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     path: 'assignments',
                     builder: (context, state) =>
                         const TeacherAssignmentsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'guide-students',
+                    builder: (context, state) => const GuideStudentsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'messages',
+                    builder: (context, state) => const MessagesScreen(),
+                  ),
+                  GoRoute(
+                    path: 'security',
+                    builder: (context, state) => const AccountSecurityScreen(),
+                  ),
+                  GoRoute(
+                    path: 'id-card',
+                    builder: (context, state) => const DigitalIdCardScreen(),
                   ),
                   GoRoute(
                     path: 'notifications',
@@ -284,6 +345,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: '/teacher/routine',
                 builder: (context, state) =>
                     const RoutineScreen(isTeacher: true),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/teacher/notices',
+                builder: (context, state) =>
+                    const NoticesScreen(isTeacher: true),
               ),
             ],
           ),

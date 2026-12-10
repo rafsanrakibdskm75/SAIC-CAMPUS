@@ -18,7 +18,8 @@ import { adminRouter } from './routes/admin.routes.js';
 import { authRouter } from './routes/auth.routes.js';
 import { boardResultsRouter } from './routes/board-results.routes.js';
 import { campusRouter } from './routes/campus.routes.js';
-import { healthRouter } from './routes/health.routes.js';
+import { healthRouter, rootHealthRouter } from './routes/health.routes.js';
+import { messagesRouter } from './routes/messages.routes.js';
 import { notificationsRouter } from './routes/notifications.routes.js';
 import { studentsRouter } from './routes/students.routes.js';
 import { teachersRouter } from './routes/teachers.routes.js';
@@ -40,7 +41,8 @@ export function createApp() {
           defaultSrc: ["'self'"],
           scriptSrc: ["'self'", "'unsafe-inline'"],
           scriptSrcAttr: ["'unsafe-inline'"],
-          styleSrc: ["'self'", "'unsafe-inline'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
           imgSrc: ["'self'", 'data:', 'https:'],
           connectSrc: ["'self'"],
           frameSrc: [
@@ -80,6 +82,9 @@ export function createApp() {
     }),
   );
 
+  // Root Health & DNS Readiness Routes (reverse-proxy & uptime probes)
+  app.use('/', rootHealthRouter);
+
   // API v1 Routes
   app.use('/api/v1', healthRouter);
   app.use('/api/v1', authRouter);
@@ -87,17 +92,28 @@ export function createApp() {
   app.use('/api/v1', studentsRouter);
   app.use('/api/v1', teachersRouter);
   app.use('/api/v1', campusRouter);
+  app.use('/api/v1', messagesRouter);
   app.use('/api/v1', notificationsRouter);
   app.use('/api/v1', adminRouter);
   app.use('/api/v1', boardResultsRouter);
 
-  // Static Assets
+  // Static Assets & Favicons (production long-term cache with ETag; versioned via ?v=)
+  const isProd = env.NODE_ENV === 'production';
   app.use(
     '/assets',
     express.static(path.join(publicDir, 'assets'), {
-      maxAge: env.NODE_ENV === 'production' ? '1h' : 0,
+      maxAge: isProd ? '7d' : 0,
+      etag: true,
+      lastModified: true,
     }),
   );
+  const sendCachedPublicFile = (filename) => (_req, res) => {
+    if (isProd) res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(path.join(publicDir, filename));
+  };
+  app.get('/favicon.svg', sendCachedPublicFile('favicon.svg'));
+  app.get(['/favicon.png', '/favicon.ico'], sendCachedPublicFile('favicon.png'));
+  app.get('/apple-touch-icon.png', sendCachedPublicFile('apple-touch-icon.png'));
 
   // ── SEO: robots.txt & sitemap.xml ──
   app.get('/robots.txt', (req, res) => {
@@ -108,6 +124,9 @@ export function createApp() {
       [
         'User-agent: *',
         'Allow: /',
+        'Allow: /about',
+        'Allow: /departments',
+        'Allow: /departments/',
         'Allow: /board-results',
         'Allow: /bteb-results',
         'Allow: /diploma-results',
@@ -132,6 +151,13 @@ export function createApp() {
     const today = new Date().toISOString().slice(0, 10);
     const urls = [
       { loc: '/', changefreq: 'weekly', priority: '1.0' },
+      { loc: '/about', changefreq: 'monthly', priority: '0.9' },
+      { loc: '/departments/computer', changefreq: 'monthly', priority: '0.85' },
+      { loc: '/departments/civil', changefreq: 'monthly', priority: '0.85' },
+      { loc: '/departments/electrical', changefreq: 'monthly', priority: '0.85' },
+      { loc: '/departments/mechanical', changefreq: 'monthly', priority: '0.85' },
+      { loc: '/departments/architecture', changefreq: 'monthly', priority: '0.85' },
+      { loc: '/departments/automobile', changefreq: 'monthly', priority: '0.85' },
       { loc: '/board-results', changefreq: 'daily', priority: '0.95' },
       { loc: '/bteb-results', changefreq: 'daily', priority: '0.85' },
       { loc: '/diploma-results', changefreq: 'daily', priority: '0.85' },
@@ -154,6 +180,12 @@ ${urls
 
   // ── Public Pages (NO login required) ──
   app.get('/', (_req, res) => res.sendFile(path.join(publicDir, 'index.html')));
+  app.get(['/about', '/campus'], (_req, res) =>
+    res.sendFile(path.join(publicDir, 'about.html')),
+  );
+  app.get(['/departments', '/departments/:slug'], (_req, res) =>
+    res.sendFile(path.join(publicDir, 'department.html')),
+  );
   app.get(['/board-results', '/bteb-results', '/diploma-results'], (_req, res) =>
     res.sendFile(path.join(publicDir, 'board-results.html')),
   );
@@ -162,6 +194,9 @@ ${urls
   );
   app.get('/register', redirectIfAuthenticated, (_req, res) =>
     res.sendFile(path.join(publicDir, 'register.html')),
+  );
+  app.get('/register-teacher', redirectIfAuthenticated, (_req, res) =>
+    res.sendFile(path.join(publicDir, 'register-teacher.html')),
   );
   app.get('/forgot-password', (_req, res) =>
     res.sendFile(path.join(publicDir, 'forgot-password.html')),
@@ -179,8 +214,19 @@ ${urls
   app.get('/security', requireWebAuth, (_req, res) =>
     res.sendFile(path.join(publicDir, 'security.html')),
   );
-  app.get(['/portal', '/portal/*', '/student', '/teacher'], requireWebAuth, (_req, res) =>
-    res.sendFile(path.join(publicDir, 'portal.html')),
+  app.get(
+    [
+      '/portal',
+      '/portal/*',
+      '/student',
+      '/student/*',
+      '/teacher',
+      '/teacher/*',
+      '/verification-status',
+      '/teacher-pending',
+    ],
+    requireWebAuth,
+    (_req, res) => res.sendFile(path.join(publicDir, 'portal.html')),
   );
 
   // ── Admin-Only Pages (requires login + ADMIN / SUPER_ADMIN role) ──
@@ -188,8 +234,23 @@ ${urls
     res.sendFile(path.join(publicDir, 'admin.html')),
   );
 
-  // 404 for unknown API paths
-  app.use('/api', (_req, res) => fail(res, 404, 'NOT_FOUND', 'API endpoint not found'));
+  // Helpful API root index
+  app.get(['/api', '/api/v1'], (_req, res) =>
+    res.json({
+      success: true,
+      data: {
+        name: 'SAIC CAMPUS Unified REST API',
+        version: 'v1',
+        health: '/api/v1/health',
+        docs: '/api/v1/docs',
+      },
+    }),
+  );
+
+  // 404 for unknown API paths (include method + path for easy debugging)
+  app.use('/api', (req, res) =>
+    fail(res, 404, 'NOT_FOUND', `API endpoint not found: ${req.method} ${req.originalUrl}`),
+  );
 
   // Global error handler
   app.use((err, _req, res, _next) => {

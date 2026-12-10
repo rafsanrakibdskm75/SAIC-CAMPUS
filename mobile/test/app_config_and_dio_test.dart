@@ -14,14 +14,14 @@ void main() {
   });
 
   group('AppConfig.apiBaseUrl', () {
-    test('defaults to localhost on iOS Simulator', () {
+    test('defaults to production API URL on iOS', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      expect(AppConfig.apiBaseUrl, 'http://localhost:3001/api/v1');
+      expect(AppConfig.apiBaseUrl, 'https://simtcampus.freehosting.dev/api/v1');
     });
 
-    test('defaults to 10.0.2.2 on Android Emulator', () {
+    test('defaults to production API URL on Android', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      expect(AppConfig.apiBaseUrl, 'http://10.0.2.2:3001/api/v1');
+      expect(AppConfig.apiBaseUrl, 'https://simtcampus.freehosting.dev/api/v1');
     });
   });
 

@@ -1,0 +1,382 @@
+<?php
+declare(strict_types=1);
+
+namespace SaicCampus\Middleware;
+
+use SaicCampus\Core\Cache;
+use SaicCampus\Core\Env;
+use SaicCampus\Core\Request;
+use SaicCampus\Core\Response;
+use SaicCampus\Core\Validator;
+
+final class SecurityMiddleware
+{
+    private const FORBIDDEN_KEYS = ['__proto__', 'constructor', 'prototype'];
+
+    private const SCANNER_UA_REGEX =
+        '/(sqlmap|nikto|acunetix|nessus|masscan|nmap|wpscan|dirbuster|gobuster|ffuf|havij|netsparker|appscan|zgrab)/i';
+
+    private const PROBE_PATH_REGEX =
+        '/(\/\.(env|git|htaccess|htpasswd|DS_Store)|wp-login\.php|wp-admin|xmlrpc\.php|phpmyadmin|adminer\.php|\/etc\/passwd|\.\.%2f|\.\.\/|\.\.\\\\)/i';
+
+    private const SQLI_QUERY_REGEX =
+        '/(\bunion\b\s+\bselect\b|\bor\b\s+[\'"]?\d+[\'"]?\s*=\s*[\'"]?\d+[\'"]?\s*(--|#|\/\*)|\bsleep\s*\(|\bbenchmark\s*\(|\bwaitfor\s+delay\b|\bload_file\s*\(|\binto\s+(out|dump)file\b|;\s*(drop|truncate|alter|delete)\s+table\b)/i';
+
+    private const XSS_PATTERN_REGEX = '/(<\s*script\b|javascript\s*:|on(error|load|click|mouseover)\s*=)/i';
+
+    private const MAX_FAILED_LOGINS = 5;
+    private const MAX_FAILED_OTP = 5;
+    private const LOCKOUT_MS = 15 * 60 * 1000;
+    private const RESEND_COOLDOWN_MS = 30 * 1000;
+    private const ESCALATING_BAN_MINUTES = [10, 20, 25];
+
+    public static function applySecurityHeaders(): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+        header_remove('X-Powered-By');
+        header('X-Content-Type-Options: nosniff');
+        header('X-Frame-Options: DENY');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
+        header('Cross-Origin-Resource-Policy: cross-origin');
+        header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+        header('X-Permitted-Cross-Domain-Policies: none');
+
+        if (Env::isProd()) {
+            header('Strict-Transport-Security: max-age=15552000; includeSubDomains');
+        }
+
+        $csp = implode('; ', [
+            "default-src 'self'",
+            "script-src 'self' 'unsafe-inline'",
+            "script-src-attr 'unsafe-inline'",
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+            "font-src 'self' https://fonts.gstatic.com data:",
+            "img-src 'self' data: https:",
+            "connect-src 'self'",
+            "frame-src 'self' https://bteb.gov.bd https://*.bteb.gov.bd https://btebadmission.gov.bd https://btebresultszone.com https://*.gov.bd",
+            "object-src 'none'",
+            "frame-ancestors 'none'",
+            "base-uri 'self'",
+        ]);
+        header("Content-Security-Policy: {$csp}");
+    }
+
+    public static function applyCors(Request $req): void
+    {
+        $origin = $req->header('origin');
+        $allowedRaw = Env::str('CORS_ORIGINS', 'http://localhost:3000,http://localhost:3001');
+        $allowed = array_values(array_filter(array_map('trim', explode(',', $allowedRaw))));
+
+        if ($origin !== '') {
+            if (empty($allowed) || in_array('*', $allowed, true) || in_array($origin, $allowed, true)) {
+                Response::setHeader('Access-Control-Allow-Origin', $origin);
+                Response::setHeader('Vary', 'Origin');
+                Response::setHeader('Access-Control-Allow-Credentials', 'true');
+            }
+        }
+        Response::setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        Response::setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+
+        if ($req->method === 'OPTIONS') {
+            http_response_code(204);
+            exit;
+        }
+    }
+
+    public static function securityShield(Request $req): void
+    {
+        $ua = $req->header('user-agent');
+        if ($ua !== '' && preg_match(self::SCANNER_UA_REGEX, $ua) === 1) {
+            Response::fail(403, 'SECURITY_BLOCKED', 'Automated vulnerability scanner traffic is not permitted');
+        }
+
+        if (preg_match(self::PROBE_PATH_REGEX, $req->originalUrl) === 1) {
+            Response::fail(403, 'SECURITY_BLOCKED', 'Suspicious path probe blocked');
+        }
+
+        // Collapse duplicate query parameters (HPP) & sanitize
+        foreach ($req->query as $k => $v) {
+            if (in_array((string) $k, self::FORBIDDEN_KEYS, true)) {
+                unset($req->query[$k]);
+                continue;
+            }
+            if (is_array($v)) {
+                $req->query[$k] = end($v);
+            }
+        }
+        $req->query = self::sanitizeValue($req->query);
+        $req->body = self::sanitizeValue($req->body);
+
+        if (self::inspectForAttackPayload($req->query) !== null) {
+            Response::fail(400, 'MALICIOUS_INPUT', 'Request blocked by security filter');
+        }
+
+        if (!empty($req->body)) {
+            $bodyCopy = $req->body;
+            unset($bodyCopy['password'], $bodyCopy['currentPassword'], $bodyCopy['newPassword']);
+            if (self::inspectForAttackPayload($bodyCopy) !== null) {
+                Response::fail(400, 'MALICIOUS_INPUT', 'Request payload blocked by security filter');
+            }
+        }
+    }
+
+    private static function sanitizeValue(mixed $value, int $depth = 0): mixed
+    {
+        if ($depth > 10 || $value === null) {
+            return $value;
+        }
+        if (is_string($value)) {
+            return str_replace("\0", '', $value);
+        }
+        if (is_array($value)) {
+            $clean = [];
+            foreach ($value as $k => $v) {
+                if (is_string($k) && in_array($k, self::FORBIDDEN_KEYS, true)) {
+                    continue;
+                }
+                $clean[$k] = self::sanitizeValue($v, $depth + 1);
+            }
+            return $clean;
+        }
+        return $value;
+    }
+
+    private static function inspectForAttackPayload(mixed $value, int $depth = 0): ?string
+    {
+        if ($depth > 8 || $value === null) {
+            return null;
+        }
+        if (is_string($value)) {
+            if (preg_match(self::SQLI_QUERY_REGEX, $value) === 1) {
+                return 'SQLI_PATTERN';
+            }
+            if (preg_match(self::XSS_PATTERN_REGEX, $value) === 1) {
+                return 'XSS_PATTERN';
+            }
+            return null;
+        }
+        if (is_array($value)) {
+            foreach ($value as $item) {
+                $hit = self::inspectForAttackPayload($item, $depth + 1);
+                if ($hit !== null) {
+                    return $hit;
+                }
+            }
+        }
+        return null;
+    }
+
+    public static function validateUuidParams(Request $req): void
+    {
+        foreach ($req->params as $key => $value) {
+            if ($key === 'id' || str_ends_with($key, 'Id')) {
+                if (is_string($value) && !Validator::isUuid($value)) {
+                    Response::fail(400, 'INVALID_ID', "Parameter '{$key}' must be a valid UUID");
+                }
+            }
+        }
+    }
+
+    public static function rateLimit(
+        Request $req,
+        string $bucket,
+        int $maxRequests,
+        int $windowMs,
+        string $code = 'RATE_LIMITED',
+        string $message = 'Too many requests, please retry shortly.'
+    ): void {
+        $key = "rl:{$bucket}:{$req->ip}";
+        $now = (int) (microtime(true) * 1000);
+        $state = Cache::get($key);
+
+        if (!is_array($state) || ($state['resetAt'] ?? 0) <= $now) {
+            $state = ['count' => 1, 'resetAt' => $now + $windowMs];
+        } else {
+            $state['count'] = (int) $state['count'] + 1;
+        }
+
+        $remainingMs = max(1000, (int) $state['resetAt'] - $now);
+        Cache::set($key, $state, $remainingMs);
+
+        $remaining = max(0, $maxRequests - (int) $state['count']);
+        Response::setHeader('RateLimit-Limit', (string) $maxRequests);
+        Response::setHeader('RateLimit-Remaining', (string) $remaining);
+        Response::setHeader('RateLimit-Reset', (string) ceil($remainingMs / 1000));
+
+        if ((int) $state['count'] > $maxRequests) {
+            Response::fail(429, $code, $message);
+        }
+    }
+
+    public static function apiLimiter(): callable
+    {
+        return static function (Request $req): void {
+            self::rateLimit($req, 'api_v1', 150, 60_000, 'RATE_LIMITED', 'Too many requests, please retry shortly.');
+        };
+    }
+
+    public static function authLoginLimiter(): callable
+    {
+        return static function (Request $req): void {
+            self::rateLimit(
+                $req,
+                'auth_login',
+                12,
+                15 * 60 * 1000,
+                'TOO_MANY_ATTEMPTS',
+                'Too many login attempts. Please wait 15 minutes.'
+            );
+        };
+    }
+
+    public static function authRecoveryLimiter(): callable
+    {
+        return static function (Request $req): void {
+            self::rateLimit(
+                $req,
+                'auth_recovery',
+                25,
+                15 * 60 * 1000,
+                'TOO_MANY_ATTEMPTS',
+                'Too many recovery attempts from this network. Please wait a few minutes.'
+            );
+        };
+    }
+
+    public static function registerLimiter(): callable
+    {
+        return static function (Request $req): void {
+            self::rateLimit(
+                $req,
+                'register',
+                10,
+                60 * 60 * 1000,
+                'TOO_MANY_REGISTRATIONS',
+                'Too many registration requests from this IP.'
+            );
+        };
+    }
+
+    public static function checkAccountLockout(string $email): bool
+    {
+        $state = Cache::get("lockout:{$email}");
+        return is_array($state) && ((int) ($state['count'] ?? 0) >= self::MAX_FAILED_LOGINS);
+    }
+
+    /**
+     * @return array{count:int,justLocked:bool}
+     */
+    public static function recordFailedLogin(string $email): array
+    {
+        $key = "lockout:{$email}";
+        $prev = Cache::get($key);
+        $nextCount = (is_array($prev) ? (int) ($prev['count'] ?? 0) : 0) + 1;
+        Cache::set($key, ['count' => $nextCount], self::LOCKOUT_MS);
+        return ['count' => $nextCount, 'justLocked' => $nextCount === self::MAX_FAILED_LOGINS];
+    }
+
+    public static function clearFailedLogins(string $email): void
+    {
+        Cache::delete("lockout:{$email}");
+    }
+
+    public static function checkOtpLockout(string $email, string $purpose): bool
+    {
+        $state = Cache::get("otp-lock:{$purpose}:{$email}");
+        return is_array($state) && ((int) ($state['count'] ?? 0) >= self::MAX_FAILED_OTP);
+    }
+
+    public static function recordFailedOtp(string $email, string $purpose): void
+    {
+        $key = "otp-lock:{$purpose}:{$email}";
+        $prev = Cache::get($key);
+        $nextCount = (is_array($prev) ? (int) ($prev['count'] ?? 0) : 0) + 1;
+        Cache::set($key, ['count' => $nextCount], self::LOCKOUT_MS);
+    }
+
+    public static function clearFailedOtp(string $email, string $purpose): void
+    {
+        Cache::delete("otp-lock:{$purpose}:{$email}");
+    }
+
+    public static function validatePasswordStrength(string $password): ?string
+    {
+        if (strlen($password) < 8) {
+            return 'Password must be at least 8 characters long';
+        }
+        if (preg_match('/[A-Za-z]/', $password) !== 1 || preg_match('/\d/', $password) !== 1) {
+            return 'Password must include at least one letter and one number';
+        }
+        return null;
+    }
+
+    /**
+     * @return array{allowed:bool,code?:string,retryAfterSeconds?:int,message?:string}
+     */
+    public static function checkRecoveryRequestGuard(string $email): array
+    {
+        $now = (int) (microtime(true) * 1000);
+        $state = Cache::get("rec-guard:{$email}");
+        if (!is_array($state)) {
+            $state = ['attempts' => 0, 'strikes' => 0, 'lastSentAt' => 0, 'bannedUntil' => 0];
+        }
+
+        if ((int) $state['bannedUntil'] > $now) {
+            $remainingSec = (int) ceil(((int) $state['bannedUntil'] - $now) / 1000);
+            $remainingMin = (int) ceil($remainingSec / 60);
+            return [
+                'allowed' => false,
+                'code' => 'TEMP_BANNED',
+                'retryAfterSeconds' => $remainingSec,
+                'message' => "Too many reset code requests. Temporarily blocked for {$remainingMin} minute(s). Please try again later.",
+            ];
+        }
+
+        $sinceLast = $now - (int) $state['lastSentAt'];
+        if ((int) $state['lastSentAt'] > 0 && $sinceLast < self::RESEND_COOLDOWN_MS) {
+            $waitSec = (int) ceil((self::RESEND_COOLDOWN_MS - $sinceLast) / 1000);
+            return [
+                'allowed' => false,
+                'code' => 'COOLDOWN_ACTIVE',
+                'retryAfterSeconds' => $waitSec,
+                'message' => "Please wait {$waitSec} second(s) before requesting a new code.",
+            ];
+        }
+
+        return ['allowed' => true];
+    }
+
+    /**
+     * @return array{banned:bool,banMinutes?:int,retryAfterSeconds?:int,cooldownSeconds?:int}
+     */
+    public static function recordRecoveryRequest(string $email): array
+    {
+        $now = (int) (microtime(true) * 1000);
+        $state = Cache::get("rec-guard:{$email}");
+        if (!is_array($state)) {
+            $state = ['attempts' => 0, 'strikes' => 0, 'lastSentAt' => 0, 'bannedUntil' => 0];
+        }
+
+        $state['attempts'] = (int) $state['attempts'] + 1;
+        $state['lastSentAt'] = $now;
+
+        if ($state['attempts'] >= 3) {
+            $idx = min((int) $state['strikes'], count(self::ESCALATING_BAN_MINUTES) - 1);
+            $banMinutes = self::ESCALATING_BAN_MINUTES[$idx];
+            $state['strikes'] = (int) $state['strikes'] + 1;
+            $state['attempts'] = 0;
+            $state['bannedUntil'] = $now + $banMinutes * 60 * 1000;
+            Cache::set("rec-guard:{$email}", $state, 2 * 60 * 60 * 1000);
+            return [
+                'banned' => true,
+                'banMinutes' => $banMinutes,
+                'retryAfterSeconds' => $banMinutes * 60,
+            ];
+        }
+
+        Cache::set("rec-guard:{$email}", $state, 2 * 60 * 60 * 1000);
+        return ['banned' => false, 'cooldownSeconds' => 30];
+    }
+}

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/dto/auth_dtos.dart';
+import '../../../core/widgets/password_strength_indicator.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/auth_controller.dart';
 import '../data/auth_repository.dart';
@@ -32,8 +33,13 @@ class _StudentRegistrationScreenState
   String? _termId;
   String? _batchId;
   String? _sectionId;
+  String? _branchId;
   PickedCollegeIdFile? _collegeIdFile;
   String? _validationError;
+  bool _isPreRegistered = false;
+  bool _isLookingUp = false;
+  String? _lookupMessage;
+  bool _lookupError = false;
 
   @override
   void initState() {
@@ -83,6 +89,7 @@ class _StudentRegistrationScreenState
 
       setState(() {
         _catalog = catalog;
+        _branchId = catalog.branches.firstOrNull?.id;
         _programId = firstProg;
         _departmentId = firstDept;
         _sessionId = firstSession;
@@ -157,17 +164,93 @@ class _StudentRegistrationScreenState
     }
   }
 
+  Future<void> _lookupStudentId() async {
+    final sid = _studentIdController.text.trim();
+    if (sid.length < 2) {
+      setState(() {
+        _isPreRegistered = false;
+        _lookupMessage = null;
+        _lookupError = false;
+      });
+      return;
+    }
+    setState(() {
+      _isLookingUp = true;
+      _lookupMessage = null;
+      _lookupError = false;
+    });
+    try {
+      final lookup = ref.read(studentLookupProvider);
+      final result = await lookup(sid);
+      if (!mounted) return;
+      if (result.alreadyRegistered) {
+        setState(() {
+          _isPreRegistered = false;
+          _lookupError = true;
+          _lookupMessage =
+              'An account for this College Student ID / Roll already exists. Please Sign In instead.';
+        });
+        return;
+      }
+      if (result.found && result.student != null) {
+        final s = result.student!;
+        _fullNameController.text = (s['fullName'] as String?) ?? '';
+        final phone = (s['phone'] as String?) ?? '';
+        if (phone.isNotEmpty) {
+          _phoneController.text = phone;
+        }
+        final sessionId = s['sessionId'] as String?;
+        final matchingTerm = _catalog?.terms
+            .where((t) => t.sessionId == sessionId)
+            .firstOrNull;
+        setState(() {
+          _isPreRegistered = true;
+          _programId = s['programId'] as String? ?? _programId;
+          _departmentId = s['departmentId'] as String? ?? _departmentId;
+          _sessionId = sessionId ?? _sessionId;
+          _termId = matchingTerm?.id ?? _termId;
+          _batchId = s['batchId'] as String? ?? _batchId;
+          _sectionId = s['sectionId'] as String? ?? _sectionId;
+          _validationError = null;
+          _lookupError = false;
+          _lookupMessage =
+              'Student record found! Details auto-filled — just enter your Gmail/Email & Password to activate.';
+        });
+      } else {
+        setState(() {
+          _isPreRegistered = false;
+          _lookupError = false;
+          _lookupMessage =
+              'ID not pre-registered yet — please complete all fields and attach your College ID.';
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isPreRegistered = false;
+        _lookupMessage = null;
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLookingUp = false;
+        });
+      }
+    }
+  }
+
   Future<void> _submit() async {
     final file = _collegeIdFile;
     if (_programId == null ||
         _departmentId == null ||
         _sessionId == null ||
-        _termId == null ||
         _batchId == null ||
         _sectionId == null ||
-        file == null) {
+        (!_isPreRegistered && file == null)) {
       setState(() {
-        _validationError = 'Please complete all academic selections and attach your College ID image.';
+        _validationError = _isPreRegistered
+            ? 'Please enter your Gmail/Email and Password to activate your account.'
+            : 'Please complete all academic selections and attach your College ID image.';
       });
       return;
     }
@@ -188,11 +271,12 @@ class _StudentRegistrationScreenState
             programId: _programId!,
             departmentId: _departmentId!,
             sessionId: _sessionId!,
-            termId: _termId!,
+            termId: _termId,
             batchId: _batchId!,
             sectionId: _sectionId!,
-            collegeIdBytes: file.bytes,
-            collegeIdFilename: file.filename,
+            branchId: _branchId,
+            collegeIdBytes: file?.bytes,
+            collegeIdFilename: file?.filename,
           ),
         );
   }
@@ -221,6 +305,24 @@ class _StudentRegistrationScreenState
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    TextFormField(
+                      initialValue: catalog.institutionName,
+                      readOnly: true,
+                      decoration: const InputDecoration(
+                        labelText: 'College / Institution',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (catalog.branches.isNotEmpty) ...[
+                      _buildSelector(
+                        label: 'Campus Branch',
+                        value: _branchId,
+                        items: catalog.branches,
+                        onChanged: (next) => setState(() => _branchId = next),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     TextField(
                       controller: _fullNameController,
                       decoration: InputDecoration(
@@ -247,13 +349,52 @@ class _StudentRegistrationScreenState
                       ),
                     ),
                     const SizedBox(height: 10),
-                    TextField(
-                      controller: _studentIdController,
-                      decoration: InputDecoration(
-                        labelText: l10n.studentIdLabel,
-                        border: const OutlineInputBorder(),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _studentIdController,
+                            onSubmitted: (_) => _lookupStudentId(),
+                            decoration: InputDecoration(
+                              labelText: l10n.studentIdLabel,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          onPressed: _isLookingUp ? null : _lookupStudentId,
+                          child: Text(_isLookingUp ? '...' : 'Auto-Fill'),
+                        ),
+                      ],
                     ),
+                    if (_lookupMessage != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: _lookupError
+                              ? Theme.of(context).colorScheme.errorContainer
+                              : _isPreRegistered
+                              ? Colors.green.withValues(alpha: 0.12)
+                              : Theme.of(
+                                  context,
+                                ).colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          _lookupMessage!,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: _lookupError
+                                ? Theme.of(context).colorScheme.error
+                                : _isPreRegistered
+                                ? Colors.green.shade800
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 10),
                     TextField(
                       controller: _passwordController,
@@ -263,6 +404,7 @@ class _StudentRegistrationScreenState
                         border: const OutlineInputBorder(),
                       ),
                     ),
+                    PasswordStrengthIndicator(controller: _passwordController),
                     const SizedBox(height: 12),
                     _buildSelector(
                       label: l10n.programLabel,

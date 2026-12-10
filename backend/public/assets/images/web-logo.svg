@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="saicWebBg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3D4C22" />
+      <stop offset="55%" stop-color="#5E7337" />
+      <stop offset="100%" stop-color="#2E391A" />
+    </linearGradient>
+    <linearGradient id="saicWebGold" x1="20" y1="18" x2="108" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE09E" />
+      <stop offset="100%" stop-color="#E5AD49" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#saicWebBg)" />
+  <rect x="6" y="6" width="116" height="116" rx="22" stroke="url(#saicWebGold)" stroke-opacity="0.45" stroke-width="2" />
+  <path d="M64 20L98 33V62C98 83.5 82.8 100.4 64 108C45.2 100.4 30 83.5 30 62V33L64 20Z" fill="#FFFFFF" fill-opacity="0.09" stroke="url(#saicWebGold)" stroke-width="3.2" stroke-linejoin="round" />
+  <polygon points="64,31 82,39 64,47 46,39" fill="url(#saicWebGold)" />
+  <path d="M53 44.5C57.5 47.5 70.5 47.5 75 44.5" stroke="#FEC868" stroke-width="2.6" stroke-linecap="round" />
+  <path d="M81 39.5V48" stroke="#FEC868" stroke-width="2.4" stroke-linecap="round" />
+  <text x="64" y="79" text-anchor="middle" fill="#FFFFFF" font-family="'Plus Jakarta Sans','Inter',system-ui,sans-serif" font-size="31" font-weight="800" letter-spacing="1">SC</text>
+  <path d="M47 89L64 95.5L81 89" stroke="url(#saicWebGold)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -16,6 +17,26 @@ class AuthFailure implements Exception {
   String toString() => message;
 }
 
+class StudentLookupResult {
+  const StudentLookupResult({
+    required this.found,
+    required this.alreadyRegistered,
+    this.student,
+  });
+
+  final bool found;
+  final bool alreadyRegistered;
+  final Map<String, dynamic>? student;
+
+  factory StudentLookupResult.fromJson(Map<String, dynamic> json) {
+    return StudentLookupResult(
+      found: json['found'] == true,
+      alreadyRegistered: json['alreadyRegistered'] == true,
+      student: json['student'] as Map<String, dynamic>?,
+    );
+  }
+}
+
 class StudentRegistrationInput {
   const StudentRegistrationInput({
     required this.fullName,
@@ -26,11 +47,12 @@ class StudentRegistrationInput {
     required this.programId,
     required this.departmentId,
     required this.sessionId,
-    required this.termId,
+    this.termId,
     required this.batchId,
     required this.sectionId,
-    required this.collegeIdBytes,
-    required this.collegeIdFilename,
+    this.branchId,
+    this.collegeIdBytes,
+    this.collegeIdFilename,
   });
 
   final String fullName;
@@ -41,11 +63,12 @@ class StudentRegistrationInput {
   final String programId;
   final String departmentId;
   final String sessionId;
-  final String termId;
+  final String? termId;
   final String batchId;
   final String sectionId;
-  final Uint8List collegeIdBytes;
-  final String collegeIdFilename;
+  final String? branchId;
+  final Uint8List? collegeIdBytes;
+  final String? collegeIdFilename;
 }
 
 abstract interface class AuthRepository {
@@ -92,7 +115,9 @@ class ApiAuthRepository implements AuthRepository {
       if (userJson == null) {
         return null;
       }
-      return UserSummaryDto.fromJson(userJson);
+      final parsed = UserSummaryDto.fromJson(userJson);
+      await _tokenStorage.saveCachedUserJson(jsonEncode(parsed.toJson()));
+      return parsed;
     } catch (_) {
       return null;
     }
@@ -114,6 +139,7 @@ class ApiAuthRepository implements AuthRepository {
         accessToken: parsed.accessToken,
         refreshToken: parsed.refreshToken,
       );
+      await _tokenStorage.saveCachedUserJson(jsonEncode(parsed.user.toJson()));
       return parsed.user;
     } on DioException catch (error) {
       _rethrowDio(error);
@@ -165,13 +191,17 @@ class ApiAuthRepository implements AuthRepository {
         'programId': input.programId,
         'departmentId': input.departmentId,
         'sessionId': input.sessionId,
-        'termId': input.termId,
+        if (input.termId != null && input.termId!.isNotEmpty)
+          'termId': input.termId,
         'batchId': input.batchId,
         'sectionId': input.sectionId,
-        'collegeIdImage': MultipartFile.fromBytes(
-          input.collegeIdBytes,
-          filename: input.collegeIdFilename,
-        ),
+        if (input.branchId != null && input.branchId!.isNotEmpty)
+          'branchId': input.branchId,
+        if (input.collegeIdBytes != null && input.collegeIdFilename != null)
+          'collegeIdImage': MultipartFile.fromBytes(
+            input.collegeIdBytes!,
+            filename: input.collegeIdFilename!,
+          ),
       });
       await _dio.post<Map<String, dynamic>>(
         '/auth/register/student',
@@ -266,3 +296,20 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final tokenStorage = ref.watch(secureTokenStorageProvider);
   return ApiAuthRepository(dio, tokenStorage);
 });
+
+final studentLookupProvider =
+    Provider<Future<StudentLookupResult> Function(String studentIdNumber)>((
+      ref,
+    ) {
+      final dio = ref.watch(dioProvider);
+      return (String studentIdNumber) async {
+        final res = await dio.get<Map<String, dynamic>>(
+          '/auth/student-lookup',
+          queryParameters: <String, dynamic>{
+            'studentIdNumber': studentIdNumber.trim(),
+          },
+        );
+        final data = res.data?['data'] as Map<String, dynamic>? ?? const {};
+        return StudentLookupResult.fromJson(data);
+      };
+    });

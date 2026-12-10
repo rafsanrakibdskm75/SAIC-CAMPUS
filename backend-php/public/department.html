@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Department Details — SAIC CAMPUS</title>
+  <meta name="description" content="Explore 4-Year BTEB Diploma in Engineering departments, labs, semester curriculum, and career pathways at SAIC Institute of Management & Technology (SIMT), Mirpur-14, Dhaka." />
+  <meta name="theme-color" content="#5e7337" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/assets/styles.css?v=4" />
+  <style>
+    .dept-hero { position: relative; border-radius: 22px; overflow: hidden; min-height: 300px; display: flex; align-items: flex-end; background: var(--saic-dark); color: #fff; margin-top: 24px; }
+    .dept-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .45; }
+    .dept-hero-inner { position: relative; z-index: 2; padding: 36px 32px; max-width: 780px; background: linear-gradient(to top, rgba(20,26,18,.88), rgba(20,26,18,.28) 70%, transparent); width: 100%; }
+    .dept-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+    .dept-pill { background: rgba(255,255,255,.14); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.22); padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+    .dept-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; margin-top: 28px; align-items: start; }
+    .sem-row { padding: 14px 16px; border: 1px solid var(--saic-border); border-radius: 14px; background: var(--saic-surface); margin-bottom: 10px; }
+    .sem-row strong { display: block; color: var(--saic-primary); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 4px; }
+    .check-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 10px; }
+    .check-list li { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; line-height: 1.5; }
+    .check-dot { width: 20px; height: 20px; border-radius: 999px; background: rgba(94,115,55,.14); color: var(--saic-primary); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; flex-shrink: 0; margin-top: 2px; }
+    .dept-switcher { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    .dept-chip { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--saic-border); background: var(--saic-surface); font-size: 13px; font-weight: 600; color: var(--saic-text); text-decoration: none; transition: all .15s ease; }
+    .dept-chip:hover { border-color: var(--saic-primary); color: var(--saic-primary); }
+    .dept-chip.active { background: var(--saic-primary); border-color: var(--saic-primary); color: #fff; }
+    .breadcrumb { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--saic-muted); margin-top: 20px; }
+    .breadcrumb a { color: var(--saic-primary); font-weight: 600; text-decoration: none; }
+    @media (max-width: 860px) { .dept-grid { grid-template-columns: 1fr; } .dept-hero-inner { padding: 24px 20px; } }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="/" class="brand">
+        <img src="/assets/images/web-logo.svg" alt="SAIC CAMPUS" class="brand-logo" />
+        <span>
+          <span style="display:block;font-size:14.5px;letter-spacing:.09em;">SAIC CAMPUS</span>
+          <span style="display:block;font-size:11px;color:var(--saic-muted);font-weight:500;">SIMT · Mirpur-14</span>
+        </span>
+      </a>
+      <nav class="nav-links">
+        <a href="/">Home</a>
+        <a href="/about">About Campus</a>
+        <a href="/departments/computer" style="color:var(--saic-primary);font-weight:600;">Departments</a>
+        <a href="/board-results">Board Results</a>
+      </nav>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button type="button" class="btn btn-outline btn-sm" id="theme-toggle-btn">Dark</button>
+        <a href="/register" class="btn btn-primary btn-sm">Apply / Signup</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="padding-bottom:64px;">
+    <div class="breadcrumb">
+      <a href="/">Home</a> <span>/</span> <a href="/#programs">Departments</a> <span>/</span> <span id="crumb-name">Department</span>
+    </div>
+
+    <div class="dept-switcher" id="dept-switcher"></div>
+
+    <section class="dept-hero" id="dept-hero">
+      <img id="dept-img" src="/assets/images/departments/computer.jpg" alt="Department" />
+      <div class="dept-hero-inner">
+        <div class="eyebrow" style="background:rgba(254,200,104,.2);color:#fec868;border-color:rgba(254,200,104,.35);" id="dept-program">4-Year Diploma in Engineering</div>
+        <h1 id="dept-title" style="margin:12px 0 8px;font-size:clamp(26px,4vw,40px);line-height:1.15;">Computer Science &amp; Technology</h1>
+        <p id="dept-tagline" style="margin:0;color:rgba(255,255,255,.88);font-size:15.5px;max-width:640px;"></p>
+        <div class="dept-pills" id="dept-pills"></div>
+      </div>
+    </section>
+
+    <div class="dept-grid">
+      <div style="display:grid;gap:22px;">
+        <article class="card">
+          <div class="eyebrow">DEPARTMENT OVERVIEW</div>
+          <h2 style="margin:10px 0 10px;font-size:22px;">Program Summary</h2>
+          <p id="dept-overview" style="margin:0;color:var(--saic-muted);font-size:15px;line-height:1.7;"></p>
+        </article>
+
+        <article class="card">
+          <div class="eyebrow">ACADEMIC ROADMAP</div>
+          <h2 style="margin:10px 0 14px;font-size:22px;">8-Semester Curriculum Highlights</h2>
+          <div id="dept-curriculum"></div>
+        </article>
+
+        <article class="card">
+          <div class="eyebrow">PRACTICAL TRAINING</div>
+          <h2 style="margin:10px 0 8px;font-size:22px;">Dedicated Labs &amp; Workshops</h2>
+          <ul class="check-list" id="dept-labs"></ul>
+        </article>
+      </div>
+
+      <aside style="display:grid;gap:20px;">
+        <div class="card">
+          <h3 style="margin:0 0 12px;">Quick Facts</h3>
+          <div id="dept-facts" style="display:grid;gap:10px;font-size:14px;"></div>
+          <div style="display:grid;gap:10px;margin-top:18px;">
+            <a href="/register" class="btn btn-primary" style="text-align:center;">Register Student Account →</a>
+            <a href="/board-results" class="btn btn-outline" style="text-align:center;">Check BTEB Board Results</a>
+            <a href="/portal" class="btn btn-outline" style="text-align:center;">Open Student Portal</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="eyebrow">CAREER PATHWAYS</div>
+          <h3 style="margin:10px 0 6px;">Where Graduates Work</h3>
+          <ul class="check-list" id="dept-careers"></ul>
+        </div>
+
+        <div class="card" style="background:var(--saic-surface-alt);">
+          <h3 style="margin:0 0 8px;">Admissions Desk</h3>
+          <p style="margin:0 0 12px;font-size:13.5px;color:var(--saic-muted);line-height:1.6;">
+            SAIC Institute of Management &amp; Technology (SIMT)<br />
+            M/3, Section-14, Mirpur, Dhaka-1216<br />
+            Phone: <a href="tel:+8801936005818" style="color:var(--saic-primary);font-weight:600;">+880 1936-005818</a>
+          </p>
+          <a href="/about" class="btn btn-outline btn-sm">Campus Details &amp; Facilities →</a>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="section" style="padding:28px 0;border-top:1px solid var(--saic-border);">
+    <div class="container" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--saic-muted);">
+      <div>© <span id="year"></span> SAIC Institute of Management &amp; Technology · Mirpur-14, Dhaka-1216</div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;">
+        <a href="/">Home</a>
+        <a href="/about">About Campus</a>
+        <a href="/board-results">Board Results</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/saic-core.js?v=1"></script>
+  <script src="/assets/departments-data.js?v=1"></script>
+  <script>
+    SaicCore.bindThemeToggle('theme-toggle-btn');
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    const depts = window.SAIC_DEPARTMENTS || {};
+    const parts = window.location.pathname.replace(/\/+$/, '').split('/');
+    const requestedSlug = (parts[parts.length - 1] || 'computer').toLowerCase();
+    const dept = depts[requestedSlug] || depts.computer;
+
+    document.title = `${dept.name} — SAIC CAMPUS`;
+    document.getElementById('crumb-name').textContent = dept.name;
+    document.getElementById('dept-img').src = dept.image;
+    document.getElementById('dept-img').alt = dept.name;
+    document.getElementById('dept-program').textContent = `${dept.code} · ${dept.program}`;
+    document.getElementById('dept-title').textContent = dept.name;
+    document.getElementById('dept-tagline').textContent = dept.tagline;
+    document.getElementById('dept-overview').textContent = dept.overview;
+
+    document.getElementById('dept-pills').innerHTML = [
+      dept.duration,
+      dept.shifts,
+      dept.campus,
+      dept.eligibility,
+    ].map((p) => `<span class="dept-pill">${SaicCore.esc(p)}</span>`).join('');
+
+    document.getElementById('dept-facts').innerHTML = [
+      ['Department Code', dept.code],
+      ['Program', dept.program],
+      ['Duration', dept.duration],
+      ['Shifts', dept.shifts],
+      ['Eligibility', dept.eligibility],
+      ['Campus', dept.campus],
+    ].map(([k, v]) => `
+      <div style="display:flex;justify-content:space-between;gap:12px;padding-bottom:8px;border-bottom:1px solid var(--saic-border);">
+        <span style="color:var(--saic-muted);">${SaicCore.esc(k)}</span>
+        <strong style="text-align:right;">${SaicCore.esc(v)}</strong>
+      </div>
+    `).join('');
+
+    document.getElementById('dept-curriculum').innerHTML = dept.curriculum.map((c) => `
+      <div class="sem-row">
+        <strong>${SaicCore.esc(c.sem)}</strong>
+        <div style="font-size:14.5px;color:var(--saic-text);line-height:1.55;">${SaicCore.esc(c.topics)}</div>
+      </div>
+    `).join('');
+
+    document.getElementById('dept-labs').innerHTML = dept.labs.map((l) => `
+      <li><span class="check-dot">✓</span><span>${SaicCore.esc(l)}</span></li>
+    `).join('');
+
+    document.getElementById('dept-careers').innerHTML = dept.careers.map((c) => `
+      <li><span class="check-dot">→</span><span>${SaicCore.esc(c)}</span></li>
+    `).join('');
+
+    document.getElementById('dept-switcher').innerHTML = Object.values(depts).map((d) => `
+      <a href="/departments/${encodeURIComponent(d.slug)}" class="dept-chip ${d.slug === dept.slug ? 'active' : ''}">
+        ${SaicCore.esc(d.name)}
+      </a>
+    `).join('');
+  </script>
+</body>
+</html>

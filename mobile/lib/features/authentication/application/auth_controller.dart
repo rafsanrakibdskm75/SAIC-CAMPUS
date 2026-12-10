@@ -1,11 +1,14 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dto/auth_dtos.dart';
+import '../../../core/storage/secure_token_storage.dart';
 import '../../notifications/application/push_notification_service.dart';
 import '../data/auth_repository.dart';
 
-enum AuthSessionStatus { unauthenticated, authenticated }
+enum AuthSessionStatus { initializing, unauthenticated, authenticated }
 
 @immutable
 class AuthState {
@@ -16,6 +19,9 @@ class AuthState {
     this.isBusy = false,
     this.errorMessage,
   });
+
+  const AuthState.initializing()
+    : this(status: AuthSessionStatus.initializing);
 
   const AuthState.unauthenticated({String? errorMessage, bool isBusy = false})
     : this(
@@ -69,14 +75,49 @@ class AuthController extends Notifier<AuthState> {
       _restoreScheduled = true;
       Future.microtask(restoreSession);
     }
-    return const AuthState.unauthenticated();
+    return const AuthState.initializing();
   }
 
   AuthRepository get _repo => ref.read(authRepositoryProvider);
 
   Future<void> restoreSession() async {
+    // Fast-path: hydrate immediately from hardware-backed cached user if a token exists
+    // so the splash screen exits in <100ms, then refresh /auth/me silently in the background.
+    bool hydratedFromCache = false;
+    try {
+      final storage = ref.read(secureTokenStorageProvider);
+      final results = await Future.wait<String?>([
+        storage.readAccessToken(),
+        storage.readCachedUserJson(),
+      ]);
+      final token = results[0];
+      final cachedJson = results[1];
+      if (token == null || token.isEmpty) {
+        if (!ref.mounted) return;
+        state = const AuthState.unauthenticated();
+        return;
+      }
+      if (cachedJson != null && cachedJson.isNotEmpty) {
+        final decoded = jsonDecode(cachedJson);
+        if (decoded is Map<String, dynamic>) {
+          final cachedUser = UserSummaryDto.fromJson(decoded);
+          if (!ref.mounted) return;
+          hydratedFromCache = true;
+          state = AuthState.authenticated(user: cachedUser);
+        }
+      }
+    } catch (_) {
+      // Ignore cache read issues and fall back to network restore.
+    }
+
     final user = await _repo.restoreSession();
-    if (!ref.mounted || user == null) {
+    if (!ref.mounted) {
+      return;
+    }
+    if (user == null) {
+      if (!hydratedFromCache) {
+        state = const AuthState.unauthenticated();
+      }
       return;
     }
 

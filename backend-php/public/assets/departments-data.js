@@ -1,0 +1,201 @@
+/* SAIC CAMPUS — Reusable Academic Department Catalog for Public Details Pages */
+(function (global) {
+  'use strict';
+
+  const DEPARTMENTS = {
+    computer: {
+      slug: 'computer',
+      code: 'CST',
+      name: 'Computer Science & Technology',
+      program: '4-Year Diploma in Engineering (BTEB)',
+      image: '/assets/images/departments/computer.jpg',
+      tagline: 'Build modern software, networks, databases, and embedded systems through hands-on lab training.',
+      duration: '4 Years (8 Semesters)',
+      shifts: '1st & 2nd Shift',
+      campus: 'Mirpur-14, Dhaka',
+      eligibility: 'SSC / Equivalent (GPA 2.0+)',
+      overview:
+        'The Department of Computer Science & Technology at SAIC Institute of Management & Technology (SIMT) equips students with practical programming, web & mobile app development, database engineering, computer networking, and hardware troubleshooting skills aligned with Bangladesh Technical Education Board (BTEB) regulations.',
+      labs: [
+        'Software Engineering & Full-Stack Programming Lab',
+        'Computer Networking & Cisco Routing Lab',
+        'Microprocessor, IoT & Hardware Troubleshooting Lab',
+        'Database Management & Cyber Security Studio',
+      ],
+      curriculum: [
+        { sem: 'Semester 1–2', topics: 'Programming Fundamentals (C/Python), IT Support, Web Design, Engineering Math & Physics' },
+        { sem: 'Semester 3–4', topics: 'Object-Oriented Programming, Data Structures, Database Systems (MySQL), Digital Electronics' },
+        { sem: 'Semester 5–6', topics: 'Web & Mobile App Development, Computer Networks, Operating Systems, Software Engineering' },
+        { sem: 'Semester 7–8', topics: 'Cyber Security, Cloud & DevOps Basics, Capstone Project, 6-Month Industrial Attachment' },
+      ],
+      careers: [
+        'Junior Software / Web / Mobile Developer',
+        'Network & Systems Support Engineer',
+        'Database & IT Infrastructure Administrator',
+        'QA Automation & Technical Support Specialist',
+      ],
+    },
+    civil: {
+      slug: 'civil',
+      code: 'CIVIL',
+      name: 'Civil Engineering',
+      program: '4-Year Diploma in Engineering (BTEB)',
+      image: '/assets/images/departments/civil.jpg',
+      tagline: 'Master surveying, structural design, AutoCAD drafting, and modern infrastructure construction.',
+      duration: '4 Years (8 Semesters)',
+      shifts: '1st & 2nd Shift',
+      campus: 'Mirpur-14, Dhaka',
+      eligibility: 'SSC / Equivalent (GPA 2.0+)',
+      overview:
+        'The Civil Engineering Department trains future sub-assistant engineers in structural mechanics, digital surveying, geotechnical testing, estimating & costing, and sustainable building construction with extensive field and workshop practice.',
+      labs: [
+        'Digital Surveying & Total Station Field Lab',
+        'Concrete, Soil & Material Testing Lab',
+        'AutoCAD 2D/3D & Structural Drafting Studio',
+        'Hydraulics, Plumbing & Construction Workshop',
+      ],
+      curriculum: [
+        { sem: 'Semester 1–2', topics: 'Civil Engineering Drawing, Construction Materials, Engineering Mechanics, Basic Surveying' },
+        { sem: 'Semester 3–4', topics: 'Advanced Surveying, Structural Mechanics, Geotechnical Engineering, CAD Drafting' },
+        { sem: 'Semester 5–6', topics: 'Theory of Structure, Estimating & Costing, Transportation & Highway Engineering, Water Supply' },
+        { sem: 'Semester 7–8', topics: 'Design of RCC Structures, Construction Management, Project Work, Industrial Attachment' },
+      ],
+      careers: [
+        'Sub-Assistant Engineer (PWD, LGED, WASA, RHD)',
+        'Site & Project Supervision Engineer',
+        'AutoCAD & Structural Detailer',
+        'Quantity Surveyor & Cost Estimator',
+      ],
+    },
+    electrical: {
+      slug: 'electrical',
+      code: 'EEE',
+      name: 'Electrical Engineering',
+      program: '4-Year Diploma in Engineering (BTEB)',
+      image: '/assets/images/departments/electrical.jpg',
+      tagline: 'Design, test, and maintain power systems, electrical machines, and industrial automation.',
+      duration: '4 Years (8 Semesters)',
+      shifts: '1st & 2nd Shift',
+      campus: 'Mirpur-14, Dhaka',
+      eligibility: 'SSC / Equivalent (GPA 2.0+)',
+      overview:
+        'The Electrical Engineering Department focuses on AC/DC circuits, electrical machines, substation operation, renewable solar energy, and PLC-based industrial automation to prepare students for power utilities and manufacturing industries.',
+      labs: [
+        'Electrical Machines & Transformer Lab',
+        'Power Systems & Switchgear Protection Lab',
+        'PLC, Industrial Control & Automation Lab',
+        'Electronics, Instrumentation & Solar Energy Lab',
+      ],
+      curriculum: [
+        { sem: 'Semester 1–2', topics: 'Basic Electricity, Electrical Engineering Materials, Engineering Drawing, Basic Electronics' },
+        { sem: 'Semester 3–4', topics: 'Electrical Circuits, DC & AC Machines, Electrical Installation & Wiring, Measurements' },
+        { sem: 'Semester 5–6', topics: 'Generation, Transmission & Distribution, Industrial Electronics, Microcontrollers & PLC' },
+        { sem: 'Semester 7–8', topics: 'Switchgear & Protection, Testing & Maintenance, Capstone Project, Industrial Attachment' },
+      ],
+      careers: [
+        'Sub-Assistant Engineer (DESCO, DPDC, PGCB, REB)',
+        'Industrial Maintenance & Automation Technician',
+        'Substation & Power Plant Operations Engineer',
+        'Solar & Renewable Energy Systems Installer',
+      ],
+    },
+    mechanical: {
+      slug: 'mechanical',
+      code: 'MECH',
+      name: 'Mechanical Engineering',
+      program: '4-Year Diploma in Engineering (BTEB)',
+      image: '/assets/images/departments/mechanical.jpg',
+      tagline: 'Hands-on manufacturing, thermodynamics, CAD/CAM design, and industrial machinery maintenance.',
+      duration: '4 Years (8 Semesters)',
+      shifts: '1st & 2nd Shift',
+      campus: 'Mirpur-14, Dhaka',
+      eligibility: 'SSC / Equivalent (GPA 2.0+)',
+      overview:
+        'The Mechanical Engineering Department builds core competence in machine shop operations, welding & foundry, fluid mechanics, refrigeration & HVAC, and SolidWorks/AutoCAD design for industrial production plants.',
+      labs: [
+        'Machine Shop, Lathe & CNC Practice Workshop',
+        'Thermodynamics, Heat Engine & HVAC Lab',
+        'Fluid Mechanics & Hydraulics Lab',
+        'CAD/CAM & Mechanical Drafting Studio',
+      ],
+      curriculum: [
+        { sem: 'Semester 1–2', topics: 'Mechanical Workshop Practice, Engineering Materials, Technical Drawing, Applied Mechanics' },
+        { sem: 'Semester 3–4', topics: 'Machine Shop Practice, Thermodynamics, Strength of Materials, Fluid Mechanics' },
+        { sem: 'Semester 5–6', topics: 'Manufacturing Processes, Refrigeration & Air Conditioning, Metrology, CAD/CAM' },
+        { sem: 'Semester 7–8', topics: 'Production Planning, Plant Maintenance, Mechanical Project, Industrial Attachment' },
+      ],
+      careers: [
+        'Production & Plant Maintenance Engineer',
+        'HVAC & Refrigeration Systems Technician',
+        'CAD/CAM Designer & Quality Control Inspector',
+        'Power Plant & Heavy Industry Sub-Assistant Engineer',
+      ],
+    },
+    architecture: {
+      slug: 'architecture',
+      code: 'ARCH',
+      name: 'Architecture Engineering',
+      program: '4-Year Diploma in Engineering (BTEB)',
+      image: '/assets/images/departments/architecture.jpg',
+      tagline: 'Combine architectural drafting, 3D visualization, and sustainable building planning.',
+      duration: '4 Years (8 Semesters)',
+      shifts: '1st & 2nd Shift',
+      campus: 'Mirpur-14, Dhaka',
+      eligibility: 'SSC / Equivalent (GPA 2.0+)',
+      overview:
+        'The Architecture Engineering Department blends creative spatial design with technical building construction, BIM/CAD modeling, interior detailing, and environmentally responsible urban planning.',
+      labs: [
+        'Architectural Drafting & Model-Making Studio',
+        '3D Visualization, SketchUp & BIM Lab',
+        'Interior Design & Lighting Composition Studio',
+        'Building Materials & Environmental Design Lab',
+      ],
+      curriculum: [
+        { sem: 'Semester 1–2', topics: 'Architectural Graphics, Freehand Drawing, Building Materials, Basic Design Studio' },
+        { sem: 'Semester 3–4', topics: 'Architectural Design Studio, Building Construction, History of Architecture, CAD 2D/3D' },
+        { sem: 'Semester 5–6', topics: 'Interior Design, Working Drawings, Climatology & Green Building, Estimating' },
+        { sem: 'Semester 7–8', topics: 'Urban Planning Basics, Professional Practice, Portfolio Project, Industrial Attachment' },
+      ],
+      careers: [
+        'Architectural Draftsperson & BIM Modeler',
+        '3D Visualizer & Interior Design Assistant',
+        'Site & Finishing Coordination Supervisor',
+        'Real Estate & Consultancy Design Technician',
+      ],
+    },
+    automobile: {
+      slug: 'automobile',
+      code: 'AUTO',
+      name: 'Automobile Engineering',
+      program: '4-Year Diploma in Engineering (BTEB)',
+      image: '/assets/images/departments/automobile.jpg',
+      tagline: 'Diagnose, service, and engineer modern petrol, diesel, hybrid, and electric vehicle systems.',
+      duration: '4 Years (8 Semesters)',
+      shifts: '1st & 2nd Shift',
+      campus: 'Mirpur-14, Dhaka',
+      eligibility: 'SSC / Equivalent (GPA 2.0+)',
+      overview:
+        'The Automobile Engineering Department provides practical workshop mastery across internal combustion engines, chassis & transmission systems, EFI computer diagnostics, and emerging hybrid/EV powertrains.',
+      labs: [
+        'Automotive Engine Overhaul & Testing Workshop',
+        'OBD-II & EFI Computer Diagnostics Lab',
+        'Transmission, Suspension & Braking Systems Bay',
+        'Auto Electrical, Air Conditioning & Hybrid Lab',
+      ],
+      curriculum: [
+        { sem: 'Semester 1–2', topics: 'Automotive Fundamentals, Workshop Tools, Engineering Drawing, Basic Electricity' },
+        { sem: 'Semester 3–4', topics: 'Petrol & Diesel Engines, Fuel & Ignition Systems, Chassis, Suspension & Steering' },
+        { sem: 'Semester 5–6', topics: 'Auto Transmission, Automotive Electronics & EFI Diagnostics, Vehicle Air Conditioning' },
+        { sem: 'Semester 7–8', topics: 'Hybrid & EV Systems, Fleet & Service Center Management, Industrial Attachment' },
+      ],
+      careers: [
+        'Automotive Service & Diagnostics Engineer',
+        'Authorized Dealership Workshop Supervisor',
+        'Fleet Operations & Maintenance Specialist',
+        'Transport & Manufacturing Plant Technician',
+      ],
+    },
+  };
+
+  global.SAIC_DEPARTMENTS = Object.freeze(DEPARTMENTS);
+})(window);

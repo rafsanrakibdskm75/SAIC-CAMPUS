@@ -6,22 +6,61 @@ import { getSmtpStatus } from '../services/smtp.service.js';
 import { resolveStoragePath, verifySignedDownload } from '../services/storage.service.js';
 
 export const healthRouter = Router();
+export const rootHealthRouter = Router();
 
-healthRouter.get(
-  '/health',
-  asyncHandler(async (_req, res) => {
-    const db = await checkDbHealth();
-    const smtp = getSmtpStatus();
-    return ok(res, {
-      status: db.ok ? 'ok' : 'degraded',
-      service: 'saic-campus-backend',
-      timestampUtc: new Date().toISOString(),
-      database: db,
-      smtp: { driver: smtp.driver, configured: smtp.configured },
-      storageDriver: 'local',
-    });
-  }),
-);
+function sanitizeHostHeader(rawHost) {
+  const host = String(rawHost || '').trim().toLowerCase();
+  if (!host || !/^[a-z0-9.-]+(:\d{1,5})?$/.test(host)) {
+    return 'unknown';
+  }
+  return host;
+}
+
+const healthHandler = asyncHandler(async (_req, res) => {
+  const db = await checkDbHealth();
+  const smtp = getSmtpStatus();
+  res.setHeader('Cache-Control', 'no-store');
+
+  // Security: Never expose internal DB name, internal DB host, or server IPs.
+  const payload = {
+    status: db.ok ? 'ok' : 'degraded',
+    service: 'saic-campus-backend',
+    timestampUtc: new Date().toISOString(),
+    database: db.ok ? 'connected' : 'disconnected',
+    smtp: { configured: Boolean(smtp.configured) },
+    storageDriver: 'local',
+    uptimeSeconds: Math.floor(process.uptime()),
+  };
+
+  if (!db.ok) {
+    return res.status(503).json({ success: false, data: payload, error: { code: 'SERVICE_DEGRADED', message: 'Backend dependency unavailable' } });
+  }
+  return ok(res, payload);
+});
+
+const dnsHealthHandler = asyncHandler(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const protocol = forwardedProto === 'https' || req.secure ? 'https' : 'http';
+
+  return ok(res, {
+    status: 'ok',
+    service: 'saic-campus-backend',
+    host: sanitizeHostHeader(req.headers['x-forwarded-host'] || req.headers.host),
+    protocol,
+    tlsTerminated: protocol === 'https',
+    dohRecommended: ['cloudflare', 'google'],
+    timestampUtc: new Date().toISOString(),
+  });
+});
+
+healthRouter.get('/health', healthHandler);
+healthRouter.get('/health/dns', dnsHealthHandler);
+rootHealthRouter.get('/health', healthHandler);
+rootHealthRouter.get('/health/dns', dnsHealthHandler);
 
 healthRouter.get('/storage/download', (req, res) => {
   const { key, exp, sig, name } = req.query;

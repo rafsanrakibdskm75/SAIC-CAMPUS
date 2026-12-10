@@ -25,6 +25,7 @@ dependencies:
   url_launcher: ^6.3.3
   firebase_core: ^5.2.0
   firebase_messaging: ^17.1.0
+  local_auth: ^2.3.0
 
 dev_dependencies:
   flutter_test:
@@ -37,3 +38,5 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+  assets:
+    - assets/images/

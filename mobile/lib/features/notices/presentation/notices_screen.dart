@@ -8,10 +8,12 @@ import '../../../core/network/download_launcher.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
+import '../../../core/widgets/saic_lazy_list.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../authentication/application/auth_controller.dart';
+import '../../notifications/application/notifications_controller.dart';
 
 final studentNoticesProvider =
     FutureProvider<CachedResourceResult<List<NoticeDto>>>((ref) async {
@@ -21,8 +23,22 @@ final studentNoticesProvider =
           .fetchStudentNoticesCached(userId ?? '');
     }, retry: (retryCount, error) => null);
 
+final staffNoticesProvider =
+    FutureProvider<CachedResourceResult<List<NoticeDto>>>((ref) async {
+      ref.watch(authControllerProvider.select((s) => s.user?.id));
+      final items = await ref
+          .read(academicModulesRepositoryProvider)
+          .fetchTeacherNotices();
+      return CachedResourceResult<List<NoticeDto>>(
+        data: items,
+        isFromCache: false,
+      );
+    }, retry: (retryCount, error) => null);
+
 class NoticesScreen extends ConsumerWidget {
-  const NoticesScreen({super.key});
+  const NoticesScreen({super.key, this.isTeacher = false});
+
+  final bool isTeacher;
 
   SaicTone _priorityTone(String priority) {
     switch (priority.toUpperCase()) {
@@ -107,69 +123,67 @@ class NoticesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final authState = ref.watch(authControllerProvider);
-    final noticesAsync = ref.watch(studentNoticesProvider);
+    final activeProvider = isTeacher
+        ? staffNoticesProvider
+        : studentNoticesProvider;
+    final noticesAsync = ref.watch(activeProvider);
+    final unreadCount = ref.watch(unreadNotificationCountProvider).value ?? 0;
 
     return Scaffold(
       appBar: SaicPortalAppBar(
         title: l10n.noticesTitle,
         fullName: authState.user?.fullName,
-        onProfilePressed: () => context.go('/student/profile'),
+        unreadNotificationsCount: unreadCount,
+        onNotificationsPressed: () => context.push(
+          isTeacher ? '/teacher/notifications' : '/student/notifications',
+        ),
+        onProfilePressed: () =>
+            context.go(isTeacher ? '/teacher/profile' : '/student/profile'),
       ),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () => ref.refresh(studentNoticesProvider.future),
+          onRefresh: () async {
+            ref.invalidate(unreadNotificationCountProvider);
+            await ref.refresh(activeProvider.future);
+          },
           child: noticesAsync.when(
             data: (result) {
               final notices = result.data;
-              if (notices.isEmpty) {
-                return ListView(
-                  padding: const EdgeInsets.all(SaicSpacing.md),
-                  children: [
-                    if (result.isFromCache) ...[
-                      SaicSurfaceCard(
-                        child: Text(
-                          l10n.offlineCachedBanner,
-                          style: Theme.of(context).textTheme.bodySmall,
+              return SaicLazyListView<NoticeDto>(
+                items: notices,
+                itemSpacing: SaicSpacing.xs,
+                headerWidgets: [
+                  if (result.isFromCache)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: SaicSpacing.xs),
+                      child: SaicSurfaceCard(
+                        child: Row(
+                          children: [
+                            const Icon(Icons.cloud_off_outlined, size: 16),
+                            const SizedBox(width: SaicSpacing.xs),
+                            Expanded(
+                              child: Text(
+                                l10n.offlineCachedBanner,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: SaicSpacing.sm),
-                    ],
-                    SaicEmptyState(
-                      icon: Icons.notifications_none_outlined,
-                      title: l10n.noticesEmptyTitle,
-                      description: l10n.noticesEmptyBody,
                     ),
-                  ],
-                );
-              }
-              return ListView.separated(
-                padding: const EdgeInsets.all(SaicSpacing.md),
-                itemCount: notices.length + (result.isFromCache ? 1 : 0),
-                separatorBuilder: (ctx, i) =>
-                    const SizedBox(height: SaicSpacing.xs),
-                itemBuilder: (context, index) {
-                  if (result.isFromCache && index == 0) {
-                    return SaicSurfaceCard(
-                      child: Row(
-                        children: [
-                          const Icon(Icons.cloud_off_outlined, size: 16),
-                          const SizedBox(width: SaicSpacing.xs),
-                          Expanded(
-                            child: Text(
-                              l10n.offlineCachedBanner,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                  final notice = notices[result.isFromCache ? index - 1 : index];
-                  final published = notice.publishedAtUtc != null
+                ],
+                emptyWidget: SaicEmptyState(
+                  icon: Icons.notifications_none_outlined,
+                  title: l10n.noticesEmptyTitle,
+                  description: l10n.noticesEmptyBody,
+                ),
+                itemBuilder: (context, notice, index) {
+                  final parsedDate = notice.publishedAtUtc != null
+                      ? DateTime.tryParse(notice.publishedAtUtc!)
+                      : null;
+                  final published = parsedDate != null
                       ? DateFormat('d MMM yyyy').format(
-                          DateTime.parse(notice.publishedAtUtc!)
-                              .toUtc()
-                              .add(const Duration(hours: 6)),
+                          parsedDate.toUtc().add(const Duration(hours: 6)),
                         )
                       : '';
                   return SaicSurfaceCard(
@@ -217,14 +231,14 @@ class NoticesScreen extends ConsumerWidget {
                 },
               );
             },
-            loading: () => const SaicLoadingView(),
+            loading: () => const SaicSkeletonLoader(),
             error: (err, _) => ListView(
               padding: const EdgeInsets.all(SaicSpacing.md),
               children: [
                 SaicErrorState(
                   message: err.toString(),
                   retryLabel: l10n.retryButton,
-                  onRetry: () => ref.invalidate(studentNoticesProvider),
+                  onRetry: () => ref.invalidate(activeProvider),
                 ),
               ],
             ),

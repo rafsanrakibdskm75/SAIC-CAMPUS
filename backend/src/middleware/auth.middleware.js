@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import { query, queryOne } from '../config/db.js';
 import { env } from '../config/env.js';
 import { cache } from '../services/cache.service.js';
+import { createSignedDownloadUrl } from '../services/storage.service.js';
 import { fail } from './response.js';
 
 export function signAccessToken(user) {
@@ -101,11 +102,21 @@ export async function loadAuthUser(userId, tokenVersion) {
   const cached = cache.get(cacheKey);
   if (cached) return cached;
 
-  const user = await queryOne(
-    `SELECT id, email, phone, full_name, account_status, token_version, is_active
-     FROM users WHERE id = ?`,
-    [userId],
-  );
+  let user = null;
+  try {
+    user = await queryOne(
+      `SELECT id, email, phone, full_name, avatar_storage_key, address, bio, date_of_birth,
+              blood_group, id_card_locked, id_card_generated_at, account_status, token_version, is_active
+       FROM users WHERE id = ?`,
+      [userId],
+    );
+  } catch {
+    user = await queryOne(
+      `SELECT id, email, phone, full_name, account_status, token_version, is_active
+       FROM users WHERE id = ?`,
+      [userId],
+    );
+  }
   if (!user || !user.is_active) return null;
   if (user.token_version !== tokenVersion) return { revoked: true };
 
@@ -122,15 +133,74 @@ export async function loadAuthUser(userId, tokenVersion) {
     [userId, userId],
   );
 
+  const roles = roleRows.map((r) => r.code);
+  let teacherMeta = null;
+  if (roles.includes('TEACHER')) {
+    try {
+      teacherMeta = await queryOne(
+        `SELECT tp.id, tp.employee_code, tp.designation, tp.is_guide_teacher, tp.guide_section_id,
+                d.code AS department_code, d.name AS department_name, br.name AS branch_name
+         FROM teacher_profiles tp
+         JOIN departments d ON d.id = tp.department_id
+         LEFT JOIN branches br ON br.id = tp.branch_id
+         WHERE tp.user_id = ? LIMIT 1`,
+        [userId],
+      );
+    } catch {
+      teacherMeta = null;
+    }
+  }
+  let studentMeta = null;
+  if (roles.includes('STUDENT')) {
+    try {
+      studentMeta = await queryOne(
+        `SELECT sp.id, sp.student_id_number, sp.verified_student_id_number,
+                d.code AS department_code, d.name AS department_name,
+                ses.code AS session_code, ses.name AS session_name,
+                b.code AS batch_code, sec.code AS section_code, br.name AS branch_name
+         FROM student_profiles sp
+         JOIN departments d ON d.id = sp.department_id
+         JOIN academic_sessions ses ON ses.id = sp.session_id
+         JOIN batches b ON b.id = sp.batch_id
+         JOIN sections sec ON sec.id = sp.section_id
+         LEFT JOIN branches br ON br.id = sp.branch_id
+         WHERE sp.user_id = ? LIMIT 1`,
+        [userId],
+      );
+    } catch {
+      studentMeta = null;
+    }
+  }
+
   const authUser = {
     id: user.id,
     email: user.email,
     phone: user.phone,
     fullName: user.full_name,
+    avatarUrl: user.avatar_storage_key ? createSignedDownloadUrl(user.avatar_storage_key) : null,
+    address: user.address || null,
+    bio: user.bio || null,
+    dateOfBirth: user.date_of_birth ? String(user.date_of_birth).slice(0, 10) : null,
+    bloodGroup: user.blood_group || null,
+    idCardLocked: Boolean(user.id_card_locked),
+    idCardGeneratedAt: user.id_card_generated_at || null,
     accountStatus: user.account_status,
     tokenVersion: user.token_version,
-    roles: roleRows.map((r) => r.code),
+    roles,
     permissions: permRows.map((p) => p.code).sort(),
+    isGuideTeacher: Boolean(teacherMeta?.is_guide_teacher),
+    guideSectionId: teacherMeta?.guide_section_id || null,
+    studentIdNumber: studentMeta?.student_id_number || studentMeta?.verified_student_id_number || null,
+    employeeCode: teacherMeta?.employee_code || null,
+    uniqueId: studentMeta?.student_id_number || studentMeta?.verified_student_id_number || teacherMeta?.employee_code || null,
+    departmentCode: studentMeta?.department_code || teacherMeta?.department_code || null,
+    departmentName: studentMeta?.department_name || teacherMeta?.department_name || null,
+    sessionCode: studentMeta?.session_code || null,
+    sessionName: studentMeta?.session_name || null,
+    batchCode: studentMeta?.batch_code || null,
+    sectionCode: studentMeta?.section_code || null,
+    branchName: studentMeta?.branch_name || teacherMeta?.branch_name || 'Mirpur-14',
+    designation: teacherMeta?.designation || null,
   };
 
   cache.set(cacheKey, authUser, 15_000);
@@ -185,6 +255,37 @@ export function requireVerifiedStudent(req, res, next) {
   if (!user) return fail(res, 401, 'UNAUTHORIZED', 'Authentication required');
   if (user.accountStatus !== 'VERIFIED') {
     return fail(res, 403, 'STUDENT_NOT_VERIFIED', 'Your student account must be verified first');
+  }
+  return next();
+}
+
+export function requireSuperAdmin(req, res, next) {
+  const user = req.user;
+  if (!user) return fail(res, 401, 'UNAUTHORIZED', 'Authentication required');
+  if (!user.roles.includes('SUPER_ADMIN')) {
+    return fail(res, 403, 'FORBIDDEN', 'Only Super Admin can change system settings');
+  }
+  return next();
+}
+
+export function requireStudentProvisionAccess(req, res, next) {
+  const user = req.user;
+  if (!user) return fail(res, 401, 'UNAUTHORIZED', 'Authentication required');
+  const isAdmin =
+    user.roles.includes('SUPER_ADMIN') ||
+    user.roles.includes('ADMIN') ||
+    user.permissions.includes('STUDENT_MANAGE');
+  const isGuideTeacher =
+    user.roles.includes('TEACHER') &&
+    user.accountStatus === 'VERIFIED' &&
+    Boolean(user.isGuideTeacher);
+  if (!isAdmin && !isGuideTeacher) {
+    return fail(
+      res,
+      403,
+      'FORBIDDEN',
+      'Only administrators or designated Guide Teachers can create or pre-register students',
+    );
   }
   return next();
 }

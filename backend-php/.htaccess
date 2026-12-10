@@ -1,0 +1,39 @@
+# SAIC CAMPUS — Apache / cPanel / XAMPP Rewrite & Security Rules
+Options -Indexes
+
+<IfModule mod_setenvif.c>
+    SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Forward Authorization header to PHP (required for Bearer JWT on Apache/cPanel CGI/FPM)
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Block direct web access to sensitive files and internal directories
+    RewriteRule ^(\.env|config\.php|env\.php|composer\.json|router\.php) - [F,L,NC]
+    RewriteRule ^(src|database|storage)/ - [F,L,NC]
+
+    # Allow install.php to run when present (delete install.php after setup!)
+    RewriteRule ^install\.php$ - [L]
+
+    # Route all requests to the PHP front controller
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [QSA,L]
+
+    # Also route root / to index.php cleanly
+    RewriteRule ^$ index.php [QSA,L]
+</IfModule>
+
+<FilesMatch "^\.">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

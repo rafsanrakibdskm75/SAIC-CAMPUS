@@ -228,6 +228,48 @@ class TeacherHomeScreen extends ConsumerWidget {
                           ),
                         ),
                       ],
+                      const SizedBox(height: SaicSpacing.xs),
+                      SaicSurfaceCard(
+                        onTap: () => context.push('/teacher/messages'),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.chat_bubble_outline,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: SaicSpacing.sm),
+                            Expanded(
+                              child: Text(
+                                'Campus Messages',
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: SaicSpacing.xs),
+                      SaicSurfaceCard(
+                        onTap: () => context.push('/teacher/guide-students'),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.person_add_alt_1_outlined,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: SaicSpacing.sm),
+                            Expanded(
+                              child: Text(
+                                'Guide Teacher: Students',
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right),
+                          ],
+                        ),
+                      ),
                       const SizedBox(height: SaicSpacing.lg),
                       SaicSectionHeader(
                         title: l10n.todayTeachingScheduleTitle,
@@ -282,6 +324,48 @@ class TeacherHomeScreen extends ConsumerWidget {
                           message: err.toString(),
                           retryLabel: l10n.retryButton,
                           onRetry: () => ref.invalidate(teacherRoutineProvider),
+                        ),
+                      ),
+                      const SizedBox(height: SaicSpacing.xs),
+                      SaicSurfaceCard(
+                        onTap: () => context.push('/teacher/messages'),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.chat_bubble_outline,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: SaicSpacing.sm),
+                            Expanded(
+                              child: Text(
+                                'Campus Messages',
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: SaicSpacing.xs),
+                      SaicSurfaceCard(
+                        onTap: () => context.push('/teacher/guide-students'),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.person_add_alt_1_outlined,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: SaicSpacing.sm),
+                            Expanded(
+                              child: Text(
+                                'Guide Teacher: Students',
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right),
+                          ],
                         ),
                       ),
                       const SizedBox(height: SaicSpacing.lg),

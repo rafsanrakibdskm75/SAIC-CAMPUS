@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Teacher Registration | SAIC CAMPUS</title>
+  <meta name="description" content="Register as a faculty member at Saic Institute of Management and Technology (SIMT). Accounts are confirmed by campus administration." />
+  <meta name="theme-color" content="#5e7337" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/assets/styles.css?v=4" />
+</head>
+<body class="auth-page">
+  <div class="auth-card-wide">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+      <a href="/" class="brand">
+        <img src="/assets/images/web-logo.svg" alt="SAIC CAMPUS" class="brand-logo" />
+        <span>
+          <span style="display:block;font-size:15px;letter-spacing:.06em;">SAIC CAMPUS</span>
+          <span style="display:block;font-size:11px;color:var(--saic-muted);font-weight:500;">Saic Institute of Management &amp; Technology</span>
+        </span>
+      </a>
+      <a href="/login" class="btn btn-outline btn-sm">Sign In</a>
+    </div>
+
+    <div class="role-tabs">
+      <a href="/register" class="role-tab">Student Registration</a>
+      <a href="/register-teacher" class="role-tab active">Teacher Registration</a>
+    </div>
+
+    <div id="pending-done" style="display:none;">
+      <div class="alert alert-ok" style="padding:18px;margin-bottom:16px;">
+        <h2 style="margin:0 0 8px;font-size:18px;">Registration received</h2>
+        <p style="margin:0 0 8px;font-size:14px;">
+          Thanks for signing up as a teacher at <strong>Saic Institute of Management and Technology (SIMT)</strong>.
+          Your account is now pending review. Once an administrator confirms it, we will email you right away so you can start using the portal.
+        </p>
+        <p style="margin:0;font-size:13.5px;">
+          Your Unique Teacher ID: <strong id="assigned-tid"></strong>
+        </p>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <a href="/portal" class="btn btn-primary btn-sm">Check Approval Status</a>
+        <a href="/" class="btn btn-outline btn-sm">Back to Campus Home</a>
+      </div>
+    </div>
+
+    <div id="form-wrap">
+      <h1 style="margin:0 0 6px;font-size:22px;">Teacher Registration</h1>
+      <p style="margin:0 0 20px;font-size:13.5px;color:var(--saic-muted);">
+        Fill out your faculty details below. After you submit, a campus administrator will confirm your account before full teacher tools unlock.
+      </p>
+
+      <form id="teacher-reg-form" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="form-row">
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">College / Institution</label>
+            <input id="collegeName" value="Saic Institute of Management and Technology (SIMT)" readonly style="background:#f8fafc;color:#334155;font-weight:600;" />
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Campus Branch</label>
+            <select name="branchId" id="branchId" required><option value="">Loading branches...</option></select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Full Name</label>
+            <input name="fullName" required placeholder="e.g. Md. Rafiqul Islam" />
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Unique Teacher ID (optional)</label>
+            <input name="employeeCode" placeholder="Auto-generated if left blank" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Email Address</label>
+            <input name="email" type="email" required placeholder="teacher@gmail.com" />
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Phone Number (optional)</label>
+            <input name="phone" placeholder="01XXXXXXXXX" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Department</label>
+            <select name="departmentId" id="departmentId" required><option value="">Loading departments...</option></select>
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Designation</label>
+            <select name="designation" required>
+              <option value="Lecturer">Lecturer</option>
+              <option value="Senior Lecturer">Senior Lecturer</option>
+              <option value="Instructor">Instructor</option>
+              <option value="Chief Instructor">Chief Instructor</option>
+              <option value="Assistant Professor">Assistant Professor</option>
+              <option value="Department Head">Department Head</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Qualification (optional)</label>
+            <input name="qualification" placeholder="e.g. B.Sc. in CSE, M.Sc." />
+          </div>
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Password (at least 8 characters)</label>
+            <input name="password" type="password" required minlength="8" placeholder="Create a password" />
+          </div>
+        </div>
+
+        <div id="msg-box" style="display:none;margin:0;"></div>
+
+        <button type="submit" class="btn btn-primary" id="submit-btn" style="width:100%;border-radius:10px;">
+          Submit Teacher Registration
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    Promise.all([
+      fetch('/api/v1/academics/catalog').then((r) => r.json()).catch(() => null),
+      fetch('/api/v1/settings/public').then((r) => r.json()).catch(() => null),
+    ]).then(([catJson, setJson]) => {
+      if (setJson?.success && setJson.data?.institutionName) {
+        document.getElementById('collegeName').value = setJson.data.institutionName;
+      }
+      if (!catJson?.success) return;
+      const cat = catJson.data;
+      const branchEl = document.getElementById('branchId');
+      const branches = cat.branches || [];
+      branchEl.innerHTML = branches.length
+        ? branches.map((b) => `<option value="${b.id}" ${b.is_default ? 'selected' : ''}>${b.name}${b.is_default ? ' (Default)' : ''}</option>`).join('')
+        : '<option value="">Mirpur-14</option>';
+
+      const deptEl = document.getElementById('departmentId');
+      deptEl.innerHTML = (cat.departments || []).length
+        ? cat.departments.map((d) => `<option value="${d.id}">${d.code} - ${d.name}</option>`).join('')
+        : '<option value="">No departments configured</option>';
+    });
+
+    document.getElementById('teacher-reg-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submit-btn');
+      const box = document.getElementById('msg-box');
+      btn.disabled = true;
+      btn.textContent = 'Submitting registration...';
+      box.style.display = 'none';
+      try {
+        const payload = Object.fromEntries(new FormData(e.target).entries());
+        const res = await fetch('/api/v1/auth/register/teacher', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json?.error?.message || 'Registration failed');
+        }
+        localStorage.setItem('saic_access_token', json.data.accessToken);
+        localStorage.setItem('saic_refresh_token', json.data.refreshToken);
+        localStorage.setItem('saic_user', JSON.stringify(json.data.user));
+        if (json.data.pendingApproval) {
+          document.getElementById('assigned-tid').textContent = json.data.employeeCode || 'Assigned';
+          document.getElementById('form-wrap').style.display = 'none';
+          document.getElementById('pending-done').style.display = 'block';
+        } else {
+          window.location.href = '/portal';
+        }
+      } catch (err) {
+        box.className = 'alert alert-err';
+        box.textContent = err.message;
+        box.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Submit Teacher Registration';
+      }
+    });
+  </script>
+  <script src="/assets/password-strength.js"></script>
+</body>
+</html>

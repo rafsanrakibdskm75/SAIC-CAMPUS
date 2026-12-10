@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme/saic_tokens.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../../core/widgets/saic_cards.dart';
+import '../../../core/widgets/saic_lazy_list.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
@@ -74,26 +75,15 @@ class _TeacherDirectoryScreenState
                               )
                               .toList();
 
-                    if (filtered.isEmpty) {
-                      return ListView(
-                        padding: const EdgeInsets.all(SaicSpacing.md),
-                        children: [
-                          SaicEmptyState(
-                            icon: Icons.people_outline,
-                            title: l10n.teacherDirectoryTitle,
-                            description: l10n.teacherDirectoryEmptyBody,
-                          ),
-                        ],
-                      );
-                    }
-
-                    return ListView.separated(
-                      padding: const EdgeInsets.all(SaicSpacing.md),
-                      itemCount: filtered.length,
-                      separatorBuilder: (ctx, i) =>
-                          const SizedBox(height: SaicSpacing.xs),
-                      itemBuilder: (context, index) {
-                        final teacher = filtered[index];
+                    return SaicLazyListView<TeacherDirectoryItemDto>(
+                      items: filtered,
+                      itemSpacing: SaicSpacing.xs,
+                      emptyWidget: SaicEmptyState(
+                        icon: Icons.people_outline,
+                        title: l10n.teacherDirectoryTitle,
+                        description: l10n.teacherDirectoryEmptyBody,
+                      ),
+                      itemBuilder: (context, teacher, index) {
                         return Semantics(
                           container: true,
                           label:
@@ -151,7 +141,7 @@ class _TeacherDirectoryScreenState
                       },
                     );
                   },
-                  loading: () => const SaicLoadingView(),
+                  loading: () => const SaicSkeletonLoader(),
                   error: (err, _) => ListView(
                     padding: const EdgeInsets.all(SaicSpacing.md),
                     children: [

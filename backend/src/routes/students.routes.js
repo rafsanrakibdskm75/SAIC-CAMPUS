@@ -1,14 +1,18 @@
 import { randomUUID } from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { Router } from 'express';
+import { z } from 'zod';
 import { query, queryOne, withTransaction } from '../config/db.js';
 import {
   invalidateUserAuthCache,
   requireAuth,
   requirePermissions,
+  requireStudentProvisionAccess,
   requireVerifiedStudent,
 } from '../middleware/auth.middleware.js';
 import { asyncHandler, fail, ok } from '../middleware/response.js';
 import { recordAudit } from '../services/audit.service.js';
+import { sendAccountDecisionEmail } from '../services/mail-templates.service.js';
 import { sendEmail } from '../services/smtp.service.js';
 import {
   createSignedDownloadUrl,
@@ -153,13 +157,13 @@ studentsRouter.post(
     });
 
     if (nextStatus === 'VERIFIED' || nextStatus === 'REJECTED') {
-      void sendEmail({
+      void sendAccountDecisionEmail({
         to: vr.email,
-        subject: `SAIC CAMPUS — Student Verification ${nextStatus === 'VERIFIED' ? 'Approved' : 'Update'}`,
-        body:
-          nextStatus === 'VERIFIED'
-            ? `Hello ${vr.full_name},\n\nYour SAIC CAMPUS student account (ID: ${vr.submitted_student_id}) has been verified! You can now sign in and access your routine, attendance, materials, and results.`
-            : `Hello ${vr.full_name},\n\nYour student verification request was rejected.\nReason: ${notes || 'Please re-upload a clear College ID image and resubmit.'}`,
+        fullName: vr.full_name,
+        roleLabel: 'Student',
+        uniqueId: vr.submitted_student_id,
+        approved: nextStatus === 'VERIFIED',
+        notes: notes || '',
       }).catch(() => {});
     }
 
@@ -236,6 +240,307 @@ studentsRouter.patch(
     });
     const updated = await queryOne('SELECT * FROM student_profiles WHERE id = ?', [profileId]);
     return ok(res, updated);
+  }),
+);
+
+// ───────────────────── PRE-REGISTERED STUDENTS & ACCOUNT CREATION (ADMIN + GUIDE TEACHER) ─────────────────────
+const preRegisterSchema = z.object({
+  studentIdNumber: z.string().trim().min(2).max(64),
+  fullName: z.string().trim().min(2).max(160),
+  phone: z.string().trim().optional().nullable(),
+  guardianPhone: z.string().trim().optional().nullable(),
+  programId: z.string().uuid(),
+  departmentId: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  batchId: z.string().uuid(),
+  sectionId: z.string().uuid(),
+  branchId: z.string().uuid().optional().nullable().or(z.literal('')),
+  termId: z.string().uuid().optional().nullable().or(z.literal('')),
+  createAccount: z.boolean().optional().default(false),
+  email: z.string().email().optional().or(z.literal('')),
+  password: z.string().min(8).optional().or(z.literal('')),
+});
+
+studentsRouter.get(
+  ['/admin/students/pre-registered', '/teachers/me/students/pre-registered'],
+  requireAuth,
+  requireStudentProvisionAccess,
+  asyncHandler(async (req, res) => {
+    const search = req.query.search ? `%${String(req.query.search).trim()}%` : null;
+    const params = [];
+    let whereSql = 'WHERE 1=1';
+    if (search) {
+      whereSql += ' AND (prs.full_name LIKE ? OR prs.student_id_number LIKE ? OR prs.phone LIKE ?)';
+      params.push(search, search, search);
+    }
+    if (req.query.departmentId) {
+      whereSql += ' AND prs.department_id = ?';
+      params.push(String(req.query.departmentId));
+    }
+    if (req.query.sectionId) {
+      whereSql += ' AND prs.section_id = ?';
+      params.push(String(req.query.sectionId));
+    }
+    if (req.query.unclaimedOnly === 'true') {
+      whereSql += ' AND prs.claimed_by_user_id IS NULL';
+    }
+
+    const items = await query(
+      `SELECT prs.*,
+              p.code AS program_code, p.name AS program_name,
+              d.code AS department_code, d.name AS department_name,
+              ses.code AS session_code, ses.name AS session_name,
+              b.code AS batch_code, b.name AS batch_name,
+              sec.code AS section_code, sec.name AS section_name,
+              creator.full_name AS created_by_name,
+              claimer.email AS claimed_email
+       FROM pre_registered_students prs
+       JOIN programs p ON p.id = prs.program_id
+       JOIN departments d ON d.id = prs.department_id
+       JOIN academic_sessions ses ON ses.id = prs.session_id
+       JOIN batches b ON b.id = prs.batch_id
+       JOIN sections sec ON sec.id = prs.section_id
+       LEFT JOIN users creator ON creator.id = prs.created_by_user_id
+       LEFT JOIN users claimer ON claimer.id = prs.claimed_by_user_id
+       ${whereSql}
+       ORDER BY prs.created_at DESC
+       LIMIT 200`,
+      params,
+    );
+
+    return ok(res, { items, total: items.length });
+  }),
+);
+
+studentsRouter.post(
+  ['/admin/students/pre-register', '/teachers/me/students/pre-register'],
+  requireAuth,
+  requireStudentProvisionAccess,
+  asyncHandler(async (req, res) => {
+    const parsed = preRegisterSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return fail(res, 400, 'VALIDATION_ERROR', 'Invalid student information fields', parsed.error.flatten().fieldErrors);
+    }
+    const d = parsed.data;
+
+    if (d.createAccount && (!d.email || !d.password || d.password.length < 8)) {
+      return fail(res, 400, 'VALIDATION_ERROR', 'Valid email and password (min 8 chars) are required to create a student account');
+    }
+
+    const existingPre = await queryOne(
+      'SELECT id, claimed_by_user_id FROM pre_registered_students WHERE student_id_number = ?',
+      [d.studentIdNumber],
+    );
+    if (existingPre) {
+      return fail(res, 409, 'STUDENT_ID_EXISTS', 'A student record with this College Student ID / Roll already exists');
+    }
+
+    const existingProfile = await queryOne(
+      'SELECT id FROM student_profiles WHERE student_id_number = ? OR verified_student_id_number = ?',
+      [d.studentIdNumber, d.studentIdNumber],
+    );
+    if (existingProfile) {
+      return fail(res, 409, 'STUDENT_ID_EXISTS', 'A registered student account with this College Student ID / Roll already exists');
+    }
+
+    const email = d.createAccount ? d.email.trim().toLowerCase() : null;
+    if (email) {
+      const existingEmail = await queryOne('SELECT id FROM users WHERE email = ?', [email]);
+      if (existingEmail) {
+        return fail(res, 409, 'EMAIL_EXISTS', 'A user account with this email already exists');
+      }
+    }
+
+    const defaultBranch = await queryOne('SELECT id FROM branches WHERE is_active = 1 ORDER BY is_default DESC, created_at ASC LIMIT 1').catch(() => null);
+    const resolvedBranchId = d.branchId || defaultBranch?.id || null;
+    const resolvedTermId = d.termId || null;
+    const passwordHash = d.createAccount ? await bcrypt.hash(d.password, 10) : null;
+
+    const result = await withTransaction(async (tx) => {
+      const preId = randomUUID();
+      let userId = null;
+      let profileId = null;
+
+      if (d.createAccount) {
+        userId = randomUUID();
+        profileId = randomUUID();
+        await tx.query(
+          `INSERT INTO users (id, email, phone, full_name, password_hash, account_status, email_verified_at, is_active)
+           VALUES (?, ?, ?, ?, ?, 'VERIFIED', NOW(3), 1)`,
+          [userId, email, d.phone || null, d.fullName, passwordHash],
+        );
+        const studentRole = await tx.queryOne('SELECT id FROM roles WHERE code = ?', ['STUDENT']);
+        if (studentRole) {
+          await tx.query('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)', [userId, studentRole.id]);
+        }
+        await tx.query(
+          `INSERT INTO student_profiles
+             (id, user_id, student_id_number, verified_student_id_number, program_id, department_id, session_id, batch_id, section_id, branch_id, current_term_id, guardian_phone)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            profileId,
+            userId,
+            d.studentIdNumber,
+            d.studentIdNumber,
+            d.programId,
+            d.departmentId,
+            d.sessionId,
+            d.batchId,
+            d.sectionId,
+            resolvedBranchId,
+            resolvedTermId,
+            d.guardianPhone || null,
+          ],
+        );
+      }
+
+      await tx.query(
+        `INSERT INTO pre_registered_students
+           (id, student_id_number, full_name, phone, guardian_phone, program_id, department_id, session_id, batch_id, section_id, branch_id, current_term_id, created_by_user_id, claimed_by_user_id, claimed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          preId,
+          d.studentIdNumber,
+          d.fullName,
+          d.phone || null,
+          d.guardianPhone || null,
+          d.programId,
+          d.departmentId,
+          d.sessionId,
+          d.batchId,
+          d.sectionId,
+          resolvedBranchId,
+          resolvedTermId,
+          req.user.id,
+          userId,
+          userId ? new Date() : null,
+        ],
+      );
+
+      return { preId, userId, profileId };
+    });
+
+    await recordAudit({
+      actorUserId: req.user.id,
+      action: d.createAccount ? 'STUDENT_ACCOUNT_PROVISIONED' : 'STUDENT_PRE_REGISTERED',
+      entityType: 'pre_registered_student',
+      entityId: result.preId,
+      metadata: { studentIdNumber: d.studentIdNumber, createAccount: d.createAccount, email },
+    });
+
+    if (d.createAccount && email) {
+      void sendEmail({
+        to: email,
+        subject: 'Welcome to SAIC CAMPUS — Student Account Ready',
+        body: `Hello ${d.fullName},\n\nYour SAIC CAMPUS student account (ID: ${d.studentIdNumber}) has been created and verified by your institution.\nEmail: ${email}\n\nYou can now sign in on the SAIC CAMPUS website or mobile app and change your password anytime.`,
+      }).catch(() => {});
+    }
+
+    return ok(res, { id: result.preId, userId: result.userId, profileId: result.profileId, accountCreated: d.createAccount }, 201);
+  }),
+);
+
+studentsRouter.post(
+  ['/admin/students/create-account', '/teachers/me/students/create-account'],
+  requireAuth,
+  requireStudentProvisionAccess,
+  asyncHandler(async (req, res) => {
+    const schema = z.object({
+      studentIdNumber: z.string().trim().min(2).max(64),
+      email: z.string().email(),
+      password: z.string().min(8),
+      phone: z.string().trim().optional().nullable(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return fail(res, 400, 'VALIDATION_ERROR', 'studentIdNumber, valid email, and password (min 8 chars) are required', parsed.error.flatten().fieldErrors);
+    }
+    const { studentIdNumber, password, phone } = parsed.data;
+    const email = parsed.data.email.trim().toLowerCase();
+
+    const preReg = await queryOne(
+      'SELECT * FROM pre_registered_students WHERE student_id_number = ? LIMIT 1',
+      [studentIdNumber],
+    );
+    if (!preReg) {
+      return fail(res, 404, 'NOT_FOUND', 'Pre-registered student record not found for this College Student ID / Roll');
+    }
+    if (preReg.claimed_by_user_id) {
+      return fail(res, 409, 'ALREADY_CLAIMED', 'This student already has an active account');
+    }
+
+    const existingEmail = await queryOne('SELECT id FROM users WHERE email = ?', [email]);
+    if (existingEmail) {
+      return fail(res, 409, 'EMAIL_EXISTS', 'A user account with this email already exists');
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const created = await withTransaction(async (tx) => {
+      const userId = randomUUID();
+      const profileId = randomUUID();
+      await tx.query(
+        `INSERT INTO users (id, email, phone, full_name, password_hash, account_status, email_verified_at, is_active)
+         VALUES (?, ?, ?, ?, ?, 'VERIFIED', NOW(3), 1)`,
+        [userId, email, phone || preReg.phone || null, preReg.full_name, passwordHash],
+      );
+      const studentRole = await tx.queryOne('SELECT id FROM roles WHERE code = ?', ['STUDENT']);
+      if (studentRole) {
+        await tx.query('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)', [userId, studentRole.id]);
+      }
+      await tx.query(
+        `INSERT INTO student_profiles
+           (id, user_id, student_id_number, verified_student_id_number, program_id, department_id, session_id, batch_id, section_id, guardian_phone)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          profileId,
+          userId,
+          preReg.student_id_number,
+          preReg.student_id_number,
+          preReg.program_id,
+          preReg.department_id,
+          preReg.session_id,
+          preReg.batch_id,
+          preReg.section_id,
+          preReg.guardian_phone || null,
+        ],
+      );
+      await tx.query(
+        'UPDATE pre_registered_students SET claimed_by_user_id = ?, claimed_at = NOW(3) WHERE id = ?',
+        [userId, preReg.id],
+      );
+      return { userId, profileId };
+    });
+
+    await recordAudit({
+      actorUserId: req.user.id,
+      action: 'STUDENT_ACCOUNT_CREATED_FROM_PREREG',
+      entityType: 'student_profile',
+      entityId: created.profileId,
+      metadata: { studentIdNumber, email },
+    });
+
+    void sendEmail({
+      to: email,
+      subject: 'Welcome to SAIC CAMPUS — Student Account Ready',
+      body: `Hello ${preReg.full_name},\n\nYour SAIC CAMPUS student account (ID: ${studentIdNumber}) has been activated by your Guide Teacher / Administrator.\nEmail: ${email}\n\nSign in anytime via the SAIC CAMPUS website or mobile app.`,
+    }).catch(() => {});
+
+    return ok(res, created, 201);
+  }),
+);
+
+studentsRouter.delete(
+  ['/admin/students/pre-registered/:id', '/teachers/me/students/pre-registered/:id'],
+  requireAuth,
+  requireStudentProvisionAccess,
+  asyncHandler(async (req, res) => {
+    const row = await queryOne('SELECT id, claimed_by_user_id FROM pre_registered_students WHERE id = ?', [req.params.id]);
+    if (!row) return fail(res, 404, 'NOT_FOUND', 'Pre-registered student record not found');
+    if (row.claimed_by_user_id) {
+      return fail(res, 400, 'ALREADY_CLAIMED', 'Cannot delete a student record that already has a registered account');
+    }
+    await query('DELETE FROM pre_registered_students WHERE id = ?', [req.params.id]);
+    return ok(res, { deleted: true });
   }),
 );
 

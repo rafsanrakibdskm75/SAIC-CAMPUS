@@ -34,13 +34,22 @@ class AcademicModulesCache {
     throw AuthFailure(classified.message, code: classified.code);
   }
 
+  List<dynamic> _extractList(Object? rawData) {
+    if (rawData is List<dynamic>) return rawData;
+    if (rawData is Map<String, dynamic>) {
+      final items = rawData['items'];
+      if (items is List<dynamic>) return items;
+    }
+    return const <dynamic>[];
+  }
+
   Future<CachedResourceResult<List<RoutineEntryDto>>> fetchStudentRoutineCached(
     String userId,
   ) async {
     final key = AppDatabase.scopedKey(userId, 'routine');
     try {
       final res = await _dio.get<Map<String, dynamic>>('/students/me/routine');
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       final items = raw
           .whereType<Map<String, dynamic>>()
           .map(RoutineEntryDto.fromJson)
@@ -119,7 +128,7 @@ class AcademicModulesCache {
     final key = AppDatabase.scopedKey(userId, 'notices');
     try {
       final res = await _dio.get<Map<String, dynamic>>('/students/me/notices');
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       final items = raw
           .whereType<Map<String, dynamic>>()
           .map(NoticeDto.fromJson)

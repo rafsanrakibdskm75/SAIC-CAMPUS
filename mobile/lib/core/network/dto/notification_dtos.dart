@@ -22,18 +22,24 @@ class AppNotificationDto {
   bool get isRead => readAtUtc != null;
 
   factory AppNotificationDto.fromJson(Map<String, dynamic> json) {
+    final rawReadAt = (json['readAtUtc'] ?? json['read_at']) as String?;
+    final isReadFlag = json['is_read'] == true || json['is_read'] == 1;
+    final parsedReadAt = rawReadAt != null
+        ? DateTime.tryParse(rawReadAt)
+        : (isReadFlag ? DateTime.now().toUtc() : null);
     return AppNotificationDto(
       id: json['id'] as String? ?? '',
       category: json['category'] as String? ?? 'SYSTEM',
       type: json['type'] as String? ?? 'GENERAL',
       title: json['title'] as String? ?? '',
       body: json['body'] as String? ?? '',
-      deepLinkRoute: json['deepLinkRoute'] as String?,
-      readAtUtc: json['readAtUtc'] != null
-          ? DateTime.tryParse(json['readAtUtc'] as String)
-          : null,
+      deepLinkRoute:
+          (json['deepLinkRoute'] ?? json['deep_link_route']) as String?,
+      readAtUtc: parsedReadAt,
       createdAt:
-          DateTime.tryParse(json['createdAt'] as String? ?? '') ??
+          DateTime.tryParse(
+            (json['createdAt'] ?? json['created_at']) as String? ?? '',
+          ) ??
           DateTime.now().toUtc(),
     );
   }
@@ -105,12 +111,30 @@ class NotificationPreferenceDto {
   final bool smsEnabled;
 
   factory NotificationPreferenceDto.fromJson(Map<String, dynamic> json) {
+    bool parseBool(Object? raw, bool fallback) {
+      if (raw is bool) return raw;
+      if (raw is num) return raw != 0;
+      return fallback;
+    }
+
     return NotificationPreferenceDto(
       category: json['category'] as String? ?? 'SYSTEM',
-      inAppEnabled: json['inAppEnabled'] as bool? ?? true,
-      pushEnabled: json['pushEnabled'] as bool? ?? true,
-      emailEnabled: json['emailEnabled'] as bool? ?? false,
-      smsEnabled: json['smsEnabled'] as bool? ?? false,
+      inAppEnabled: parseBool(
+        json['inAppEnabled'] ?? json['in_app_enabled'],
+        true,
+      ),
+      pushEnabled: parseBool(
+        json['pushEnabled'] ?? json['push_enabled'],
+        true,
+      ),
+      emailEnabled: parseBool(
+        json['emailEnabled'] ?? json['email_enabled'],
+        false,
+      ),
+      smsEnabled: parseBool(
+        json['smsEnabled'] ?? json['sms_enabled'],
+        false,
+      ),
     );
   }
 

@@ -5,6 +5,7 @@ import '../../../app/theme/saic_tokens.dart';
 import '../../../core/network/download_launcher.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../../core/widgets/saic_cards.dart';
+import '../../../core/widgets/saic_lazy_list.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
@@ -186,25 +187,15 @@ class StudentAssignmentsScreen extends ConsumerWidget {
           onRefresh: () => ref.refresh(studentAssignmentsProvider.future),
           child: assignmentsAsync.when(
             data: (items) {
-              if (items.isEmpty) {
-                return ListView(
-                  padding: const EdgeInsets.all(SaicSpacing.md),
-                  children: [
-                    SaicEmptyState(
-                      icon: Icons.assignment_outlined,
-                      title: l10n.assignmentsTitle,
-                      description: l10n.noAssignmentsBody,
-                    ),
-                  ],
-                );
-              }
-              return ListView.separated(
-                padding: const EdgeInsets.all(SaicSpacing.md),
-                itemCount: items.length,
-                separatorBuilder: (ctx, i) =>
-                    const SizedBox(height: SaicSpacing.xs),
-                itemBuilder: (context, index) {
-                  final item = items[index];
+              return SaicLazyListView<StudentAssignmentDto>(
+                items: items,
+                itemSpacing: SaicSpacing.xs,
+                emptyWidget: SaicEmptyState(
+                  icon: Icons.assignment_outlined,
+                  title: l10n.assignmentsTitle,
+                  description: l10n.noAssignmentsBody,
+                ),
+                itemBuilder: (context, item, index) {
                   final sub = item.mySubmission;
                   return SaicSurfaceCard(
                     child: Column(
@@ -305,7 +296,7 @@ class StudentAssignmentsScreen extends ConsumerWidget {
                 },
               );
             },
-            loading: () => const SaicLoadingView(),
+            loading: () => const SaicSkeletonLoader(),
             error: (err, _) => ListView(
               padding: const EdgeInsets.all(SaicSpacing.md),
               children: [

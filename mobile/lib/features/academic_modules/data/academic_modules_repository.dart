@@ -117,11 +117,31 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
     throw AuthFailure(classified.message, code: classified.code);
   }
 
+  /// Extracts a JSON list from `res.data['data']` whether the backend returns a
+  /// direct array or an object envelope (`{ items: [...] }`, `{ results: [...] }`).
+  List<dynamic> _extractList(
+    Object? rawData, [
+    List<String> keys = const <String>['items', 'results', 'records'],
+  ]) {
+    if (rawData is List<dynamic>) {
+      return rawData;
+    }
+    if (rawData is Map<String, dynamic>) {
+      for (final key in keys) {
+        final candidate = rawData[key];
+        if (candidate is List<dynamic>) {
+          return candidate;
+        }
+      }
+    }
+    return const <dynamic>[];
+  }
+
   @override
   Future<List<RoutineEntryDto>> fetchStudentRoutine() async {
     try {
       final res = await _dio.get<Map<String, dynamic>>('/students/me/routine');
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       return raw
           .whereType<Map<String, dynamic>>()
           .map(RoutineEntryDto.fromJson)
@@ -135,7 +155,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
   Future<List<RoutineEntryDto>> fetchTeacherRoutine() async {
     try {
       final res = await _dio.get<Map<String, dynamic>>('/teachers/me/routine');
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       return raw
           .whereType<Map<String, dynamic>>()
           .map(RoutineEntryDto.fromJson)
@@ -186,7 +206,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
   Future<List<NoticeDto>> fetchStudentNotices() async {
     try {
       final res = await _dio.get<Map<String, dynamic>>('/students/me/notices');
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       return raw
           .whereType<Map<String, dynamic>>()
           .map(NoticeDto.fromJson)
@@ -200,7 +220,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
   Future<List<NoticeDto>> fetchTeacherNotices() async {
     try {
       final res = await _dio.get<Map<String, dynamic>>('/teachers/me/notices');
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       return raw
           .whereType<Map<String, dynamic>>()
           .map(NoticeDto.fromJson)
@@ -221,7 +241,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
             ? <String, dynamic>{'subjectOfferingId': subjectOfferingId}
             : null,
       );
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       return raw
           .whereType<Map<String, dynamic>>()
           .map(StudyMaterialDto.fromJson)
@@ -242,7 +262,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
             ? <String, dynamic>{'subjectOfferingId': subjectOfferingId}
             : null,
       );
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       return raw
           .whereType<Map<String, dynamic>>()
           .map(StudyMaterialDto.fromJson)
@@ -315,7 +335,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
       final res = await _dio.get<Map<String, dynamic>>(
         '/students/me/assignments',
       );
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       return raw
           .whereType<Map<String, dynamic>>()
           .map(StudentAssignmentDto.fromJson)
@@ -359,7 +379,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
       final res = await _dio.get<Map<String, dynamic>>(
         '/teachers/me/assignments/list',
       );
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       return raw.whereType<Map<String, dynamic>>().toList();
     } on DioException catch (e) {
       _rethrow(e);
@@ -432,7 +452,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
       final res = await _dio.get<Map<String, dynamic>>(
         '/teachers/me/assignments/$assignmentId/submissions',
       );
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       return raw.whereType<Map<String, dynamic>>().toList();
     } on DioException catch (e) {
       _rethrow(e);
@@ -478,7 +498,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
   Future<List<StudentExamResultDto>> fetchStudentResults() async {
     try {
       final res = await _dio.get<Map<String, dynamic>>('/students/me/results');
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data'], const ['results', 'items']);
       return raw
           .whereType<Map<String, dynamic>>()
           .map(StudentExamResultDto.fromJson)
@@ -492,7 +512,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
   Future<List<Map<String, dynamic>>> fetchTeacherExams() async {
     try {
       final res = await _dio.get<Map<String, dynamic>>('/teachers/me/exams');
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       return raw.whereType<Map<String, dynamic>>().toList();
     } on DioException catch (e) {
       _rethrow(e);
@@ -562,7 +582,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
   Future<List<StudentExamScheduleDto>> fetchStudentExams() async {
     try {
       final res = await _dio.get<Map<String, dynamic>>('/students/me/exams');
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       return raw
           .whereType<Map<String, dynamic>>()
           .map(StudentExamScheduleDto.fromJson)
@@ -587,7 +607,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
             'search': search.trim(),
         },
       );
-      final raw = res.data?['data'] as List<dynamic>? ?? const <dynamic>[];
+      final raw = _extractList(res.data?['data']);
       return raw
           .whereType<Map<String, dynamic>>()
           .map(TeacherDirectoryItemDto.fromJson)

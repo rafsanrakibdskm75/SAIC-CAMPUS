@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <title>Security Center — SAIC CAMPUS</title>
-  <link rel="stylesheet" href="/assets/styles.css?v=2" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="stylesheet" href="/assets/styles.css?v=4" />
 </head>
 <body>
   <header class="navbar">
@@ -35,6 +37,20 @@
     </div>
 
     <div id="sec-content" style="display:flex;flex-direction:column;gap:20px;">
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h3 style="margin:0;">Fingerprint / Biometric Quick Login</h3>
+            <p style="margin-top:4px;">After your first password sign-in, enable Fingerprint / Touch ID / Windows Hello on this device so you can sign in with one tap.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" id="bio-enable-btn">Enable Fingerprint Login</button>
+            <button type="button" class="btn btn-outline btn-sm" id="bio-disable-btn" style="display:none;">Disable Fingerprint</button>
+          </div>
+        </div>
+        <div id="bio-status-box" style="margin-top:10px;font-size:13px;"></div>
+      </section>
+
       <section class="card">
         <h3>Change Password</h3>
         <p style="margin-bottom:14px;">Changing your password immediately invalidates all other active sessions.</p>
@@ -70,8 +86,12 @@
     </div>
   </main>
 
+  <script src="/assets/saic-core.js?v=1"></script>
   <script>
-    const token = localStorage.getItem('saic_access_token');
+    const esc = SaicCore.esc;
+    const api = (path, options = {}) => SaicCore.apiFetch(path, { redirectOn401: false, ...options });
+
+    const token = SaicCore.getAccessToken();
     if (!token) {
       document.getElementById('auth-warning').style.display = 'block';
       document.getElementById('sec-content').style.display = 'none';
@@ -79,29 +99,25 @@
       loadSecurityData();
     }
 
-    function esc(v) {
-      return String(v ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-    }
-
-    async function api(path, options = {}) {
-      const res = await fetch(`/api/v1/${path}`, {
-        ...options,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('saic_access_token') || ''}`,
-        },
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json.success) throw new Error(json?.error?.message || 'Request failed');
-      return json.data;
-    }
-
     async function loadSecurityData() {
       try {
-        const [sessData, evData] = await Promise.all([
+        const [sessData, evData, bioData] = await Promise.all([
           api('auth/sessions'),
           api('auth/security-events'),
+          api('auth/biometric/status').catch(() => ({ enabled: false, count: 0 })),
         ]);
+        const bioBox = document.getElementById('bio-status-box');
+        const bioDis = document.getElementById('bio-disable-btn');
+        if (bioData.enabled && localStorage.getItem('saic_bio_token')) {
+          bioBox.innerHTML = `<span class="badge badge-ok">Enabled on this device (${bioData.count} active credential)</span>`;
+          bioDis.style.display = 'inline-flex';
+        } else if (bioData.enabled) {
+          bioBox.innerHTML = `<span class="badge badge-warn">Enabled on another device (${bioData.count}) · Click Enable to add this browser</span>`;
+          bioDis.style.display = 'inline-flex';
+        } else {
+          bioBox.innerHTML = '<span class="badge">Not enabled yet</span>';
+          bioDis.style.display = 'none';
+        }
         document.getElementById('sessions-body').innerHTML =
           sessData.sessions.map((s) => `
             <tr>
@@ -132,8 +148,58 @@
     document.getElementById('revoke-all-btn').addEventListener('click', async () => {
       if (!confirm('Sign out from ALL devices including this one?')) return;
       await api('auth/sessions/revoke-all', { method: 'POST' });
-      localStorage.clear();
+      SaicCore.clearSession();
       window.location.href = '/login';
+    });
+
+    document.getElementById('bio-enable-btn')?.addEventListener('click', async () => {
+      const box = document.getElementById('bio-status-box');
+      box.textContent = 'Setting up Fingerprint login...';
+      try {
+        const user = JSON.parse(localStorage.getItem('saic_user') || '{}');
+        if (window.PublicKeyCredential && navigator.credentials) {
+          const avail = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false);
+          if (avail) {
+            const cred = await navigator.credentials.create({
+              publicKey: {
+                challenge: crypto.getRandomValues(new Uint8Array(32)),
+                rp: { name: 'SAIC CAMPUS' },
+                user: {
+                  id: new TextEncoder().encode(user.id || user.email || 'saic-user'),
+                  name: user.email || 'user@saiccampus.edu.bd',
+                  displayName: user.fullName || 'SAIC User',
+                },
+                pubKeyCredParams: [{ alg: -7, type: 'public-key' }, { alg: -257, type: 'public-key' }],
+                authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+                timeout: 30000,
+              },
+            });
+            if (cred?.rawId) {
+              const b64 = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
+              localStorage.setItem('saic_webauthn_id', b64);
+            }
+          }
+        }
+        const enrolled = await api('auth/biometric/enroll', {
+          method: 'POST',
+          body: JSON.stringify({ deviceLabel: navigator.userAgent.slice(0, 100) }),
+        });
+        localStorage.setItem('saic_bio_token', enrolled.biometricToken);
+        localStorage.setItem('saic_bio_email', enrolled.email);
+        box.innerHTML = '<div class="alert alert-ok">Fingerprint login enabled! You can now use one-tap Fingerprint sign in on the Login page.</div>';
+        loadSecurityData();
+      } catch (err) {
+        box.innerHTML = `<div class="alert alert-err">${esc(err?.message || 'Fingerprint setup cancelled')}</div>`;
+      }
+    });
+
+    document.getElementById('bio-disable-btn')?.addEventListener('click', async () => {
+      if (!confirm('Disable Fingerprint login across your devices?')) return;
+      await api('auth/biometric/disable', { method: 'DELETE' });
+      localStorage.removeItem('saic_bio_token');
+      localStorage.removeItem('saic_bio_email');
+      localStorage.removeItem('saic_webauthn_id');
+      loadSecurityData();
     });
 
     document.getElementById('pw-form').addEventListener('submit', async (e) => {
@@ -149,11 +215,12 @@
           }),
         });
         msg.innerHTML = '<div class="alert alert-ok">Password updated! Redirecting to sign in...</div>';
-        setTimeout(() => { localStorage.clear(); window.location.href = '/login'; }, 1500);
+        setTimeout(() => { SaicCore.clearSession(); window.location.href = '/login'; }, 1500);
       } catch (err) {
         msg.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
       }
     });
   </script>
+  <script src="/assets/password-strength.js"></script>
 </body>
 </html>

@@ -9,6 +9,10 @@ import {
 import { asyncHandler, fail, ok } from '../middleware/response.js';
 import { recordAudit } from '../services/audit.service.js';
 import {
+  sendExamResultsPublishedEmail,
+  sendUrgentNoticeEmail,
+} from '../services/mail-templates.service.js';
+import {
   createSignedDownloadUrl,
   createUploadMiddleware,
   toStorageKey,
@@ -261,6 +265,21 @@ campusRouter.post(
       ],
     );
     await recordAudit({ actorUserId: req.user.id, action: 'NOTICE_CREATED', entityType: 'notice', entityId: id });
+    if (st === 'PUBLISHED' && (priority === 'HIGH' || priority === 'URGENT')) {
+      query(
+        `SELECT u.email FROM users u
+         LEFT JOIN notification_preferences np ON np.user_id = u.id AND np.category = 'NOTICE'
+         WHERE u.is_active = 1 AND u.account_status = 'VERIFIED' AND COALESCE(np.email_enabled, 1) = 1
+         LIMIT 200`,
+      )
+        .then((rows) => {
+          const emails = rows.map((r) => r.email).filter(Boolean);
+          if (emails.length) {
+            return sendUrgentNoticeEmail({ to: emails, title: title.trim(), priority, body: body.trim() });
+          }
+        })
+        .catch(() => {});
+    }
     return ok(res, await queryOne('SELECT * FROM notices WHERE id = ?', [id]), 201);
   }),
 );
@@ -472,6 +491,40 @@ campusRouter.post(
     const status = map[req.params.action];
     if (!status) return fail(res, 400, 'INVALID_ACTION', 'Use review, publish, or archive');
     await query('UPDATE exams SET status = ? WHERE id = ?', [status, req.params.id]);
+    if (status === 'PUBLISHED') {
+      Promise.all([
+        queryOne(
+          `SELECT e.title, s.code AS subject_code, s.name AS subject_name
+           FROM exams e
+           JOIN subject_offerings o ON o.id = e.subject_offering_id
+           JOIN subjects s ON s.id = o.subject_id
+           WHERE e.id = ?`,
+          [req.params.id],
+        ),
+        query(
+          `SELECT DISTINCT u.email, u.full_name
+           FROM exam_marks em
+           JOIN student_profiles sp ON sp.id = em.student_profile_id
+           JOIN users u ON u.id = sp.user_id
+           LEFT JOIN notification_preferences np ON np.user_id = u.id AND np.category = 'RESULT'
+           WHERE em.exam_id = ? AND u.is_active = 1 AND COALESCE(np.email_enabled, 1) = 1`,
+          [req.params.id],
+        ),
+      ])
+        .then(([examInfo, students]) => {
+          if (!examInfo || !students.length) return;
+          for (const st of students) {
+            void sendExamResultsPublishedEmail({
+              to: st.email,
+              fullName: st.full_name,
+              examTitle: examInfo.title,
+              subjectCode: examInfo.subject_code,
+              subjectName: examInfo.subject_name,
+            }).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
     return ok(res, { id: req.params.id, status });
   }),
 );

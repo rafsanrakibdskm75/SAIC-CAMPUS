@@ -70,13 +70,16 @@ class RoutineEntryDto {
     return RoutineEntryDto(
       id: (json['id'] as String?) ?? '',
       weekday: (json['weekday'] as String?) ?? '',
-      startTime: (json['startTime'] as String?) ?? '',
-      endTime: (json['endTime'] as String?) ?? '',
-      room: (json['room'] as String?) ?? '',
-      subjectCode: (subject['code'] as String?) ?? '',
-      subjectName: (subject['name'] as String?) ?? '',
-      teacherName: (teacherUser['fullName'] as String?) ?? '',
-      sectionName: (section['name'] as String?) ?? '',
+      startTime: (json['startTime'] ?? json['start_time'] ?? '') as String,
+      endTime: (json['endTime'] ?? json['end_time'] ?? '') as String,
+      room: (json['room'] ?? json['room_label'] ?? '') as String,
+      subjectCode: (subject['code'] ?? json['subject_code'] ?? '') as String,
+      subjectName: (subject['name'] ?? json['subject_name'] ?? '') as String,
+      teacherName:
+          (teacherUser['fullName'] ?? json['teacher_name'] ?? '') as String,
+      sectionName:
+          (section['name'] ?? json['section_name'] ?? json['section_code'] ?? '')
+              as String,
       exceptions: rawExceptions
           .whereType<Map<String, dynamic>>()
           .map(RoutineExceptionDto.fromJson)
@@ -139,20 +142,82 @@ class StudentAttendanceSummaryDto {
   final List<Map<String, dynamic>> recentRecords;
 
   factory StudentAttendanceSummaryDto.fromJson(Map<String, dynamic> json) {
-    final overall =
-        json['overall'] as Map<String, dynamic>? ?? const <String, dynamic>{};
-    final rawSubjects = json['subjects'] as List<dynamic>? ?? const <dynamic>[];
+    final overall = json['overall'] as Map<String, dynamic>?;
+    final rawSubjects = json['subjects'] as List<dynamic>?;
     final rawRecent =
-        json['recentRecords'] as List<dynamic>? ?? const <dynamic>[];
+        (json['recentRecords'] ?? json['records']) as List<dynamic>? ??
+        const <dynamic>[];
+    final recentList = rawRecent.whereType<Map<String, dynamic>>().toList();
+
+    if (overall != null || rawSubjects != null) {
+      return StudentAttendanceSummaryDto(
+        totalSessions: (overall?['totalSessions'] as num?)?.toInt() ?? 0,
+        attendedSessions: (overall?['attendedSessions'] as num?)?.toInt() ?? 0,
+        percentage: (overall?['percentage'] as num?)?.toInt() ?? 0,
+        subjects: (rawSubjects ?? const <dynamic>[])
+            .whereType<Map<String, dynamic>>()
+            .map(StudentSubjectAttendanceDto.fromJson)
+            .toList(),
+        recentRecords: recentList,
+      );
+    }
+
+    // Compute overall & per-subject summary from flat MySQL `records` array
+    final bySubject = <String, Map<String, dynamic>>{};
+    var total = 0;
+    var attended = 0;
+    for (final rec in recentList) {
+      total++;
+      final status = ((rec['status'] as String?) ?? '').toUpperCase();
+      final isAttended = status == 'PRESENT' || status == 'LATE';
+      if (isAttended) attended++;
+      final code = (rec['subject_code'] ?? rec['subjectCode'] ?? '') as String;
+      final name = (rec['subject_name'] ?? rec['subjectName'] ?? code) as String;
+      final bucket = bySubject.putIfAbsent(
+        code,
+        () => <String, dynamic>{
+          'subjectOfferingId':
+              (rec['subject_offering_id'] ?? rec['subjectOfferingId'] ?? code)
+                  as String,
+          'subjectCode': code,
+          'subjectName': name,
+          'total': 0,
+          'present': 0,
+          'late': 0,
+          'absent': 0,
+          'excused': 0,
+        },
+      );
+      bucket['total'] = (bucket['total'] as int) + 1;
+      if (status == 'PRESENT') bucket['present'] = (bucket['present'] as int) + 1;
+      if (status == 'LATE') bucket['late'] = (bucket['late'] as int) + 1;
+      if (status == 'ABSENT') bucket['absent'] = (bucket['absent'] as int) + 1;
+      if (status == 'EXCUSED') bucket['excused'] = (bucket['excused'] as int) + 1;
+    }
+
+    final subjects = bySubject.values.map((b) {
+      final t = b['total'] as int;
+      final att = (b['present'] as int) + (b['late'] as int);
+      final pct = t > 0 ? ((att * 100) / t).round() : 0;
+      return StudentSubjectAttendanceDto(
+        subjectOfferingId: b['subjectOfferingId'] as String,
+        subjectCode: b['subjectCode'] as String,
+        subjectName: b['subjectName'] as String,
+        total: t,
+        present: b['present'] as int,
+        late: b['late'] as int,
+        absent: b['absent'] as int,
+        excused: b['excused'] as int,
+        percentage: pct,
+      );
+    }).toList();
+
     return StudentAttendanceSummaryDto(
-      totalSessions: (overall['totalSessions'] as num?)?.toInt() ?? 0,
-      attendedSessions: (overall['attendedSessions'] as num?)?.toInt() ?? 0,
-      percentage: (overall['percentage'] as num?)?.toInt() ?? 0,
-      subjects: rawSubjects
-          .whereType<Map<String, dynamic>>()
-          .map(StudentSubjectAttendanceDto.fromJson)
-          .toList(),
-      recentRecords: rawRecent.whereType<Map<String, dynamic>>().toList(),
+      totalSessions: total,
+      attendedSessions: attended,
+      percentage: total > 0 ? ((attended * 100) / total).round() : 0,
+      subjects: subjects,
+      recentRecords: recentList,
     );
   }
 }
@@ -186,9 +251,14 @@ class NoticeDto {
       title: (json['title'] as String?) ?? '',
       body: (json['body'] as String?) ?? '',
       priority: (json['priority'] as String?) ?? 'NORMAL',
-      audienceType: (json['audienceType'] as String?) ?? 'INSTITUTION',
-      publishedAtUtc: json['publishedAtUtc'] as String?,
-      attachmentFilename: json['attachmentFilename'] as String?,
+      audienceType:
+          (json['audienceType'] ?? json['audience_type'] ?? 'INSTITUTION')
+              as String,
+      publishedAtUtc:
+          (json['publishedAtUtc'] ?? json['published_at'] ?? json['created_at'])
+              as String?,
+      attachmentFilename:
+          (json['attachmentFilename'] ?? json['attachment_name']) as String?,
       attachmentMimeType: json['attachmentMimeType'] as String?,
       attachmentSizeBytes: (json['attachmentSizeBytes'] as num?)?.toInt(),
     );
@@ -225,14 +295,17 @@ class StudyMaterialDto {
         json['subject'] as Map<String, dynamic>? ?? const <String, dynamic>{};
     return StudyMaterialDto(
       id: (json['id'] as String?) ?? '',
-      subjectOfferingId: (json['subjectOfferingId'] as String?) ?? '',
+      subjectOfferingId:
+          (json['subjectOfferingId'] ?? json['subject_offering_id'] ?? '')
+              as String,
       title: (json['title'] as String?) ?? '',
       description: json['description'] as String?,
-      originalFilename: (json['originalFilename'] as String?) ?? '',
+      originalFilename:
+          (json['originalFilename'] ?? json['file_name'] ?? '') as String,
       mimeType: (json['mimeType'] as String?) ?? 'application/octet-stream',
       sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
-      subjectCode: (subject['code'] as String?) ?? '',
-      subjectName: (subject['name'] as String?) ?? '',
+      subjectCode: (subject['code'] ?? json['subject_code'] ?? '') as String,
+      subjectName: (subject['name'] ?? json['subject_name'] ?? '') as String,
       status: (json['status'] as String?) ?? 'PUBLISHED',
     );
   }
@@ -304,16 +377,16 @@ class StudentAssignmentDto {
         offering['subject'] as Map<String, dynamic>? ??
         const <String, dynamic>{};
     final rawSub = json['mySubmission'] as Map<String, dynamic>?;
-    final rawMax = json['maxMarks'];
+    final rawMax = json['maxMarks'] ?? json['max_marks'];
     return StudentAssignmentDto(
       id: (json['id'] as String?) ?? '',
       title: (json['title'] as String?) ?? '',
       instructions: (json['instructions'] as String?) ?? '',
-      dueAtUtc: (json['dueAtUtc'] as String?) ?? '',
+      dueAtUtc: (json['dueAtUtc'] ?? json['due_at'] ?? '') as String,
       maxMarks: rawMax is num ? rawMax : (num.tryParse('${rawMax ?? ''}') ?? 0),
       allowResubmission: json['allowResubmission'] == true,
-      subjectCode: (subject['code'] as String?) ?? '',
-      subjectName: (subject['name'] as String?) ?? '',
+      subjectCode: (subject['code'] ?? json['subject_code'] ?? '') as String,
+      subjectName: (subject['name'] ?? json['subject_name'] ?? '') as String,
       mySubmission: rawSub != null
           ? AssignmentSubmissionDto.fromJson(rawSub)
           : null,
@@ -378,18 +451,32 @@ class StudentExamResultDto {
     final term =
         json['term'] as Map<String, dynamic>? ?? const <String, dynamic>{};
     final rawComps = json['components'] as List<dynamic>? ?? const <dynamic>[];
+    final rawMax = json['totalMaxMarks'] ?? json['max_marks'];
+    final rawObt = json['totalObtained'] ?? json['marks_obtained'];
+    final rawGp = json['gradePoint'] ?? json['grade_point'];
+    final totalMax = rawMax is num ? rawMax : (num.tryParse('${rawMax ?? ''}') ?? 0);
+    final totalObt = rawObt is num ? rawObt : num.tryParse('${rawObt ?? ''}');
+    final gp = rawGp is num ? rawGp : num.tryParse('${rawGp ?? ''}');
+    final letter = (json['letterGrade'] ?? json['grade_letter']) as String?;
+    final pct =
+        (json['percentage'] as num?) ??
+        (totalObt != null && totalMax > 0
+            ? ((totalObt / totalMax) * 100)
+            : null);
+
     return StudentExamResultDto(
-      examId: (json['examId'] as String?) ?? '',
-      title: (json['title'] as String?) ?? '',
-      subjectCode: (subject['code'] as String?) ?? '',
-      subjectName: (subject['name'] as String?) ?? '',
-      termName: (term['name'] as String?) ?? '',
-      totalMaxMarks: (json['totalMaxMarks'] as num?) ?? 0,
-      totalObtained: json['totalObtained'] as num?,
-      percentage: json['percentage'] as num?,
-      gradingConfigured: json['gradingConfigured'] == true,
-      letterGrade: json['letterGrade'] as String?,
-      gradePoint: json['gradePoint'] as num?,
+      examId: (json['examId'] ?? json['exam_id'] ?? '') as String,
+      title: (json['title'] ?? json['exam_title'] ?? '') as String,
+      subjectCode: (subject['code'] ?? json['subject_code'] ?? '') as String,
+      subjectName: (subject['name'] ?? json['subject_name'] ?? '') as String,
+      termName: (term['name'] ?? json['term_name'] ?? '') as String,
+      totalMaxMarks: totalMax,
+      totalObtained: totalObt,
+      percentage: pct,
+      gradingConfigured:
+          json['gradingConfigured'] == true || letter != null || gp != null,
+      letterGrade: letter,
+      gradePoint: gp,
       components: rawComps
           .whereType<Map<String, dynamic>>()
           .map(ExamComponentResultDto.fromJson)
@@ -429,11 +516,13 @@ class StudentExamScheduleDto {
     return StudentExamScheduleDto(
       id: (json['id'] as String?) ?? '',
       title: (json['title'] as String?) ?? '',
-      subjectCode: (subject['code'] as String?) ?? '',
-      subjectName: (subject['name'] as String?) ?? '',
-      termName: (term['name'] as String?) ?? '',
-      sectionName: (section['name'] as String?) ?? '',
-      examDateUtc: json['examDateUtc'] as String?,
+      subjectCode: (subject['code'] ?? json['subject_code'] ?? '') as String,
+      subjectName: (subject['name'] ?? json['subject_name'] ?? '') as String,
+      termName: (term['name'] ?? json['term_name'] ?? '') as String,
+      sectionName:
+          (section['name'] ?? json['section_name'] ?? json['section_code'] ?? '')
+              as String,
+      examDateUtc: (json['examDateUtc'] ?? json['exam_date']) as String?,
       venue: json['venue'] as String?,
     );
   }
@@ -494,11 +583,11 @@ class TeacherDirectoryItemDto {
         json['assignedSubjects'] as List<dynamic>? ?? const <dynamic>[];
     return TeacherDirectoryItemDto(
       id: (json['id'] as String?) ?? '',
-      fullName: (json['fullName'] as String?) ?? '',
+      fullName: (json['fullName'] ?? json['full_name'] ?? '') as String,
       designation: (json['designation'] as String?) ?? '',
       qualification: json['qualification'] as String?,
-      departmentCode: (dept['code'] as String?) ?? '',
-      departmentName: (dept['name'] as String?) ?? '',
+      departmentCode: (dept['code'] ?? json['department_code'] ?? '') as String,
+      departmentName: (dept['name'] ?? json['department_name'] ?? '') as String,
       assignedSubjects: rawSubjects
           .whereType<Map<String, dynamic>>()
           .map(TeacherAssignedSubjectDto.fromJson)

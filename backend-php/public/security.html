@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Security Center — SAIC CAMPUS</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="stylesheet" href="/assets/styles.css?v=4" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="/" class="brand">
+        <span class="brand-badge">SC</span>
+        <span>
+          <span style="display:block;font-size:14px;">SAIC CAMPUS</span>
+          <span style="display:block;font-size:11px;color:var(--saic-muted);">Account Security Center</span>
+        </span>
+      </a>
+      <div style="display:flex;gap:10px;">
+        <a href="/admin" class="btn btn-outline btn-sm">Admin Portal</a>
+        <a href="/" class="btn btn-outline btn-sm">Home</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container section" style="padding-top:32px;max-width:960px;">
+    <h1 style="margin:0 0 6px;font-size:26px;">Security &amp; Active Sessions</h1>
+    <p style="margin:0 0 24px;color:var(--saic-muted);font-size:14px;">
+      Manage your password, inspect signed-in devices, revoke sessions, and review your recent security activity.
+    </p>
+
+    <div id="auth-warning" class="alert alert-err" style="display:none;">
+      You must <a href="/login" style="font-weight:700;text-decoration:underline;">sign in</a> to manage account security settings.
+    </div>
+
+    <div id="sec-content" style="display:flex;flex-direction:column;gap:20px;">
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h3 style="margin:0;">Fingerprint / Biometric Quick Login</h3>
+            <p style="margin-top:4px;">After your first password sign-in, enable Fingerprint / Touch ID / Windows Hello on this device so you can sign in with one tap.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" id="bio-enable-btn">Enable Fingerprint Login</button>
+            <button type="button" class="btn btn-outline btn-sm" id="bio-disable-btn" style="display:none;">Disable Fingerprint</button>
+          </div>
+        </div>
+        <div id="bio-status-box" style="margin-top:10px;font-size:13px;"></div>
+      </section>
+
+      <section class="card">
+        <h3>Change Password</h3>
+        <p style="margin-bottom:14px;">Changing your password immediately invalidates all other active sessions.</p>
+        <form id="pw-form" style="max-width:480px;display:flex;flex-direction:column;gap:10px;">
+          <input type="password" id="currentPassword" required placeholder="Current Password" />
+          <input type="password" id="newPassword" required minlength="8" placeholder="New Password (min 8 chars)" />
+          <button type="submit" class="btn btn-primary btn-sm" style="align-self:flex-start;">Update Password</button>
+          <div id="pw-msg"></div>
+        </form>
+      </section>
+
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <div>
+            <h3 style="margin:0;">Active Sessions</h3>
+            <p>Devices currently holding valid refresh tokens for your account.</p>
+          </div>
+          <button type="button" class="btn btn-danger btn-sm" id="revoke-all-btn">Sign Out All Devices</button>
+        </div>
+        <table>
+          <thead><tr><th>Device / User Agent</th><th>IP Address</th><th>Created</th><th>Expires</th><th>Action</th></tr></thead>
+          <tbody id="sessions-body"><tr><td colspan="5">Loading sessions...</td></tr></tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h3>Recent Security Activity</h3>
+        <table style="margin-top:10px;">
+          <thead><tr><th>Action</th><th>Entity</th><th>Timestamp (UTC)</th></tr></thead>
+          <tbody id="events-body"><tr><td colspan="3">Loading security events...</td></tr></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+
+  <script src="/assets/saic-core.js?v=1"></script>
+  <script>
+    const esc = SaicCore.esc;
+    const api = (path, options = {}) => SaicCore.apiFetch(path, { redirectOn401: false, ...options });
+
+    const token = SaicCore.getAccessToken();
+    if (!token) {
+      document.getElementById('auth-warning').style.display = 'block';
+      document.getElementById('sec-content').style.display = 'none';
+    } else {
+      loadSecurityData();
+    }
+
+    async function loadSecurityData() {
+      try {
+        const [sessData, evData, bioData] = await Promise.all([
+          api('auth/sessions'),
+          api('auth/security-events'),
+          api('auth/biometric/status').catch(() => ({ enabled: false, count: 0 })),
+        ]);
+        const bioBox = document.getElementById('bio-status-box');
+        const bioDis = document.getElementById('bio-disable-btn');
+        if (bioData.enabled && localStorage.getItem('saic_bio_token')) {
+          bioBox.innerHTML = `<span class="badge badge-ok">Enabled on this device (${bioData.count} active credential)</span>`;
+          bioDis.style.display = 'inline-flex';
+        } else if (bioData.enabled) {
+          bioBox.innerHTML = `<span class="badge badge-warn">Enabled on another device (${bioData.count}) · Click Enable to add this browser</span>`;
+          bioDis.style.display = 'inline-flex';
+        } else {
+          bioBox.innerHTML = '<span class="badge">Not enabled yet</span>';
+          bioDis.style.display = 'none';
+        }
+        document.getElementById('sessions-body').innerHTML =
+          sessData.sessions.map((s) => `
+            <tr>
+              <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(s.user_agent || 'Unknown device')}</td>
+              <td>${esc(s.ip_address || '-')}</td>
+              <td>${esc(s.created_at)}</td>
+              <td>${esc(s.expires_at)}</td>
+              <td><button class="btn btn-outline btn-sm" onclick="revokeSession('${s.id}')">Revoke</button></td>
+            </tr>`).join('') || '<tr><td colspan="5">No active sessions</td></tr>';
+
+        document.getElementById('events-body').innerHTML =
+          evData.events.map((e) => `
+            <tr>
+              <td><span class="badge">${esc(e.action)}</span></td>
+              <td>${esc(e.entity_type)}</td>
+              <td>${esc(e.created_at)}</td>
+            </tr>`).join('') || '<tr><td colspan="3">No recent activity</td></tr>';
+      } catch (err) {
+        document.getElementById('sessions-body').innerHTML = `<tr><td colspan="5">${esc(err.message)}</td></tr>`;
+      }
+    }
+
+    window.revokeSession = async (id) => {
+      await api(`auth/sessions/${id}`, { method: 'DELETE' });
+      loadSecurityData();
+    };
+
+    document.getElementById('revoke-all-btn').addEventListener('click', async () => {
+      if (!confirm('Sign out from ALL devices including this one?')) return;
+      await api('auth/sessions/revoke-all', { method: 'POST' });
+      SaicCore.clearSession();
+      window.location.href = '/login';
+    });
+
+    document.getElementById('bio-enable-btn')?.addEventListener('click', async () => {
+      const box = document.getElementById('bio-status-box');
+      box.textContent = 'Setting up Fingerprint login...';
+      try {
+        const user = JSON.parse(localStorage.getItem('saic_user') || '{}');
+        if (window.PublicKeyCredential && navigator.credentials) {
+          const avail = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false);
+          if (avail) {
+            const cred = await navigator.credentials.create({
+              publicKey: {
+                challenge: crypto.getRandomValues(new Uint8Array(32)),
+                rp: { name: 'SAIC CAMPUS' },
+                user: {
+                  id: new TextEncoder().encode(user.id || user.email || 'saic-user'),
+                  name: user.email || 'user@saiccampus.edu.bd',
+                  displayName: user.fullName || 'SAIC User',
+                },
+                pubKeyCredParams: [{ alg: -7, type: 'public-key' }, { alg: -257, type: 'public-key' }],
+                authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+                timeout: 30000,
+              },
+            });
+            if (cred?.rawId) {
+              const b64 = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
+              localStorage.setItem('saic_webauthn_id', b64);
+            }
+          }
+        }
+        const enrolled = await api('auth/biometric/enroll', {
+          method: 'POST',
+          body: JSON.stringify({ deviceLabel: navigator.userAgent.slice(0, 100) }),
+        });
+        localStorage.setItem('saic_bio_token', enrolled.biometricToken);
+        localStorage.setItem('saic_bio_email', enrolled.email);
+        box.innerHTML = '<div class="alert alert-ok">Fingerprint login enabled! You can now use one-tap Fingerprint sign in on the Login page.</div>';
+        loadSecurityData();
+      } catch (err) {
+        box.innerHTML = `<div class="alert alert-err">${esc(err?.message || 'Fingerprint setup cancelled')}</div>`;
+      }
+    });
+
+    document.getElementById('bio-disable-btn')?.addEventListener('click', async () => {
+      if (!confirm('Disable Fingerprint login across your devices?')) return;
+      await api('auth/biometric/disable', { method: 'DELETE' });
+      localStorage.removeItem('saic_bio_token');
+      localStorage.removeItem('saic_bio_email');
+      localStorage.removeItem('saic_webauthn_id');
+      loadSecurityData();
+    });
+
+    document.getElementById('pw-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('pw-msg');
+      msg.innerHTML = '';
+      try {
+        await api('auth/me/change-password', {
+          method: 'POST',
+          body: JSON.stringify({
+            currentPassword: document.getElementById('currentPassword').value,
+            newPassword: document.getElementById('newPassword').value,
+          }),
+        });
+        msg.innerHTML = '<div class="alert alert-ok">Password updated! Redirecting to sign in...</div>';
+        setTimeout(() => { SaicCore.clearSession(); window.location.href = '/login'; }, 1500);
+      } catch (err) {
+        msg.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+      }
+    });
+  </script>
+  <script src="/assets/password-strength.js"></script>
+</body>
+</html>

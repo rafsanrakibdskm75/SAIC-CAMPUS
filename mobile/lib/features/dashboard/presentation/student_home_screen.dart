@@ -302,6 +302,26 @@ class StudentHomeScreen extends ConsumerWidget {
               ),
               const SizedBox(height: SaicSpacing.lg),
 
+              SaicSurfaceCard(
+                onTap: () => context.push('/student/messages'),
+                child: Row(
+                  children: [
+                    Icon(Icons.chat_bubble_outline, color: scheme.primary),
+                    const SizedBox(width: SaicSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'Campus Messages',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right),
+                  ],
+                ),
+              ),
+              const SizedBox(height: SaicSpacing.md),
+
               // Attendance Overview + Pending Assignments + Results Metrics
               Row(
                 children: [

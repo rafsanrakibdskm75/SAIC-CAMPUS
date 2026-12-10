@@ -8,6 +8,9 @@
   <meta name="keywords" content="SAIC CAMPUS, SAIC Institute of Management and Technology, SIMT Dhaka, Diploma in Engineering, BTEB Board Results, SAIC Polytechnic, Student Portal, Mirpur-14 Dhaka" />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#5e7337" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="SAIC CAMPUS" />
   <meta property="og:title" content="SAIC CAMPUS — SAIC Institute of Management &amp; Technology" />
@@ -35,28 +38,30 @@
     }
   }
   </script>
-  <link rel="stylesheet" href="/assets/styles.css?v=2" />
+  <link rel="stylesheet" href="/assets/styles.css?v=4" />
 </head>
 <body>
   <div class="topbar">
-    ADMISSIONS OPEN · 4-YEAR DIPLOMA IN ENGINEERING &amp; B.SC. PROGRAMS · SESSION 2026–2027
+    ADMISSIONS OPEN · 4-YEAR DIPLOMA IN ENGINEERING &amp; B.SC. PROGRAMS · MIRPUR-14, DHAKA
     <a href="/board-results">Check Diploma Board Results →</a>
   </div>
 
   <header class="navbar">
     <div class="container navbar-inner">
       <a href="/" class="brand">
-        <span class="brand-badge">SC</span>
+        <img src="/assets/images/web-logo.svg" alt="SAIC CAMPUS" class="brand-logo" />
         <span>
           <span style="display:block;font-size:14.5px;letter-spacing:.09em;">SAIC CAMPUS</span>
-          <span style="display:block;font-size:11px;color:var(--saic-muted);font-weight:500;">Management &amp; Technology</span>
+          <span style="display:block;font-size:11px;color:var(--saic-muted);font-weight:500;">SIMT · Mirpur-14</span>
         </span>
       </a>
       <nav class="nav-links">
+        <a href="/about">About Campus</a>
         <a href="#programs">Departments</a>
         <a href="#platform">Digital Campus</a>
-        <a href="/board-results" style="color:var(--saic-primary);font-weight:600;">Diploma Board Results</a>
-        <a href="/register">Student Register</a>
+        <a href="/board-results" style="color:var(--saic-primary);font-weight:600;">Board Results</a>
+        <a href="/register">Student Signup</a>
+        <a href="/register-teacher">Teacher Signup</a>
       </nav>
       <div style="display:flex;gap:10px;">
         <a href="/login" class="btn btn-outline btn-sm">Sign In</a>
@@ -69,16 +74,17 @@
     <div class="hero-wrap">
       <section class="container hero">
         <div>
-          <div class="eyebrow">SAIC Institute of Management &amp; Technology · Mirpur-14, Dhaka</div>
+          <div class="eyebrow">Saic Institute of Management &amp; Technology · Mirpur-14, Dhaka</div>
           <h1>Learn by doing.<br /><span>Lead by making.</span></h1>
           <p>
-            One centralized digital campus connecting verified students, faculty, and administration.
-            Use every feature free on the web or via the SAIC CAMPUS Mobile App — including live BTEB Diploma Board Results.
+            One campus portal for SIMT students, teachers, and administration.
+            Check class routines, attendance, study materials, assignments, and official BTEB Diploma Board Results free on the web or mobile app.
           </p>
           <div class="hero-actions">
-            <a href="/portal" class="btn btn-primary">Open Free Web Portal →</a>
-            <a href="/board-results" class="btn btn-accent">Diploma Board Results</a>
-            <a href="/register" class="btn btn-outline">Student Register</a>
+            <a href="/portal" class="btn btn-primary">Open Web Portal →</a>
+            <a href="/register" class="btn btn-outline">Student Signup</a>
+            <a href="/register-teacher" class="btn btn-outline">Teacher Signup</a>
+            <a href="/board-results" class="btn btn-accent">Board Results</a>
           </div>
           <div class="hero-meta">
             <span>✓ 100% Free Web &amp; Mobile Access</span>
@@ -128,29 +134,29 @@
         <h2 class="section-title">Find your engineering &amp; management path.</h2>
         <p class="section-sub">Hands-on Diploma in Engineering and B.Sc. programs built around modern labs, workshops, and industry readiness.</p>
         <div id="dept-grid" class="grid-3">
-          <a href="https://simt.edu.bd/computer-science/" target="_blank" rel="noreferrer" class="card card-hover" style="padding:0;overflow:hidden;">
+          <a href="/departments/computer" class="card card-hover" style="padding:0;overflow:hidden;">
             <img src="/assets/images/departments/computer.jpg" alt="Computer Science & Technology" style="width:100%;aspect-ratio:16/9;object-fit:cover;" />
-            <div style="padding:18px;"><h3>Computer Science &amp; Technology</h3><p>Programming, databases, networking, and practical software engineering.</p></div>
+            <div style="padding:18px;"><h3>Computer Science &amp; Technology</h3><p>Programming, databases, networking, and practical software engineering.</p><span style="display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:var(--saic-primary);">View Details →</span></div>
           </a>
-          <a href="https://simt.edu.bd/diploma-in-civil-engineering/" target="_blank" rel="noreferrer" class="card card-hover" style="padding:0;overflow:hidden;">
+          <a href="/departments/civil" class="card card-hover" style="padding:0;overflow:hidden;">
             <img src="/assets/images/departments/civil.jpg" alt="Civil Engineering" style="width:100%;aspect-ratio:16/9;object-fit:cover;" />
-            <div style="padding:18px;"><h3>Civil Engineering</h3><p>Surveying, structural design, construction, and modern infrastructure.</p></div>
+            <div style="padding:18px;"><h3>Civil Engineering</h3><p>Surveying, structural design, construction, and modern infrastructure.</p><span style="display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:var(--saic-primary);">View Details →</span></div>
           </a>
-          <a href="https://simt.edu.bd/diploma-in-electrical-engineering/" target="_blank" rel="noreferrer" class="card card-hover" style="padding:0;overflow:hidden;">
+          <a href="/departments/electrical" class="card card-hover" style="padding:0;overflow:hidden;">
             <img src="/assets/images/departments/electrical.jpg" alt="Electrical Engineering" style="width:100%;aspect-ratio:16/9;object-fit:cover;" />
-            <div style="padding:18px;"><h3>Electrical Engineering</h3><p>Power systems, circuits, electrical machines, and industrial control.</p></div>
+            <div style="padding:18px;"><h3>Electrical Engineering</h3><p>Power systems, circuits, electrical machines, and industrial control.</p><span style="display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:var(--saic-primary);">View Details →</span></div>
           </a>
-          <a href="https://simt.edu.bd/diploma-in-mechanical-engineering/" target="_blank" rel="noreferrer" class="card card-hover" style="padding:0;overflow:hidden;">
+          <a href="/departments/mechanical" class="card card-hover" style="padding:0;overflow:hidden;">
             <img src="/assets/images/departments/mechanical.jpg" alt="Mechanical Engineering" style="width:100%;aspect-ratio:16/9;object-fit:cover;" />
-            <div style="padding:18px;"><h3>Mechanical Engineering</h3><p>Workshops, thermodynamics, manufacturing, and CAD/CAM.</p></div>
+            <div style="padding:18px;"><h3>Mechanical Engineering</h3><p>Workshops, thermodynamics, manufacturing, and CAD/CAM.</p><span style="display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:var(--saic-primary);">View Details →</span></div>
           </a>
-          <a href="https://simt.edu.bd/diploma-in-architecture-engineering/" target="_blank" rel="noreferrer" class="card card-hover" style="padding:0;overflow:hidden;">
+          <a href="/departments/architecture" class="card card-hover" style="padding:0;overflow:hidden;">
             <img src="/assets/images/departments/architecture.jpg" alt="Architecture Engineering" style="width:100%;aspect-ratio:16/9;object-fit:cover;" />
-            <div style="padding:18px;"><h3>Architecture Engineering</h3><p>Drafting, spatial design, and sustainable building planning.</p></div>
+            <div style="padding:18px;"><h3>Architecture Engineering</h3><p>Drafting, spatial design, and sustainable building planning.</p><span style="display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:var(--saic-primary);">View Details →</span></div>
           </a>
-          <a href="https://simt.edu.bd/diploma-in-automobile-engineering/" target="_blank" rel="noreferrer" class="card card-hover" style="padding:0;overflow:hidden;">
+          <a href="/departments/automobile" class="card card-hover" style="padding:0;overflow:hidden;">
             <img src="/assets/images/departments/automobile.jpg" alt="Automobile Engineering" style="width:100%;aspect-ratio:16/9;object-fit:cover;" />
-            <div style="padding:18px;"><h3>Automobile Engineering</h3><p>Vehicle systems, diagnostics, and modern automotive technology.</p></div>
+            <div style="padding:18px;"><h3>Automobile Engineering</h3><p>Vehicle systems, diagnostics, and modern automotive technology.</p><span style="display:inline-block;margin-top:8px;font-size:13px;font-weight:600;color:var(--saic-primary);">View Details →</span></div>
           </a>
         </div>
       </div>
@@ -190,8 +196,9 @@
             <p style="color:var(--saic-muted);font-size:14.5px;margin-bottom:20px;">
               Hands-on computer, networking, electrical, civil, and mechanical workshops at Mirpur-14, Dhaka — preparing SAIC graduates for real engineering careers.
             </p>
-            <div>
-              <a href="https://simt.edu.bd/" target="_blank" rel="noreferrer" class="btn btn-primary btn-sm">Explore Official SIMT Site ↗</a>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <a href="/about" class="btn btn-primary btn-sm">Campus Details &amp; Facilities →</a>
+              <a href="https://simt.edu.bd/" target="_blank" rel="noreferrer" class="btn btn-outline btn-sm">Official SIMT Site ↗</a>
             </div>
           </div>
           <div style="min-height:260px;background:var(--saic-surface-alt);">
@@ -227,6 +234,8 @@
     <div class="container" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--saic-muted);">
       <div>© <span id="year"></span> SAIC Institute of Management &amp; Technology · Mirpur-14, Dhaka-1216</div>
       <div style="display:flex;gap:18px;flex-wrap:wrap;">
+        <a href="/about">About Campus</a>
+        <a href="/departments/computer">Departments</a>
         <a href="/board-results">Board Results</a>
         <a href="/register">Student Register</a>
         <a href="/privacy">Privacy</a>

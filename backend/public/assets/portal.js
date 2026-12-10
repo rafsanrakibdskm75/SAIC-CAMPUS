@@ -10,31 +10,40 @@ const userPill = document.getElementById('user-pill');
 
 let currentUser = null;
 let isTeacher = false;
+let currentLang = localStorage.getItem('saic_lang') || 'en';
 
-function esc(v) {
-  return String(v ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-}
+const BN_TABS = {
+  overview: 'ড্যাশবোর্ড',
+  classes: 'আমার ক্লাস',
+  guideStudents: 'গাইড: শিক্ষার্থী',
+  routine: 'ক্লাস রুটিন',
+  attendance: 'উপস্থিতি',
+  notices: 'নোটিশ',
+  messages: 'মেসেজ',
+  materials: 'স্টাডি ম্যাটেরিয়াল',
+  assignments: 'অ্যাসাইনমেন্ট',
+  results: 'ফলাফল ও পরীক্ষা',
+  teachers: 'শিক্ষক তালিকা',
+  notifications: 'নোটিফিকেশন',
+  profile: 'প্রোফাইল',
+};
 
-async function api(path, options = {}) {
-  const res = await fetch(`/api/v1/${path}`, {
-    ...options,
-    headers: {
-      ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-      Authorization: `Bearer ${localStorage.getItem('saic_access_token') || ''}`,
-      ...(options.headers || {}),
-    },
-  });
-  const json = await res.json().catch(() => ({}));
-  if (res.status === 401) {
-    localStorage.clear();
-    window.location.href = '/login';
-    throw new Error('Session expired');
-  }
-  if (!res.ok || !json.success) {
-    throw new Error(json?.error?.message || `Request failed (${res.status})`);
-  }
-  return json.data;
+SaicCore.bindThemeToggle('theme-toggle-btn');
+
+function updateLangButton() {
+  const btn = document.getElementById('lang-toggle-btn');
+  if (btn) btn.textContent = currentLang === 'bn' ? 'English' : 'বাংলা';
 }
+updateLangButton();
+document.getElementById('lang-toggle-btn')?.addEventListener('click', () => {
+  currentLang = currentLang === 'bn' ? 'en' : 'bn';
+  localStorage.setItem('saic_lang', currentLang);
+  updateLangButton();
+  window.location.reload();
+});
+
+const esc = SaicCore.esc;
+const api = (path, options = {}) => SaicCore.apiFetch(path, options);
 
 window.openSignedDownload = async (endpoint) => {
   try {
@@ -49,6 +58,18 @@ const views = {
   async overview() {
     titleEl.textContent = isTeacher ? 'Teacher Dashboard' : 'Student Dashboard';
     if (isTeacher) {
+      if (currentUser.accountStatus !== 'VERIFIED') {
+        content.innerHTML = `
+          <div class="card" style="border-color:#f59e0b;">
+            <h3>Waiting for Admin Confirmation</h3>
+            <p style="margin-top:8px;">
+              Your teacher registration at <strong>Saic Institute of Management and Technology (SIMT)</strong> has been received.
+              A campus administrator will review and confirm your account soon. We will notify you by email as soon as your teacher tools are active.
+            </p>
+            <p style="margin-top:10px;font-size:13px;color:var(--saic-muted);">Current status: <span class="badge badge-warn">${esc(currentUser.accountStatus)}</span></p>
+          </div>`;
+        return;
+      }
       const [classes, notices] = await Promise.all([
         api('teachers/me/assignments'),
         api('teachers/me/notices'),
@@ -184,58 +205,101 @@ const views = {
   async notices() {
     titleEl.textContent = 'Institutional Notices';
     const data = await api(isTeacher ? 'teachers/me/notices' : 'students/me/notices');
+    window._portalNoticesCache = data.items || [];
     content.innerHTML = `<div style="display:flex;flex-direction:column;gap:12px;">
       ${data.items.map((n) => `
         <div class="card">
-          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;">
             <h3 style="margin:0;">${esc(n.title)}</h3>
             <span class="badge">${esc(n.priority)}</span>
           </div>
-          <p style="margin-top:8px;white-space:pre-line;">${esc(n.body)}</p>
-          ${n.attachment_storage_key ? `<button class="btn btn-outline btn-sm" style="margin-top:10px;" onclick="openSignedDownload('notices/${n.id}/download')">Download Attachment</button>` : ''}
+          <p style="margin-top:8px;white-space:pre-line;color:var(--saic-muted);">${esc(String(n.body || '').slice(0, 220))}${String(n.body || '').length > 220 ? '…' : ''}</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            <button class="btn btn-primary btn-sm" onclick="viewPortalNoticeDetails('${n.id}')">View Details</button>
+            ${n.attachment_storage_key ? `<button class="btn btn-outline btn-sm" onclick="openSignedDownload('notices/${n.id}/download')">Download Attachment</button>` : ''}
+          </div>
         </div>`).join('') || '<div class="card">No published notices yet.</div>'}
     </div>`;
   },
 
   async materials() {
     titleEl.textContent = 'Study Materials';
-    const data = await api(isTeacher ? 'teachers/me/materials' : 'students/me/materials');
+    const [data, classes] = await Promise.all([
+      api(isTeacher ? 'teachers/me/materials' : 'students/me/materials'),
+      isTeacher ? api('teachers/me/assignments') : Promise.resolve({ items: [] }),
+    ]);
+    window._portalMaterialsCache = data.items || [];
     const teacherUpload = isTeacher
       ? `<div class="card" style="margin-bottom:18px;">
           <h3>Upload Study Material</h3>
           <form id="mat-form">
             <div class="form-row">
-              <input name="subjectOfferingId" placeholder="Subject Offering ID" required />
-              <input name="title" placeholder="Material Title" required />
+              <select name="subjectOfferingId" required>
+                ${classes.items.map((c) => `<option value="${c.subject_offering_id}">${esc(c.subject_code)} ${esc(c.subject_name)} — ${esc(c.section_code)}</option>`).join('') || '<option value="">No assigned classes</option>'}
+              </select>
+              <input name="title" placeholder="Material Title *" required />
               <input type="file" name="file" required />
             </div>
+            <input name="description" placeholder="Short description (optional)" style="margin-bottom:10px;" />
             <button type="submit" class="btn btn-primary btn-sm">Upload Material</button>
           </form>
         </div>`
       : '';
     content.innerHTML = `${teacherUpload}
-      <div class="card"><table><thead><tr><th>Title</th><th>Subject</th><th>File</th><th>Action</th></tr></thead><tbody>
-        ${data.items.map((m) => `<tr><td>${esc(m.title)}</td><td>${esc(m.subject_code)}</td><td>${esc(m.file_name)}</td><td><button class="btn btn-outline btn-sm" onclick="openSignedDownload('materials/${m.id}/download')">Download</button></td></tr>`).join('') || '<tr><td colspan="4">No study materials yet</td></tr>'}
+      <div class="card"><table><thead><tr><th>Title</th><th>Subject</th><th>File</th><th>Actions</th></tr></thead><tbody>
+        ${data.items.map((m) => `<tr><td><strong>${esc(m.title)}</strong></td><td>${esc(m.subject_code)}</td><td>${esc(m.file_name)}</td><td style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-outline btn-sm" onclick="viewPortalMaterialDetails('${m.id}')">Details</button><button class="btn btn-primary btn-sm" onclick="openSignedDownload('materials/${m.id}/download')">Download</button></td></tr>`).join('') || '<tr><td colspan="4">No study materials yet</td></tr>'}
       </tbody></table></div>`;
     const mf = document.getElementById('mat-form');
     if (mf) {
       mf.onsubmit = async (e) => {
         e.preventDefault();
-        await api('teachers/me/materials', { method: 'POST', body: new FormData(mf) });
-        loadTab('materials');
+        try {
+          await api('teachers/me/materials', { method: 'POST', body: new FormData(mf) });
+          SaicCore.toast('Study material uploaded!');
+          loadTab('materials');
+        } catch (err) {
+          SaicCore.toast(err.message, 'err');
+        }
       };
     }
   },
 
   async assignments() {
     titleEl.textContent = 'Assignments';
-    const data = await api(isTeacher ? 'teachers/me/assignments/list' : 'students/me/assignments');
-    content.innerHTML = `<div style="display:flex;flex-direction:column;gap:12px;">
+    const [data, classes] = await Promise.all([
+      api(isTeacher ? 'teachers/me/assignments/list' : 'students/me/assignments'),
+      isTeacher ? api('teachers/me/assignments') : Promise.resolve({ items: [] }),
+    ]);
+    window._portalAssignmentsCache = data.items || [];
+    const teacherCreate = isTeacher
+      ? `<div class="card" style="margin-bottom:18px;">
+          <h3>Create New Assignment</h3>
+          <form id="asgn-create-form">
+            <div class="form-row">
+              <select name="subjectOfferingId" required>
+                ${classes.items.map((c) => `<option value="${c.subject_offering_id}">${esc(c.subject_code)} ${esc(c.subject_name)} — ${esc(c.section_code)}</option>`).join('') || '<option value="">No assigned classes</option>'}
+              </select>
+              <input name="title" placeholder="Assignment Title *" required />
+              <input name="dueAtUtc" type="datetime-local" required />
+              <input name="maxMarks" type="number" value="100" min="1" placeholder="Max Marks" style="max-width:110px;" />
+            </div>
+            <textarea name="instructions" rows="2" placeholder="Instructions for students..." style="margin-bottom:10px;"></textarea>
+            <div class="form-row" style="align-items:center;">
+              <input type="file" name="file" />
+              <button type="submit" class="btn btn-primary btn-sm">Publish Assignment</button>
+            </div>
+          </form>
+        </div>`
+      : '';
+    content.innerHTML = `${teacherCreate}<div style="display:flex;flex-direction:column;gap:12px;">
       ${data.items.map((a) => `
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <h3 style="margin:0;">${esc(a.title)} (${esc(a.subject_code)})</h3>
-            <span class="badge">Due: ${esc(String(a.due_at).slice(0, 16))} · Max ${a.max_marks}</span>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span class="badge">Due: ${esc(String(a.due_at).slice(0, 16))} · Max ${a.max_marks}</span>
+              <button class="btn btn-outline btn-sm" onclick="viewPortalAssignmentDetails('${a.id}')">Details</button>
+            </div>
           </div>
           <p style="margin-top:6px;">${esc(a.instructions)}</p>
           ${
@@ -249,6 +313,22 @@ const views = {
           }
         </div>`).join('') || '<div class="card">No assignments yet.</div>'}
     </div>`;
+
+    const cf = document.getElementById('asgn-create-form');
+    if (cf) {
+      cf.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const fd = new FormData(cf);
+          const rawDue = fd.get('dueAtUtc');
+          if (rawDue) fd.set('dueAtUtc', new Date(String(rawDue)).toISOString());
+          await api('teachers/me/assignments', { method: 'POST', body: fd });
+          loadTab('assignments');
+        } catch (err) {
+          alert(err.message);
+        }
+      };
+    }
 
     document.querySelectorAll('.sub-form').forEach((form) => {
       form.onsubmit = async (e) => {
@@ -265,20 +345,55 @@ const views = {
   async results() {
     titleEl.textContent = 'Semester Results & Exams';
     if (isTeacher) {
-      const exams = await api('teachers/me/exams');
-      content.innerHTML = `<div class="card"><table><thead><tr><th>Exam</th><th>Subject</th><th>Section</th><th>Status</th></tr></thead><tbody>
-        ${exams.items.map((e) => `<tr><td>${esc(e.title)}</td><td>${esc(e.subject_code)}</td><td>${esc(e.section_code)}</td><td><span class="badge">${esc(e.status)}</span></td></tr>`).join('') || '<tr><td colspan="4">No exams yet</td></tr>'}
-      </tbody></table></div>`;
+      const [exams, classes] = await Promise.all([api('teachers/me/exams'), api('teachers/me/assignments')]);
+      const secByOffering = Object.fromEntries(classes.items.map((c) => [c.subject_offering_id, c.section_id]));
+      content.innerHTML = `
+        <div class="card" style="margin-bottom:18px;">
+          <h3>Exams &amp; Marks Entry</h3>
+          <table><thead><tr><th>Exam</th><th>Subject</th><th>Section</th><th>Max Marks</th><th>Status</th><th>Action</th></tr></thead><tbody>
+            ${exams.items.map((e) => `
+              <tr>
+                <td>${esc(e.title)}</td>
+                <td>${esc(e.subject_code)}</td>
+                <td>${esc(e.section_code)}</td>
+                <td>${e.max_marks}</td>
+                <td><span class="badge">${esc(e.status)}</span></td>
+                <td><button class="btn btn-sm btn-primary" onclick="openExamMarks('${e.id}','${secByOffering[e.subject_offering_id] || ''}','${esc(e.title)}',${e.max_marks})">Enter Marks</button></td>
+              </tr>`).join('') || '<tr><td colspan="6">No exams yet</td></tr>'}
+          </tbody></table>
+        </div>`;
       return;
     }
     const [resData, examsData] = await Promise.all([api('students/me/results'), api('students/me/exams')]);
+    const savedRoll = String(currentUser.studentIdNumber || '').trim();
+    const isBoardRoll = /^\d{6,10}$/.test(savedRoll);
     content.innerHTML = `
-      <div class="card" style="margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <div>
-          <h3 style="margin:0;">Looking for BTEB Diploma Board Results?</h3>
-          <p>Check your official Bangladesh Technical Education Board (BTEB) Diploma results or load the official board site.</p>
+      <div class="card" style="margin-bottom:18px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;">BTEB Diploma Board Result ${isBoardRoll ? `(Roll: ${esc(savedRoll)})` : ''}</h3>
+            <p style="font-size:13px;color:var(--saic-muted);margin-top:2px;">
+              ${isBoardRoll ? 'Auto-fetched using the Board Roll saved in your profile.' : 'Save your 6–10 digit BTEB Board Roll in My Profile (or below) to auto-load your board results here.'}
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select id="bteb-reg-sel" style="width:auto;padding:6px 10px;font-size:12.5px;">
+              <option value="2022" selected>Reg 2022</option>
+              <option value="2016">Reg 2016</option>
+              <option value="2010">Reg 2010</option>
+            </select>
+            <a href="/board-results" class="btn btn-outline btn-sm">Full Lookup ↗</a>
+          </div>
         </div>
-        <a href="/board-results" class="btn btn-primary btn-sm">Open Diploma Board Results ↗</a>
+        ${
+          !isBoardRoll
+            ? `<form id="quick-roll-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                <input name="boardRoll" required pattern="\\d{6,10}" placeholder="Enter 6–10 digit BTEB Board Roll (e.g. 700123)" style="flex:1;min-width:220px;" />
+                <button type="submit" class="btn btn-primary btn-sm">Save Roll &amp; Auto-Find Result</button>
+              </form>`
+            : ''
+        }
+        <div id="auto-board-result-box" style="margin-top:10px;">${isBoardRoll ? 'Looking up official BTEB result for Roll ' + esc(savedRoll) + '...' : ''}</div>
       </div>
       <div class="card" style="margin-bottom:18px;">
         <h3>Published Campus Results</h3>
@@ -292,6 +407,184 @@ const views = {
           ${examsData.items.map((e) => `<tr><td>${esc(e.title)}</td><td>${esc(e.subject_code)}</td><td>${esc(e.exam_date || '-')}</td><td><span class="badge">${esc(e.status)}</span></td></tr>`).join('') || '<tr><td colspan="4">No exams scheduled</td></tr>'}
         </tbody></table>
       </div>`;
+
+    const fetchAutoBoardResult = async (roll) => {
+      const box = document.getElementById('auto-board-result-box');
+      const reg = document.getElementById('bteb-reg-sel')?.value || '2022';
+      if (!box || !/^\d{6,10}$/.test(roll)) return;
+      box.innerHTML = `<div style="font-size:13px;color:var(--saic-muted);">Fetching official BTEB result for Roll <strong>${esc(roll)}</strong> (Reg ${esc(reg)})...</div>`;
+      try {
+        const b = await api(`board-results/lookup?roll=${encodeURIComponent(roll)}&curriculum=diploma_in_engineering&regulation=${encodeURIComponent(reg)}`);
+        const semRows = (b.semesterResults || [])
+          .map((s) => {
+            const sem = s.semester || s.term || '-';
+            const res = s.exam_results?.[0] || s;
+            const gpa = res.gpa ?? res.cgpa ?? '-';
+            const passed = res.passed === false ? 'Referred' : 'Passed';
+            return `<tr><td>Semester ${esc(sem)}</td><td><strong>${esc(gpa)}</strong></td><td><span class="badge ${passed === 'Passed' ? 'badge-ok' : 'badge-warn'}">${passed}</span></td></tr>`;
+          })
+          .join('');
+        const failed = (b.currentFailedSubjects || []).map((f) => `${f.subject_code || ''} ${f.subject_name || f}`).filter(Boolean);
+        box.innerHTML = `
+          <div style="font-size:13px;margin-bottom:8px;">
+            <strong>Roll:</strong> <span class="mono">${esc(b.roll)}</span> &nbsp;|&nbsp;
+            <strong>Institute:</strong> ${esc(b.institute?.name || 'SIMT')} &nbsp;|&nbsp;
+            <strong>Regulation:</strong> ${esc(b.regulation)}
+          </div>
+          ${semRows ? `<table><thead><tr><th>Semester</th><th>GPA</th><th>Status</th></tr></thead><tbody>${semRows}</tbody></table>` : '<p>Result record loaded, no semester GPA rows yet.</p>'}
+          ${failed.length ? `<div class="alert alert-warn" style="margin-top:10px;"><strong>Referred Subjects:</strong> ${esc(failed.join(', '))}</div>` : ''}`;
+      } catch (err) {
+        box.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+      }
+    };
+
+    if (isBoardRoll) {
+      fetchAutoBoardResult(savedRoll);
+      document.getElementById('bteb-reg-sel')?.addEventListener('change', () => fetchAutoBoardResult(savedRoll));
+    }
+
+    const qf = document.getElementById('quick-roll-form');
+    if (qf) {
+      qf.onsubmit = async (e) => {
+        e.preventDefault();
+        const roll = String(new FormData(qf).get('boardRoll') || '').trim();
+        const res = await api('auth/me/profile', { method: 'PATCH', body: JSON.stringify({ boardRoll: roll }) });
+        currentUser = res.user;
+        localStorage.setItem('saic_user', JSON.stringify(currentUser));
+        loadTab('results', false);
+      };
+    }
+  },
+
+  async classes() {
+    titleEl.textContent = 'My Classes & Student Roster';
+    const classes = await api('teachers/me/assignments');
+    content.innerHTML = `
+      <div class="card" style="margin-bottom:18px;">
+        <h3>Assigned Offerings (${classes.items.length})</h3>
+        <table><thead><tr><th>Subject</th><th>Section</th><th>Term</th><th>Action</th></tr></thead><tbody>
+          ${classes.items.map((c) => `<tr><td>${esc(c.subject_code)} — ${esc(c.subject_name)}</td><td>${esc(c.section_code)} (${esc(c.section_name)})</td><td>${esc(c.term_name)}</td><td><button class="btn btn-sm btn-outline" onclick="loadClassRoster('${c.section_id}','${esc(c.section_code)}')">View Students</button></td></tr>`).join('') || '<tr><td colspan="4">No classes assigned yet</td></tr>'}
+        </tbody></table>
+      </div>`;
+  },
+
+  async guideStudents() {
+    titleEl.textContent = 'Guide Teacher — Student Info & Accounts';
+    const [preData, acad] = await Promise.all([
+      api('teachers/me/students/pre-registered'),
+      api('academics/catalog'),
+    ]);
+    content.innerHTML = `
+      <div class="card" style="margin-bottom:18px;">
+        <h3>Add Student Information / Create Student Account</h3>
+        <p style="font-size:12.5px;color:var(--saic-muted);margin:4px 0 12px;">
+          Fill up student information by College Student ID / Roll so students can auto-fill on registration (just Gmail &amp; Password), or check the box to create their verified account right now.
+        </p>
+        <form id="gt-student-form">
+          <div class="form-row">
+            <input name="studentIdNumber" placeholder="College Student ID / Roll *" required />
+            <input name="fullName" placeholder="Full Name *" required />
+            <input name="phone" placeholder="Phone (optional)" />
+            <input name="guardianPhone" placeholder="Guardian Phone (optional)" />
+          </div>
+          <div class="form-row">
+            <select name="programId" id="gt-prog" required></select>
+            <select name="departmentId" id="gt-dept" required></select>
+            <select name="sessionId" id="gt-sess" required></select>
+            <select name="batchId" id="gt-batch" required></select>
+            <select name="sectionId" id="gt-sec" required></select>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin:8px 0;">
+            <input type="checkbox" id="gt-create-acc" style="width:auto;" />
+            Also create verified login account for student now (Gmail &amp; Password)
+          </label>
+          <div id="gt-acc-fields" class="form-row" style="display:none;">
+            <input name="email" type="email" placeholder="Student Gmail / Email" />
+            <input name="password" type="password" minlength="8" placeholder="Initial Password (min 8 chars)" />
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
+            <button type="submit" class="btn btn-primary btn-sm">Save Student</button>
+            <span id="gt-msg" style="font-size:12.5px;"></span>
+          </div>
+        </form>
+      </div>
+      <div class="card">
+        <h3>Pre-Registered Student Records (${preData.items.length})</h3>
+        <table>
+          <thead><tr><th>Roll / ID</th><th>Name</th><th>Cohort</th><th>Phone</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            ${preData.items.map((p) => `
+              <tr>
+                <td><strong>${esc(p.student_id_number)}</strong></td>
+                <td>${esc(p.full_name)}</td>
+                <td>${esc(p.department_code)} · ${esc(p.session_code)} · ${esc(p.batch_code)}/${esc(p.section_code)}</td>
+                <td>${esc(p.phone || '-')}</td>
+                <td>${p.claimed_by_user_id ? `<span class="badge badge-ok">Active (${esc(p.claimed_email || 'Claimed')})</span>` : '<span class="badge badge-warn">Waiting for Student</span>'}</td>
+                <td>
+                  ${!p.claimed_by_user_id ? `<button class="btn btn-sm btn-primary" onclick="gtCreateAccount('${esc(p.student_id_number)}','${esc(p.full_name)}')">Create Account</button>` : '—'}
+                </td>
+              </tr>`).join('') || '<tr><td colspan="6">No student records added yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>`;
+
+    const progEl = document.getElementById('gt-prog');
+    const deptEl = document.getElementById('gt-dept');
+    const sessEl = document.getElementById('gt-sess');
+    const batchEl = document.getElementById('gt-batch');
+    const secEl = document.getElementById('gt-sec');
+    const fillSel = (el, list, fn, empty) => {
+      el.innerHTML = list.length ? list.map((x) => `<option value="${x.id}">${esc(fn(x))}</option>`).join('') : `<option value="">${empty}</option>`;
+    };
+    const syncSections = () => {
+      const secs = acad.sections.filter((s) => s.batch_id === batchEl.value);
+      fillSel(secEl, secs.length ? secs : acad.sections, (s) => `${s.code} — ${s.name}`, 'No sections');
+    };
+    const syncBatches = () => {
+      const exact = acad.batches.filter((b) => b.department_id === deptEl.value && b.session_id === sessEl.value);
+      const list = exact.length ? exact : acad.batches.filter((b) => b.department_id === deptEl.value);
+      fillSel(batchEl, list.length ? list : acad.batches, (b) => `${b.code} — ${b.name}`, 'No batches');
+      syncSections();
+    };
+    const syncProg = () => {
+      const depts = acad.departments.filter((d) => d.program_id === progEl.value);
+      const sess = acad.sessions.filter((s) => s.program_id === progEl.value);
+      fillSel(deptEl, depts.length ? depts : acad.departments, (d) => `${d.code} — ${d.name}`, 'No departments');
+      fillSel(sessEl, sess.length ? sess : acad.sessions, (s) => `${s.code} — ${s.name}`, 'No sessions');
+      syncBatches();
+    };
+    fillSel(progEl, acad.programs, (p) => `${p.code} — ${p.name}`, 'No programs');
+    progEl.onchange = syncProg;
+    deptEl.onchange = syncBatches;
+    sessEl.onchange = syncBatches;
+    batchEl.onchange = syncSections;
+    syncProg();
+
+    const cb = document.getElementById('gt-create-acc');
+    const accBox = document.getElementById('gt-acc-fields');
+    cb.onchange = () => {
+      accBox.style.display = cb.checked ? '' : 'none';
+      accBox.querySelectorAll('input').forEach((i) => { i.required = cb.checked; });
+    };
+
+    document.getElementById('gt-student-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('gt-msg');
+      msg.textContent = 'Saving...';
+      try {
+        const payload = Object.fromEntries(new FormData(e.target).entries());
+        payload.createAccount = cb.checked;
+        if (!payload.createAccount) {
+          delete payload.email;
+          delete payload.password;
+        }
+        await api('teachers/me/students/pre-register', { method: 'POST', body: JSON.stringify(payload) });
+        loadTab('guideStudents');
+      } catch (err) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = err.message;
+      }
+    };
   },
 
   async teachers() {
@@ -302,23 +595,725 @@ const views = {
     </tbody></table></div>`;
   },
 
+  async messages() {
+    titleEl.textContent = 'Campus Messages';
+    const data = await api('messages/contacts');
+    const contacts = data.contacts || [];
+    content.innerHTML = `
+      <div class="grid-2" style="align-items:start;">
+        <div class="card">
+          <h3>Contacts (${contacts.length})</h3>
+          <input id="msg-contact-search" type="search" placeholder="Search by Unique ID or name..." style="margin:8px 0 12px;" />
+          <div id="msg-contact-list" style="display:flex;flex-direction:column;gap:6px;max-height:420px;overflow-y:auto;">
+            ${contacts
+              .map(
+                (c) => `
+              <button type="button" class="btn btn-outline" data-search="${esc(`${c.uniqueId} ${c.fullName} ${c.subtitle}`).toLowerCase()}"
+                style="justify-content:space-between;border-radius:10px;text-align:left;padding:10px 12px;"
+                onclick="openPortalThread('${c.userId}','${esc(c.fullName)}')">
+                <span>
+                  <strong style="display:block;font-size:13.5px;">${esc(c.fullName)}</strong>
+                  <small style="color:var(--saic-muted);font-weight:500;">${esc(c.subtitle)}${c.uniqueId ? ` · ${esc(c.uniqueId)}` : ''}</small>
+                </span>
+                ${c.unreadCount ? `<span class="badge badge-ok">${c.unreadCount} new</span>` : ''}
+              </button>`,
+              )
+              .join('') || '<p>No contacts available yet.</p>'}
+          </div>
+        </div>
+        <div class="card" id="msg-thread-box">
+          <h3>Conversation</h3>
+          <p style="margin-top:8px;">Select a contact on the left to start messaging. Messages sync live with the mobile app.</p>
+        </div>
+      </div>`;
+    document.getElementById('msg-contact-search').oninput = (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('#msg-contact-list button[data-search]').forEach((b) => {
+        b.style.display = !q || b.dataset.search.includes(q) ? 'flex' : 'none';
+      });
+    };
+  },
+
   async notifications() {
-    titleEl.textContent = 'Notifications';
-    const data = await api('notifications');
+    titleEl.textContent = 'Notifications & Preferences';
+    const [data, prefsData] = await Promise.all([api('notifications'), api('notifications/preferences')]);
+    const categories = ['GENERAL', 'NOTICE', 'ATTENDANCE', 'ASSIGNMENT', 'RESULT'];
+    const prefMap = Object.fromEntries((prefsData.preferences || []).map((p) => [p.category, p]));
     content.innerHTML = `
       <div style="margin-bottom:12px;"><button class="btn btn-outline btn-sm" id="read-all-btn">Mark All as Read</button></div>
-      <div style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:20px;">
         ${data.items.map((n) => `<div class="card" style="${n.is_read ? 'opacity:0.75;' : 'border-left:4px solid var(--saic-primary);'}"><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p></div>`).join('') || '<div class="card">No notifications yet.</div>'}
+      </div>
+      <div class="card">
+        <h3>Notification Preferences</h3>
+        <form id="notif-pref-form">
+          <table>
+            <thead><tr><th>Category</th><th>In-App</th><th>Push</th><th>Email</th></tr></thead>
+            <tbody>
+              ${categories.map((cat) => {
+                const p = prefMap[cat] || { in_app_enabled: 1, push_enabled: 1, email_enabled: 1 };
+                return `<tr>
+                  <td><strong>${cat}</strong></td>
+                  <td><input type="checkbox" data-cat="${cat}" data-k="inAppEnabled" ${p.in_app_enabled ? 'checked' : ''} style="width:auto;" /></td>
+                  <td><input type="checkbox" data-cat="${cat}" data-k="pushEnabled" ${p.push_enabled ? 'checked' : ''} style="width:auto;" /></td>
+                  <td><input type="checkbox" data-cat="${cat}" data-k="emailEnabled" ${p.email_enabled ? 'checked' : ''} style="width:auto;" /></td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+          <button type="submit" class="btn btn-primary btn-sm" style="margin-top:12px;">Save Preferences</button>
+        </form>
       </div>`;
     document.getElementById('read-all-btn').onclick = async () => {
       await api('notifications/read-all', { method: 'POST' });
       loadTab('notifications');
     };
+    document.getElementById('notif-pref-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const preferences = categories.map((cat) => {
+        const getVal = (k) => Boolean(document.querySelector(`input[data-cat="${cat}"][data-k="${k}"]`)?.checked);
+        return { category: cat, inAppEnabled: getVal('inAppEnabled'), pushEnabled: getVal('pushEnabled'), emailEnabled: getVal('emailEnabled') };
+      });
+      await api('notifications/preferences', { method: 'PUT', body: JSON.stringify({ preferences }) });
+      alert('Notification preferences saved!');
+    };
+  },
+
+  async profile() {
+    titleEl.textContent = 'My Profile & Digital ID Card';
+    const u = currentUser;
+    const locked = Boolean(u.idCardLocked) && !u.roles.includes('ADMIN') && !u.roles.includes('SUPER_ADMIN');
+    const bloodOptions = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+      .map((bg) => `<option value="${bg}" ${u.bloodGroup === bg ? 'selected' : ''}>${bg || 'Select Blood Group'}</option>`)
+      .join('');
+    const avatarHtml = u.avatarUrl
+      ? `<img src="${esc(u.avatarUrl)}" alt="Profile Picture" style="width:74px;height:74px;border-radius:50%;object-fit:cover;border:2px solid var(--saic-primary);" />`
+      : `<div style="width:74px;height:74px;border-radius:50%;background:var(--saic-primary);color:#fff;display:grid;place-items:center;font-size:26px;font-weight:800;">${esc((u.fullName || 'U')[0].toUpperCase())}</div>`;
+
+    const deptDisplay = u.departmentCode ? `${u.departmentCode} - ${u.departmentName || ''}` : 'Not assigned';
+    const sessionDisplay = u.sessionCode || (isTeacher ? (u.designation || 'Faculty') : 'Not assigned');
+    const idDisplay = u.uniqueId || u.studentIdNumber || u.employeeCode || 'Pending';
+
+    content.innerHTML = `
+      <div class="grid-2" style="align-items:start;">
+        <div class="card">
+          <h3>Account Information</h3>
+          ${locked ? '<div class="alert alert-ok" style="margin:8px 0 12px;">Your Digital ID Card is permanently saved. Only an Admin or Super Admin can modify Name, Photo, ID No, or Blood Group.</div>' : ''}
+          <div style="display:flex;align-items:center;gap:16px;margin:14px 0 16px;flex-wrap:wrap;">
+            ${avatarHtml}
+            <div style="flex:1;min-width:180px;">
+              <div style="font-size:17px;font-weight:700;">${esc(u.fullName)}</div>
+              <div style="font-size:13px;color:var(--saic-muted);">${esc(u.email)}</div>
+              <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
+                <span class="badge badge-ok">${esc(u.accountStatus)}</span>
+                <span class="badge">ID: ${esc(idDisplay)}</span>
+                ${u.bloodGroup ? `<span class="badge badge-err">Blood: ${esc(u.bloodGroup)}</span>` : ''}
+                ${u.isGuideTeacher ? '<span class="badge badge-ok">Guide Teacher</span>' : ''}
+              </div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px;border-radius:10px;background:var(--saic-surface-alt);font-size:12.5px;margin-bottom:14px;">
+            <div><strong>Department:</strong> ${esc(deptDisplay)}</div>
+            <div><strong>ID No:</strong> <span class="mono">${esc(idDisplay)}</span></div>
+            <div><strong>${isTeacher ? 'Designation' : 'Session'}:</strong> ${esc(sessionDisplay)}</div>
+            <div><strong>Blood Group:</strong> ${esc(u.bloodGroup || 'Not set')}</div>
+          </div>
+
+          <form id="profile-avatar-form" style="margin-bottom:16px;padding:12px;border-radius:10px;background:var(--saic-surface-alt);">
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:6px;">Profile Picture (used on your ID Card)</label>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input type="file" name="avatar" accept=".jpg,.jpeg,.png,.webp" ${locked ? 'disabled' : 'required'} style="flex:1;min-width:180px;" />
+              <button type="submit" class="btn btn-primary btn-sm" ${locked ? 'disabled' : ''}>Upload Photo</button>
+            </div>
+          </form>
+
+          <form id="profile-info-form" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="form-row">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Full Name</label>
+                <input name="fullName" value="${esc(u.fullName || '')}" ${locked ? 'readonly' : 'required'} />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Blood Group</label>
+                <select name="bloodGroup" ${locked ? 'disabled' : ''}>${bloodOptions}</select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Phone Number</label>
+                <input name="phone" value="${esc(u.phone || '')}" placeholder="01XXXXXXXXX" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Date of Birth</label>
+                <input name="dateOfBirth" type="date" value="${esc(u.dateOfBirth || '')}" />
+              </div>
+            </div>
+            <div class="form-row">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Address</label>
+                <input name="address" value="${esc(u.address || '')}" placeholder="Mirpur-14, Dhaka" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Short Bio</label>
+                <input name="bio" value="${esc(u.bio || '')}" placeholder="Short note..." />
+              </div>
+            </div>
+            ${
+              !isTeacher
+                ? `<div>
+                    <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">BTEB Board Roll / ID No (auto-loads /student/results)</label>
+                    <input name="boardRoll" value="${esc(u.studentIdNumber || '')}" placeholder="e.g. 700123" ${locked ? 'readonly' : ''} />
+                  </div>`
+                : ''
+            }
+            <div style="display:flex;align-items:center;gap:10px;margin-top:4px;">
+              <button type="submit" class="btn btn-primary btn-sm">Save Account Info</button>
+              <span id="profile-save-msg" style="font-size:12.5px;"></span>
+            </div>
+          </form>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:18px;">
+          <div class="card">
+            <h3>Digital College ID Card</h3>
+            <div id="saic-id-card-preview" style="max-width:340px;margin:14px auto;border-radius:18px;overflow:hidden;border:1px solid var(--saic-border-strong);box-shadow:var(--saic-shadow-md);background:#fff;color:#1e293b;">
+              <div style="background:linear-gradient(135deg,#3d4c22,#5e7337);padding:16px;text-align:center;color:#fff;">
+                <img src="/assets/images/web-logo.svg" alt="SIMT Logo" style="width:44px;height:44px;margin:0 auto 6px;border-radius:10px;" />
+                <div style="font-size:13px;font-weight:800;letter-spacing:.03em;line-height:1.25;">Saic Institute of Management &amp; Technology (SIMT)</div>
+                <div style="font-size:11px;color:#fec868;font-weight:600;margin-top:3px;">${esc(u.branchName || 'Mirpur-14')} Campus · ${isTeacher ? 'FACULTY ID' : 'STUDENT ID'}</div>
+              </div>
+              <div style="padding:18px 18px 16px;text-align:center;">
+                ${
+                  u.avatarUrl
+                    ? `<img src="${esc(u.avatarUrl)}" alt="Photo" style="width:92px;height:92px;border-radius:50%;object-fit:cover;border:3px solid #5e7337;margin:0 auto 10px;" />`
+                    : `<div style="width:92px;height:92px;border-radius:50%;background:#5e7337;color:#fff;display:grid;place-items:center;font-size:32px;font-weight:800;margin:0 auto 10px;border:3px solid #fec868;">${esc((u.fullName || 'U')[0].toUpperCase())}</div>`
+                }
+                <div style="font-size:17px;font-weight:800;color:#0f172a;">${esc(u.fullName)}</div>
+                <div style="font-size:12px;color:#5e7337;font-weight:700;margin-bottom:12px;">${esc(deptDisplay)}</div>
+                <table style="width:100%;font-size:12.5px;text-align:left;background:#f8fafc;border-radius:10px;overflow:hidden;">
+                  <tbody>
+                    <tr><td style="padding:6px 10px;color:#64748b;">ID No</td><td style="padding:6px 10px;font-weight:700;" class="mono">${esc(idDisplay)}</td></tr>
+                    <tr><td style="padding:6px 10px;color:#64748b;">${isTeacher ? 'Designation' : 'Session'}</td><td style="padding:6px 10px;font-weight:600;">${esc(sessionDisplay)}</td></tr>
+                    <tr><td style="padding:6px 10px;color:#64748b;">Blood Group</td><td style="padding:6px 10px;font-weight:700;color:#b91c1c;">${esc(u.bloodGroup || 'Not Set')}</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div style="background:#362e27;color:#e2e8f0;font-size:10.5px;text-align:center;padding:8px 12px;">
+                ${u.idCardLocked ? '✓ Permanently Verified Digital ID · SAIC CAMPUS' : 'Preview Mode · Save Permanently to Lock ID Card'}
+              </div>
+            </div>
+
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
+              <button type="button" class="btn btn-primary btn-sm" id="download-id-card-btn">Download ID Card (PNG)</button>
+              ${
+                !u.idCardLocked
+                  ? `<button type="button" class="btn btn-accent btn-sm" id="lock-id-card-btn">Save Permanently</button>`
+                  : `<span class="badge badge-ok" style="padding:7px 12px;">Permanently Saved (Admin Only to Edit)</span>`
+              }
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Change Password</h3>
+            <form id="change-pw-form" style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
+              <input name="currentPassword" type="password" required placeholder="Current Password" />
+              <input name="newPassword" type="password" required minlength="8" placeholder="New Password (min 8 chars, letters + numbers)" />
+              <button type="submit" class="btn btn-primary btn-sm">Change Password</button>
+            </form>
+          </div>
+        </div>
+      </div>`;
+
+    document.getElementById('profile-avatar-form').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('auth/me/avatar', { method: 'POST', body: new FormData(e.target) });
+        currentUser = res.user;
+        localStorage.setItem('saic_user', JSON.stringify(currentUser));
+        loadTab('profile', false);
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+
+    document.getElementById('profile-info-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('profile-save-msg');
+      msg.textContent = 'Saving...';
+      try {
+        const payload = Object.fromEntries(new FormData(e.target).entries());
+        if (locked) {
+          delete payload.fullName;
+          delete payload.bloodGroup;
+          delete payload.boardRoll;
+        }
+        const res = await api('auth/me/profile', { method: 'PATCH', body: JSON.stringify(payload) });
+        currentUser = res.user;
+        localStorage.setItem('saic_user', JSON.stringify(currentUser));
+        userPill.textContent = `${currentUser.fullName} · ${currentUser.roles.join(', ')}${currentUser.isGuideTeacher ? ' · Guide Teacher' : ''}`;
+        loadTab('profile', false);
+      } catch (err) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = err.message;
+      }
+    };
+
+    document.getElementById('lock-id-card-btn')?.addEventListener('click', async () => {
+      if (!confirm('Permanently save your Digital ID Card? Once saved, ONLY an Admin or Super Admin can modify your Name, Photo, ID No, or Blood Group.')) {
+        return;
+      }
+      try {
+        const res = await api('auth/me/id-card/lock', { method: 'POST' });
+        currentUser = res.user;
+        localStorage.setItem('saic_user', JSON.stringify(currentUser));
+        alert('ID Card permanently saved and locked!');
+        loadTab('profile', false);
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    document.getElementById('download-id-card-btn')?.addEventListener('click', () => {
+      downloadIdCardPng(currentUser, { deptDisplay, sessionDisplay, idDisplay, isTeacher });
+    });
+
+    document.getElementById('change-pw-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      await api('auth/me/change-password', { method: 'POST', body: JSON.stringify(body) });
+      alert('Password changed! Please sign in again.');
+      SaicCore.clearSession();
+      window.location.href = '/login';
+    };
   },
 };
 
-async function loadTab(tab) {
+async function downloadIdCardPng(u, meta) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 1000;
+  const ctx = canvas.getContext('2d');
+
+  // Card background
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 640, 1000);
+
+  // Header gradient
+  const hdr = ctx.createLinearGradient(0, 0, 640, 260);
+  hdr.addColorStop(0, '#3d4c22');
+  hdr.addColorStop(1, '#5e7337');
+  ctx.fillStyle = hdr;
+  ctx.fillRect(0, 0, 640, 250);
+
+  const loadImg = (src) =>
+    new Promise((resolve) => {
+      if (!src) return resolve(null);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+
+  const [logoImg, avatarImg] = await Promise.all([
+    loadImg('/assets/images/saic-logo.png'),
+    loadImg(u.avatarUrl),
+  ]);
+
+  if (logoImg) {
+    ctx.drawImage(logoImg, 276, 26, 88, 88);
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 24px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Saic Institute of Management & Technology', 320, 154);
+  ctx.fillStyle = '#fec868';
+  ctx.font = 'bold 19px sans-serif';
+  ctx.fillText(`${u.branchName || 'Mirpur-14'} Campus · ${meta.isTeacher ? 'FACULTY ID CARD' : 'STUDENT ID CARD'}`, 320, 192);
+
+  // Avatar circle
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(320, 360, 92, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#5e7337';
+  ctx.stroke();
+  ctx.clip();
+  if (avatarImg) {
+    ctx.drawImage(avatarImg, 228, 268, 184, 184);
+  } else {
+    ctx.fillStyle = '#5e7337';
+    ctx.fillRect(228, 268, 184, 184);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 74px sans-serif';
+    ctx.fillText((u.fullName || 'U')[0].toUpperCase(), 320, 386);
+  }
+  ctx.restore();
+
+  // Name & Dept
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 32px sans-serif';
+  ctx.fillText(u.fullName || '', 320, 505);
+  ctx.fillStyle = '#5e7337';
+  ctx.font = 'bold 21px sans-serif';
+  ctx.fillText(meta.deptDisplay, 320, 545);
+
+  // Details box
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(54, 585, 532, 265);
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(54, 585, 532, 265);
+
+  const rows = [
+    ['ID No', meta.idDisplay],
+    ['Department', meta.deptDisplay],
+    [meta.isTeacher ? 'Designation' : 'Session', meta.sessionDisplay],
+    ['Blood Group', u.bloodGroup || 'Not Set'],
+  ];
+  ctx.textAlign = 'left';
+  rows.forEach(([k, v], i) => {
+    const y = 638 + i * 58;
+    ctx.fillStyle = '#64748b';
+    ctx.font = '600 20px sans-serif';
+    ctx.fillText(k, 80, y);
+    ctx.fillStyle = k === 'Blood Group' ? '#b91c1c' : '#0f172a';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(String(v).slice(0, 28), 240, y);
+  });
+
+  // Footer
+  ctx.fillStyle = '#362e27';
+  ctx.fillRect(0, 920, 640, 80);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '600 18px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(u.idCardLocked ? 'Verified Official Digital ID · SAIC CAMPUS' : 'SAIC CAMPUS Digital ID Preview', 320, 966);
+
+  const link = document.createElement('a');
+  link.download = `SAIC-ID-Card-${String(meta.idDisplay).replace(/[^A-Za-z0-9_-]/g, '')}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+window.loadClassRoster = async (sectionId, sectionCode) => {
+  SaicCore.renderSubPage({
+    titleEl,
+    contentEl: content,
+    title: `Section ${sectionCode} — Student Roster`,
+    subtitle: 'Verified students enrolled in this class section',
+    backLabel: 'Back to My Classes',
+    onBack: () => loadTab('classes'),
+    bodyHtml: '<div class="card">Loading roster...</div>',
+  });
+  try {
+    const data = await api(`teachers/me/classes/${sectionId}`);
+    const body = document.getElementById('saic-subpage-body');
+    body.innerHTML = `<div class="card">
+      <h3>Students (${data.students.length})</h3>
+      <table><thead><tr><th>Student ID / Roll</th><th>Full Name</th><th>Email</th></tr></thead><tbody>
+        ${data.students.map((s) => `<tr><td><strong>${esc(s.student_id_number)}</strong></td><td>${esc(s.full_name)}</td><td>${esc(s.email)}</td></tr>`).join('') || '<tr><td colspan="3">No verified students in this section</td></tr>'}
+      </tbody></table>
+    </div>`;
+  } catch (err) {
+    const body = document.getElementById('saic-subpage-body');
+    if (body) body.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+  }
+};
+
+window.openExamMarks = async (examId, sectionId, title, maxMarks) => {
+  SaicCore.renderSubPage({
+    titleEl,
+    contentEl: content,
+    title: `Enter Marks — ${title}`,
+    subtitle: `Maximum Marks: ${maxMarks}`,
+    backLabel: 'Back to Exams',
+    onBack: () => loadTab('results'),
+    bodyHtml: sectionId
+      ? '<div class="card">Loading students...</div>'
+      : '<div class="alert alert-err">Unable to resolve section roster for this exam.</div>',
+  });
+  if (!sectionId) return;
+  try {
+    const roster = await api(`teachers/me/classes/${sectionId}`);
+    const body = document.getElementById('saic-subpage-body');
+    body.innerHTML = `<div class="card">
+      <div id="marks-save-msg"></div>
+      <form id="marks-entry-form">
+        <table><thead><tr><th>Student ID</th><th>Name</th><th>Marks Obtained</th><th>Grade</th><th>GPA</th></tr></thead><tbody>
+          ${roster.students.map((s) => `
+            <tr>
+              <td><strong>${esc(s.student_id_number)}</strong></td>
+              <td>${esc(s.full_name)}</td>
+              <td><input type="number" step="0.5" min="0" max="${maxMarks}" data-sid="${s.student_profile_id}" class="mk-score" placeholder="0–${maxMarks}" /></td>
+              <td><input data-sid="${s.student_profile_id}" class="mk-grade" placeholder="e.g. A+" style="max-width:80px;" /></td>
+              <td><input type="number" step="0.01" min="0" max="4" data-sid="${s.student_profile_id}" class="mk-gpa" placeholder="4.00" style="max-width:80px;" /></td>
+            </tr>`).join('') || '<tr><td colspan="5">No verified students in this section</td></tr>'}
+        </tbody></table>
+        <div style="display:flex;gap:10px;margin-top:14px;">
+          <button type="submit" class="btn btn-primary btn-sm">Save Exam Marks</button>
+          <button type="button" class="btn btn-outline btn-sm" id="marks-cancel-btn">Cancel</button>
+        </div>
+      </form>
+    </div>`;
+    document.getElementById('marks-cancel-btn').onclick = () => loadTab('results');
+    document.getElementById('marks-entry-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('marks-save-msg');
+      msg.innerHTML = '';
+      const marks = [];
+      body.querySelectorAll('.mk-score').forEach((inp) => {
+        if (inp.value === '') return;
+        const sid = inp.dataset.sid;
+        const grade = body.querySelector(`.mk-grade[data-sid="${sid}"]`)?.value?.trim() || null;
+        const gpaRaw = body.querySelector(`.mk-gpa[data-sid="${sid}"]`)?.value;
+        marks.push({
+          studentProfileId: sid,
+          marksObtained: Number(inp.value),
+          gradeLetter: grade,
+          gradePoint: gpaRaw ? Number(gpaRaw) : null,
+        });
+      });
+      if (!marks.length) {
+        msg.innerHTML = '<div class="alert alert-err" style="margin-bottom:12px;">Enter at least one student mark.</div>';
+        return;
+      }
+      try {
+        await api(`exams/${examId}/marks`, { method: 'POST', body: JSON.stringify({ marks }) });
+        msg.innerHTML = `<div class="alert alert-ok" style="margin-bottom:12px;">Saved marks for ${marks.length} student(s)!</div>`;
+        setTimeout(() => loadTab('results'), 900);
+      } catch (err) {
+        msg.innerHTML = `<div class="alert alert-err" style="margin-bottom:12px;">${esc(err.message)}</div>`;
+      }
+    };
+  } catch (err) {
+    const body = document.getElementById('saic-subpage-body');
+    if (body) body.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+  }
+};
+
+window.openPortalThread = async (peerUserId, peerName) => {
+  const box = document.getElementById('msg-thread-box');
+  box.innerHTML = `<div style="padding:12px;">Loading chat with ${esc(peerName)}...</div>`;
+  try {
+    const data = await api(`messages/thread/${peerUserId}`);
+    box.innerHTML = `
+      <h3 style="margin-bottom:10px;">Chat with ${esc(data.peer.fullName)}</h3>
+      <div id="msg-scroll" style="display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto;padding:8px 2px;margin-bottom:12px;">
+        ${data.messages
+          .map(
+            (m) => `
+          <div style="align-self:${m.isMine ? 'flex-end' : 'flex-start'};max-width:82%;padding:9px 13px;border-radius:12px;font-size:13.5px;background:${m.isMine ? 'var(--saic-primary)' : '#f1f5f9'};color:${m.isMine ? '#fff' : '#0f172a'};">
+            <div>${esc(m.body)}</div>
+            <div style="font-size:10.5px;opacity:0.75;margin-top:4px;">${esc(String(m.createdAt).slice(0, 16).replace('T', ' '))}</div>
+          </div>`,
+          )
+          .join('') || '<p style="color:var(--saic-muted);">No messages yet. Say hello below!</p>'}
+      </div>
+      <form id="portal-send-msg-form" style="display:flex;gap:8px;">
+        <input name="body" required placeholder="Write a message..." autocomplete="off" style="flex:1;" />
+        <button type="submit" class="btn btn-primary btn-sm">Send</button>
+      </form>`;
+    const sc = document.getElementById('msg-scroll');
+    if (sc) sc.scrollTop = sc.scrollHeight;
+    document.getElementById('portal-send-msg-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const inp = e.target.querySelector('input[name="body"]');
+      const body = inp.value.trim();
+      if (!body) return;
+      await api('messages/send', { method: 'POST', body: JSON.stringify({ recipientUserId: peerUserId, body }) });
+      window.openPortalThread(peerUserId, peerName);
+    };
+  } catch (err) {
+    box.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+  }
+};
+
+window.viewPortalNoticeDetails = (id) => {
+  const n = (window._portalNoticesCache || []).find((x) => x.id === id);
+  if (!n) return SaicCore.toast('Notice not found.', 'err');
+  SaicCore.renderSubPage({
+    titleEl,
+    contentEl: content,
+    title: n.title || 'Notice Details',
+    subtitle: `Priority: ${n.priority || 'NORMAL'}${n.published_at ? ` · Published ${String(n.published_at).slice(0, 10)}` : ''}`,
+    backLabel: 'Back to Notices',
+    onBack: () => loadTab('notices'),
+    actionsHtml: n.attachment_storage_key
+      ? `<button type="button" class="btn btn-primary btn-sm" onclick="openSignedDownload('notices/${n.id}/download')">Download Attachment</button>`
+      : '',
+    bodyHtml: `
+      <div class="card" style="max-width:780px;">
+        <div style="margin-bottom:12px;"><span class="badge">${esc(n.priority || 'NORMAL')}</span></div>
+        <h2 style="margin:0 0 12px;">${esc(n.title)}</h2>
+        <p style="white-space:pre-line;line-height:1.75;font-size:15px;margin:0;">${esc(n.body || '')}</p>
+      </div>`,
+  });
+};
+
+window.viewPortalMaterialDetails = (id) => {
+  const m = (window._portalMaterialsCache || []).find((x) => x.id === id);
+  if (!m) return SaicCore.toast('Study material not found.', 'err');
+  SaicCore.renderSubPage({
+    titleEl,
+    contentEl: content,
+    title: m.title || 'Material Details',
+    subtitle: `Subject: ${m.subject_code || '-'} · File: ${m.file_name || '-'}`,
+    backLabel: 'Back to Study Materials',
+    onBack: () => loadTab('materials'),
+    actionsHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="openSignedDownload('materials/${m.id}/download')">Download File</button>`,
+    bodyHtml: `
+      <div class="card" style="max-width:740px;">
+        <table><tbody>
+          <tr><th style="width:180px;">Title</th><td><strong>${esc(m.title)}</strong></td></tr>
+          <tr><th>Subject</th><td>${esc(m.subject_code || '-')} ${esc(m.subject_name || '')}</td></tr>
+          <tr><th>File Name</th><td>${esc(m.file_name || '-')}</td></tr>
+          <tr><th>Description</th><td>${esc(m.description || 'No additional notes provided.')}</td></tr>
+        </tbody></table>
+      </div>`,
+  });
+};
+
+window.viewPortalAssignmentDetails = (id) => {
+  const a = (window._portalAssignmentsCache || []).find((x) => x.id === id);
+  if (!a) return SaicCore.toast('Assignment not found.', 'err');
+  SaicCore.renderSubPage({
+    titleEl,
+    contentEl: content,
+    title: a.title || 'Assignment Details',
+    subtitle: `Subject: ${a.subject_code || '-'} · Due: ${String(a.due_at || '').slice(0, 16)} · Max Marks: ${a.max_marks}`,
+    backLabel: 'Back to Assignments',
+    onBack: () => loadTab('assignments'),
+    bodyHtml: `
+      <div class="card" style="max-width:760px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+          <span class="badge">${esc(a.subject_code || 'Subject')}</span>
+          <span class="badge">Due: ${esc(String(a.due_at || '').slice(0, 16))}</span>
+          <span class="badge badge-ok">Max Marks: ${esc(a.max_marks)}</span>
+        </div>
+        <h3 style="margin:0 0 8px;">Instructions</h3>
+        <p style="white-space:pre-line;line-height:1.7;margin:0 0 18px;">${esc(a.instructions || 'Follow your class teacher instructions.')}</p>
+        ${
+          !isTeacher
+            ? `<div id="asgn-detail-msg"></div>
+               <form id="asgn-detail-submit" style="display:grid;gap:12px;">
+                 <textarea name="textContent" rows="3" placeholder="Write your submission answer or note..."></textarea>
+                 <input type="file" name="file" />
+                 <div><button type="submit" class="btn btn-primary btn-sm">Submit Assignment</button></div>
+               </form>`
+            : `<p style="font-size:14px;">Total Student Submissions: <strong>${esc(a.submission_count ?? 0)}</strong></p>`
+        }
+      </div>`,
+  });
+  const form = document.getElementById('asgn-detail-submit');
+  if (form) {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('asgn-detail-msg');
+      msg.innerHTML = '';
+      try {
+        await api(`students/me/assignments/${a.id}/submit`, { method: 'POST', body: new FormData(form) });
+        SaicCore.toast('Assignment submitted!');
+        loadTab('assignments');
+      } catch (err) {
+        msg.innerHTML = `<div class="alert alert-err" style="margin-bottom:10px;">${esc(err.message)}</div>`;
+      }
+    };
+  }
+};
+
+window.gtCreateAccount = async (studentIdNumber, fullName) => {
+  SaicCore.openModal({
+    title: 'Create Verified Student Account',
+    subtitle: `${fullName} · ID: ${studentIdNumber}`,
+    size: 'sm',
+    bodyHtml: `
+      <div id="gt-acc-msg"></div>
+      <form id="gt-acc-modal-form" style="display:grid;gap:12px;">
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Student Email (Gmail)</label>
+          <input type="email" name="email" required placeholder="student@gmail.com" />
+        </div>
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Initial Password</label>
+          <input type="password" name="password" minlength="8" required placeholder="Min 8 characters" />
+        </div>
+      </form>`,
+    footerHtml: `
+      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="submit" form="gt-acc-modal-form" class="btn btn-primary btn-sm">Create Account</button>
+    `,
+  });
+  document.getElementById('gt-acc-modal-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('gt-acc-msg');
+    msg.innerHTML = '';
+    const fd = new FormData(e.target);
+    try {
+      await api('teachers/me/students/create-account', {
+        method: 'POST',
+        body: JSON.stringify({
+          studentIdNumber,
+          email: String(fd.get('email') || '').trim(),
+          password: String(fd.get('password') || ''),
+        }),
+      });
+      SaicCore.closeModal();
+      SaicCore.toast(`Verified account created for ${fullName}!`);
+      loadTab('guideStudents');
+    } catch (err) {
+      msg.innerHTML = `<div class="alert alert-err" style="margin-bottom:10px;">${esc(err.message)}</div>`;
+    }
+  };
+};
+
+function tabFromPathname(pathname) {
+  const clean = String(pathname || '').replace(/\/+$/, '');
+  const seg = clean.split('/').filter(Boolean);
+  const sub = seg[1] || '';
+  if (sub === 'routine') return 'routine';
+  if (sub === 'attendance') return 'attendance';
+  if (sub === 'materials') return 'materials';
+  if (sub === 'assignments') return 'assignments';
+  if (sub === 'notices') return 'notices';
+  if (sub === 'results' || sub === 'exams') return 'results';
+  if (sub === 'teachers') return 'teachers';
+  if (sub === 'messages') return 'messages';
+  if (sub === 'classes') return 'classes';
+  if (sub === 'guide-students') return 'guideStudents';
+  if (sub === 'notifications') return 'notifications';
+  if (sub === 'profile') return 'profile';
+  return 'overview';
+}
+
+function pathForTab(tab) {
+  const prefix = isTeacher ? '/teacher' : '/student';
+  const map = {
+    overview: prefix,
+    classes: `${prefix}/classes`,
+    guideStudents: `${prefix}/guide-students`,
+    routine: `${prefix}/routine`,
+    attendance: `${prefix}/attendance`,
+    notices: `${prefix}/notices`,
+    messages: `${prefix}/messages`,
+    materials: `${prefix}/materials`,
+    assignments: `${prefix}/assignments`,
+    results: isTeacher ? `${prefix}/exams` : `${prefix}/results`,
+    teachers: `${prefix}/teachers`,
+    notifications: `${prefix}/notifications`,
+    profile: `${prefix}/profile`,
+  };
+  return map[tab] || prefix;
+}
+
+async function loadTab(tab, updateUrl = true) {
+  if (!views[tab]) tab = 'overview';
   document.querySelectorAll('#portal-nav .nav-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  if (updateUrl && window.history?.replaceState) {
+    window.history.replaceState(null, '', pathForTab(tab));
+  }
   content.innerHTML = '<div class="card">Loading...</div>';
   try {
     await views[tab]();
@@ -333,7 +1328,9 @@ document.getElementById('logout-btn').addEventListener('click', async () => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken: localStorage.getItem('saic_refresh_token') }),
   }).catch(() => {});
-  localStorage.clear();
+  localStorage.removeItem('saic_access_token');
+  localStorage.removeItem('saic_refresh_token');
+  localStorage.removeItem('saic_user');
   window.location.href = '/login';
 });
 
@@ -342,28 +1339,38 @@ document.getElementById('logout-btn').addEventListener('click', async () => {
     const me = await api('auth/me');
     currentUser = me.user;
     isTeacher = currentUser.roles.includes('TEACHER') && !currentUser.roles.includes('STUDENT');
-    userPill.textContent = `${currentUser.fullName} · ${currentUser.roles.join(', ')}`;
+    const isGuideTeacher = Boolean(currentUser.isGuideTeacher);
+    userPill.textContent = `${currentUser.fullName} · ${currentUser.roles.join(', ')}${isGuideTeacher ? ' · Guide Teacher' : ''}`;
 
     const tabs = [
       ['overview', 'Dashboard'],
+      ...(isTeacher ? [['classes', 'My Classes']] : []),
+      ...(isTeacher && isGuideTeacher ? [['guideStudents', 'Guide: Students']] : []),
       ['routine', 'Class Routine'],
       ['attendance', isTeacher ? 'Take Attendance' : 'Attendance'],
       ['notices', 'Notices'],
+      ['messages', 'Messages'],
       ['materials', 'Study Materials'],
       ['assignments', 'Assignments'],
       ['results', 'Results & Exams'],
       ...(isTeacher ? [] : [['teachers', 'Teachers Directory']]),
       ['notifications', 'Notifications'],
+      ['profile', 'My Profile'],
     ];
 
     navEl.innerHTML = tabs
-      .map(([id, label], idx) => `<button class="nav-item ${idx === 0 ? 'active' : ''}" data-tab="${id}">${label}</button>`)
+      .map(
+        ([id, label], idx) =>
+          `<button class="nav-item ${idx === 0 ? 'active' : ''}" data-tab="${id}">${currentLang === 'bn' && BN_TABS[id] ? BN_TABS[id] : label}</button>`,
+      )
       .join('');
     navEl.querySelectorAll('.nav-item').forEach((btn) => {
       btn.addEventListener('click', () => loadTab(btn.dataset.tab));
     });
 
-    loadTab('overview');
+    const allowedTabIds = new Set(tabs.map(([id]) => id));
+    const initialTab = tabFromPathname(window.location.pathname);
+    loadTab(allowedTabIds.has(initialTab) ? initialTab : 'overview', false);
   } catch (err) {
     content.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
   }

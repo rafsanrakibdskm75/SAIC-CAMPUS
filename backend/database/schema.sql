@@ -16,6 +16,26 @@ CREATE TABLE IF NOT EXISTS institutions (
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS branches (
+  id CHAR(36) PRIMARY KEY,
+  institution_id CHAR(36) NOT NULL,
+  code VARCHAR(32) NOT NULL UNIQUE,
+  name VARCHAR(120) NOT NULL,
+  address VARCHAR(255) NULL,
+  is_default TINYINT(1) NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  CONSTRAINT fk_branches_institution FOREIGN KEY (institution_id) REFERENCES institutions(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS platform_settings (
+  setting_key VARCHAR(80) PRIMARY KEY,
+  setting_value TEXT NOT NULL,
+  updated_by_user_id CHAR(36) NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS programs (
   id CHAR(36) PRIMARY KEY,
   institution_id CHAR(36) NOT NULL,
@@ -120,6 +140,13 @@ CREATE TABLE IF NOT EXISTS users (
   email VARCHAR(191) NOT NULL UNIQUE,
   phone VARCHAR(32) NULL UNIQUE,
   full_name VARCHAR(160) NOT NULL,
+  avatar_storage_key VARCHAR(255) NULL,
+  address VARCHAR(255) NULL,
+  bio VARCHAR(255) NULL,
+  date_of_birth DATE NULL,
+  blood_group VARCHAR(12) NULL,
+  id_card_locked TINYINT(1) NOT NULL DEFAULT 0,
+  id_card_generated_at DATETIME(3) NULL,
   password_hash VARCHAR(255) NOT NULL,
   account_status ENUM('INCOMPLETE','PENDING_VERIFICATION','UNDER_REVIEW','VERIFIED','REJECTED','SUSPENDED','DEACTIVATED') NOT NULL DEFAULT 'PENDING_VERIFICATION',
   token_version INT NOT NULL DEFAULT 1,
@@ -194,6 +221,18 @@ CREATE TABLE IF NOT EXISTS security_tokens (
   CONSTRAINT fk_sec_tok_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS biometric_credentials (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL,
+  device_label VARCHAR(120) NULL,
+  credential_hash CHAR(64) NOT NULL UNIQUE,
+  last_used_at DATETIME(3) NULL,
+  revoked_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX idx_bio_user (user_id, revoked_at),
+  CONSTRAINT fk_bio_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 3. Students, Verification & Teachers
 CREATE TABLE IF NOT EXISTS student_profiles (
   id CHAR(36) PRIMARY KEY,
@@ -205,6 +244,7 @@ CREATE TABLE IF NOT EXISTS student_profiles (
   session_id CHAR(36) NOT NULL,
   batch_id CHAR(36) NOT NULL,
   section_id CHAR(36) NOT NULL,
+  branch_id CHAR(36) NULL,
   current_term_id CHAR(36) NULL,
   guardian_phone VARCHAR(32) NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -215,7 +255,37 @@ CREATE TABLE IF NOT EXISTS student_profiles (
   CONSTRAINT fk_sp_department FOREIGN KEY (department_id) REFERENCES departments(id),
   CONSTRAINT fk_sp_session FOREIGN KEY (session_id) REFERENCES academic_sessions(id),
   CONSTRAINT fk_sp_batch FOREIGN KEY (batch_id) REFERENCES batches(id),
-  CONSTRAINT fk_sp_section FOREIGN KEY (section_id) REFERENCES sections(id)
+  CONSTRAINT fk_sp_section FOREIGN KEY (section_id) REFERENCES sections(id),
+  CONSTRAINT fk_sp_branch FOREIGN KEY (branch_id) REFERENCES branches(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS pre_registered_students (
+  id CHAR(36) PRIMARY KEY,
+  student_id_number VARCHAR(64) NOT NULL UNIQUE,
+  full_name VARCHAR(160) NOT NULL,
+  phone VARCHAR(32) NULL,
+  guardian_phone VARCHAR(32) NULL,
+  program_id CHAR(36) NOT NULL,
+  department_id CHAR(36) NOT NULL,
+  session_id CHAR(36) NOT NULL,
+  batch_id CHAR(36) NOT NULL,
+  section_id CHAR(36) NOT NULL,
+  branch_id CHAR(36) NULL,
+  current_term_id CHAR(36) NULL,
+  created_by_user_id CHAR(36) NULL,
+  claimed_by_user_id CHAR(36) NULL UNIQUE,
+  claimed_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX idx_pre_student_cohort (department_id, batch_id, section_id),
+  CONSTRAINT fk_prs_program FOREIGN KEY (program_id) REFERENCES programs(id),
+  CONSTRAINT fk_prs_department FOREIGN KEY (department_id) REFERENCES departments(id),
+  CONSTRAINT fk_prs_session FOREIGN KEY (session_id) REFERENCES academic_sessions(id),
+  CONSTRAINT fk_prs_batch FOREIGN KEY (batch_id) REFERENCES batches(id),
+  CONSTRAINT fk_prs_section FOREIGN KEY (section_id) REFERENCES sections(id),
+  CONSTRAINT fk_prs_branch FOREIGN KEY (branch_id) REFERENCES branches(id) ON DELETE SET NULL,
+  CONSTRAINT fk_prs_creator FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_prs_claimer FOREIGN KEY (claimed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS verification_requests (
@@ -238,14 +308,19 @@ CREATE TABLE IF NOT EXISTS teacher_profiles (
   id CHAR(36) PRIMARY KEY,
   user_id CHAR(36) NOT NULL UNIQUE,
   department_id CHAR(36) NOT NULL,
+  branch_id CHAR(36) NULL,
   employee_code VARCHAR(64) NULL UNIQUE,
   designation VARCHAR(120) NOT NULL DEFAULT 'Lecturer',
   qualification VARCHAR(160) NULL,
+  is_guide_teacher TINYINT(1) NOT NULL DEFAULT 0,
+  guide_section_id CHAR(36) NULL,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   CONSTRAINT fk_tp_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-  CONSTRAINT fk_tp_department FOREIGN KEY (department_id) REFERENCES departments(id)
+  CONSTRAINT fk_tp_department FOREIGN KEY (department_id) REFERENCES departments(id),
+  CONSTRAINT fk_tp_branch FOREIGN KEY (branch_id) REFERENCES branches(id) ON DELETE SET NULL,
+  CONSTRAINT fk_tp_guide_section FOREIGN KEY (guide_section_id) REFERENCES sections(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS teacher_assignments (
@@ -465,6 +540,20 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   INDEX idx_audit_created (created_at),
   CONSTRAINT fk_audit_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS campus_messages (
+  id CHAR(36) PRIMARY KEY,
+  sender_user_id CHAR(36) NOT NULL,
+  recipient_user_id CHAR(36) NOT NULL,
+  body TEXT NOT NULL,
+  is_read TINYINT(1) NOT NULL DEFAULT 0,
+  read_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX idx_msg_pair (sender_user_id, recipient_user_id, created_at),
+  INDEX idx_msg_recipient_unread (recipient_user_id, is_read, created_at),
+  CONSTRAINT fk_msg_sender FOREIGN KEY (sender_user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_msg_recipient FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

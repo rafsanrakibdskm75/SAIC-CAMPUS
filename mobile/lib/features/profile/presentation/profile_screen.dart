@@ -1,10 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/localization/locale_controller.dart';
+import '../../../core/network/dio_client.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_dialogs.dart';
@@ -180,6 +182,92 @@ class ProfileScreen extends ConsumerWidget {
     );
     currentCtrl.dispose();
     nextCtrl.dispose();
+  }
+
+  Future<void> _openSetBoardRollDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final ctrl = TextEditingController(
+      text: ref.read(authControllerProvider).user?.studentIdNumber ?? '',
+    );
+    String? errorText;
+    bool saving = false;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Set BTEB Board Roll'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Save your 6–10 digit BTEB Board Roll to automatically load your official results in Results.',
+                style: TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'BTEB Board Roll (e.g. 700123)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (errorText != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errorText!,
+                  style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final roll = ctrl.text.trim();
+                      if (!RegExp(r'^\d{6,10}$').hasMatch(roll)) {
+                        setDialogState(
+                          () => errorText = 'Enter a 6 to 10 digit Board Roll.',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        saving = true;
+                        errorText = null;
+                      });
+                      try {
+                        await ref
+                            .read(dioProvider)
+                            .patch<Map<String, dynamic>>(
+                              '/auth/me/profile',
+                              data: {'boardRoll': roll},
+                            );
+                        await ref
+                            .read(authControllerProvider.notifier)
+                            .restoreSession();
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                      } catch (err) {
+                        setDialogState(() {
+                          saving = false;
+                          errorText = err.toString();
+                        });
+                      }
+                    },
+              child: const Text('Save Roll'),
+            ),
+          ],
+        ),
+      ),
+    );
+    ctrl.dispose();
   }
 
   Future<void> _confirmLogout(
@@ -433,15 +521,35 @@ class ProfileScreen extends ConsumerWidget {
               runSpacing: SaicSpacing.xs,
               children: [
                 OutlinedButton.icon(
+                  onPressed: () => context.push(
+                    isTeacher ? '/teacher/id-card' : '/student/id-card',
+                  ),
+                  icon: const Icon(Icons.credit_card_outlined, size: 18),
+                  label: const Text('Digital ID Card & Edit Info'),
+                ),
+                OutlinedButton.icon(
                   onPressed: () => _openEditPhoneDialog(context, ref, l10n),
                   icon: const Icon(Icons.phone_outlined, size: 18),
                   label: Text(l10n.editPhoneButton),
                 ),
+                if (!isTeacher)
+                  OutlinedButton.icon(
+                    onPressed: () => _openSetBoardRollDialog(context, ref),
+                    icon: const Icon(Icons.badge_outlined, size: 18),
+                    label: const Text('Set Board Roll'),
+                  ),
                 OutlinedButton.icon(
                   onPressed: () =>
                       _openChangePasswordDialog(context, ref, l10n),
                   icon: const Icon(Icons.lock_outline, size: 18),
                   label: Text(l10n.changePasswordButton),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => context.push(
+                    isTeacher ? '/teacher/security' : '/student/security',
+                  ),
+                  icon: const Icon(Icons.shield_outlined, size: 18),
+                  label: const Text('Security & Verify Email'),
                 ),
               ],
             ),

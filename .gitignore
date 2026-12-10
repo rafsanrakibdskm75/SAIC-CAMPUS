@@ -9,10 +9,14 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+backend-php/config.php
+backend-php/env.php
 *.pem
 *.key
 *.p12
 *.jks
+*.keystore
+mobile/android/key.properties
 *.zip
 *.md
 google-services.json

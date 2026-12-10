@@ -1,0 +1,25 @@
+{
+  "name": "saic-campus/backend-php",
+  "description": "SAIC CAMPUS — Zero-Dependency PHP 8.1+ & MySQL Unified Backend (REST API v1, SMTP, Admin Portal & Landing Pages)",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": ">=8.1",
+    "ext-pdo": "*",
+    "ext-pdo_mysql": "*",
+    "ext-json": "*",
+    "ext-openssl": "*",
+    "ext-mbstring": "*"
+  },
+  "autoload": {
+    "psr-4": {
+      "SaicCampus\\": "src/"
+    }
+  },
+  "scripts": {
+    "db:setup": "php database/setup.php",
+    "db:seed": "php database/seed.php",
+    "db:update": "php database/seedupdate.php",
+    "serve": "php -S 0.0.0.0:3001 router.php"
+  }
+}

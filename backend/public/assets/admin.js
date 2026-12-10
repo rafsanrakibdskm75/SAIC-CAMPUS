@@ -6,31 +6,10 @@ if (!token) {
 const content = document.getElementById('content');
 const titleEl = document.getElementById('page-title');
 const userPill = document.getElementById('admin-user-pill');
+let activeTab = 'dashboard';
 
-async function api(path, options = {}) {
-  const res = await fetch(`/api/v1/${path}`, {
-    ...options,
-    headers: {
-      ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-      Authorization: `Bearer ${localStorage.getItem('saic_access_token') || ''}`,
-      ...(options.headers || {}),
-    },
-  });
-  const json = await res.json().catch(() => ({}));
-  if (res.status === 401) {
-    localStorage.clear();
-    window.location.href = '/login';
-    throw new Error('Session expired');
-  }
-  if (!res.ok || !json.success) {
-    throw new Error(json?.error?.message || `Request failed (${res.status})`);
-  }
-  return json.data;
-}
-
-function esc(v) {
-  return String(v ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-}
+const esc = SaicCore.esc;
+const api = (path, options = {}) => SaicCore.apiFetch(path, options);
 
 const views = {
   async dashboard() {
@@ -71,6 +50,7 @@ const views = {
   async verifications() {
     titleEl.textContent = 'Student ID Verifications';
     const data = await api('admin/verifications');
+    window._adminVerifsCache = data.items || [];
     content.innerHTML = `
       <div class="card">
         <table>
@@ -83,7 +63,8 @@ const views = {
                 <td>${esc(v.department_code)} · ${esc(v.batch_code)} · ${esc(v.section_code)}</td>
                 <td><span class="badge">${esc(v.status)}</span></td>
                 <td><a href="${esc(v.collegeIdDownloadUrl)}" target="_blank" class="btn btn-sm btn-outline">View ID</a></td>
-                <td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-sm btn-outline" onclick="viewVerificationDetails('${v.id}')">Details</button>
                   <button class="btn btn-sm btn-primary" onclick="decideVerif('${v.id}','approve')">Approve</button>
                   <button class="btn btn-sm btn-danger" onclick="decideVerif('${v.id}','reject')">Reject</button>
                 </td>
@@ -94,76 +75,629 @@ const views = {
   },
 
   async students() {
-    titleEl.textContent = 'Students Directory';
-    const data = await api('admin/students?limit=100');
+    titleEl.textContent = 'Students Directory & Pre-Registration';
+    const [data, preData, acad] = await Promise.all([
+      api('admin/students?limit=100'),
+      api('admin/students/pre-registered'),
+      api('admin/academics/overview'),
+    ]);
+
     content.innerHTML = `
-      <div class="card">
+      <div class="card" style="margin-bottom:18px;">
+        <h3>Add Student Information / Create Student Account</h3>
+        <p style="font-size:12.5px;color:var(--saic-muted);margin:4px 0 12px;">
+          Save student info by College Student ID / Roll so students can auto-fill on signup (just Gmail &amp; Password), or check the box below to create their verified account immediately.
+        </p>
+        <form id="admin-student-form">
+          <div class="form-row">
+            <input name="studentIdNumber" placeholder="College Student ID / Roll *" required />
+            <input name="fullName" placeholder="Full Name *" required />
+            <input name="phone" placeholder="Phone (optional)" />
+            <input name="guardianPhone" placeholder="Guardian Phone (optional)" />
+          </div>
+          <div class="form-row">
+            <select name="programId" id="st-prog" required></select>
+            <select name="departmentId" id="st-dept" required></select>
+            <select name="sessionId" id="st-sess" required></select>
+            <select name="batchId" id="st-batch" required></select>
+            <select name="sectionId" id="st-sec" required></select>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin:8px 0;">
+            <input type="checkbox" id="st-create-acc" name="createAccount" style="width:auto;" />
+            Also create verified login account immediately (Email &amp; Password)
+          </label>
+          <div id="st-acc-fields" class="form-row" style="display:none;">
+            <input name="email" type="email" placeholder="Student Gmail / Email" />
+            <input name="password" type="password" minlength="8" placeholder="Initial Password (min 8 chars)" />
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
+            <button type="submit" class="btn btn-primary btn-sm">Save Student</button>
+            <span id="st-msg" style="font-size:12.5px;"></span>
+          </div>
+        </form>
+      </div>
+
+      <div class="card" style="margin-bottom:18px;">
+        <h3>Pre-Registered Student Records (${preData.items.length})</h3>
         <table>
-          <thead><tr><th>Name</th><th>Email</th><th>Student ID</th><th>Department</th><th>Batch/Sec</th><th>Status</th></tr></thead>
+          <thead><tr><th>Roll / ID</th><th>Name</th><th>Cohort</th><th>Phone</th><th>Account Status</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${preData.items.map((p) => `
+              <tr>
+                <td><strong>${esc(p.student_id_number)}</strong></td>
+                <td>${esc(p.full_name)}</td>
+                <td>${esc(p.program_code)} · ${esc(p.department_code)} · ${esc(p.session_code)} · ${esc(p.batch_code)}/${esc(p.section_code)}</td>
+                <td>${esc(p.phone || '-')}</td>
+                <td>${p.claimed_by_user_id ? `<span class="badge badge-ok">Claimed (${esc(p.claimed_email || 'Active')})</span>` : '<span class="badge badge-warn">Waiting for Student</span>'}</td>
+                <td>
+                  ${
+                    !p.claimed_by_user_id
+                      ? `<button class="btn btn-sm btn-primary" onclick="createAccountForPreReg('${esc(p.student_id_number)}','${esc(p.full_name)}')">Create Account</button>
+                         <button class="btn btn-sm btn-danger" onclick="deletePreReg('${p.id}')">Delete</button>`
+                      : '<span style="font-size:12px;color:#64748b;">—</span>'
+                  }
+                </td>
+              </tr>`).join('') || '<tr><td colspan="6">No pre-registered student records yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>Registered Student Accounts (${data.items.length})</h3>
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Student ID</th><th>Department</th><th>Batch/Sec</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>
             ${data.items.map((s) => `
               <tr>
                 <td>${esc(s.full_name)}</td><td>${esc(s.email)}</td><td>${esc(s.student_id_number)}</td>
                 <td>${esc(s.department_code)}</td><td>${esc(s.batch_code)} / ${esc(s.section_code)}</td>
-                <td><span class="badge">${esc(s.account_status)}</span></td>
-              </tr>`).join('') || '<tr><td colspan="6">No students registered yet</td></tr>'}
+                <td><span class="badge ${s.account_status === 'VERIFIED' ? 'badge-ok' : 'badge-warn'}">${esc(s.account_status)}</span></td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-sm btn-outline" onclick="viewStudentDetails('${s.user_id}')">Details</button>
+                  <button class="btn btn-sm btn-outline" onclick="adminChangeUserPassword('${s.user_id}','${esc(s.full_name)}')">Change PW</button>
+                  <button class="btn btn-sm btn-outline" onclick="adminEditIdCard('${s.user_id}','${esc(s.full_name)}','${esc(s.student_id_number)}')">Edit ID Card</button>
+                  ${isSuperAdminUser() ? `<button class="btn btn-sm btn-primary" onclick="superAdminAutoLogin('${s.user_id}','${esc(s.full_name)}')">Auto-Login</button>` : ''}
+                </td>
+              </tr>`).join('') || '<tr><td colspan="7">No students registered yet</td></tr>'}
           </tbody>
         </table>
       </div>`;
+    window._adminStudentsCache = data.items || [];
+
+    const wireCohortSelects = () => {
+      const progEl = document.getElementById('st-prog');
+      const deptEl = document.getElementById('st-dept');
+      const sessEl = document.getElementById('st-sess');
+      const batchEl = document.getElementById('st-batch');
+      const secEl = document.getElementById('st-sec');
+      const fillSel = (el, list, fn, empty) => {
+        el.innerHTML = list.length ? list.map((x) => `<option value="${x.id}">${esc(fn(x))}</option>`).join('') : `<option value="">${empty}</option>`;
+      };
+      const syncSections = () => {
+        const secs = acad.sections.filter((s) => s.batch_id === batchEl.value);
+        fillSel(secEl, secs, (s) => `${s.code} — ${s.name}`, 'No sections');
+      };
+      const syncBatches = () => {
+        const batches = acad.batches.filter((b) => b.department_id === deptEl.value && b.session_id === sessEl.value);
+        fillSel(batchEl, batches.length ? batches : acad.batches.filter((b) => b.department_id === deptEl.value), (b) => `${b.code} — ${b.name}`, 'No batches');
+        syncSections();
+      };
+      const syncDeptsSessions = () => {
+        const depts = acad.departments.filter((d) => d.program_id === progEl.value);
+        const sess = acad.sessions.filter((s) => s.program_id === progEl.value);
+        fillSel(deptEl, depts, (d) => `${d.code} — ${d.name}`, 'No departments');
+        fillSel(sessEl, sess, (s) => `${s.code} — ${s.name}`, 'No sessions');
+        syncBatches();
+      };
+      fillSel(progEl, acad.programs, (p) => `${p.code} — ${p.name}`, 'No programs');
+      progEl.onchange = syncDeptsSessions;
+      deptEl.onchange = syncBatches;
+      sessEl.onchange = syncBatches;
+      batchEl.onchange = syncSections;
+      syncDeptsSessions();
+    };
+    wireCohortSelects();
+
+    const createAccCb = document.getElementById('st-create-acc');
+    const accFields = document.getElementById('st-acc-fields');
+    createAccCb.onchange = () => {
+      accFields.style.display = createAccCb.checked ? '' : 'none';
+      accFields.querySelectorAll('input').forEach((inp) => { inp.required = createAccCb.checked; });
+    };
+
+    document.getElementById('admin-student-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('st-msg');
+      msg.textContent = 'Saving...';
+      try {
+        const fd = new FormData(e.target);
+        const payload = Object.fromEntries(fd.entries());
+        payload.createAccount = createAccCb.checked;
+        if (!payload.createAccount) {
+          delete payload.email;
+          delete payload.password;
+        }
+        await api('admin/students/pre-register', { method: 'POST', body: JSON.stringify(payload) });
+        loadTab('students');
+      } catch (err) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = err.message;
+      }
+    };
   },
 
   async teachers() {
-    titleEl.textContent = 'Faculty & Teachers';
+    titleEl.textContent = 'Faculty, Pending Approvals & Guide Teachers';
     const [data, acad] = await Promise.all([api('admin/teachers'), api('admin/academics/overview')]);
+    const pendingTeachers = data.items.filter((t) => t.account_status === 'PENDING_VERIFICATION');
+    const secOptions = `<option value="">No specific section</option>${acad.sections.map((s) => `<option value="${s.id}">${esc(s.code)} - ${esc(s.name)}</option>`).join('')}`;
+    const branchOptions = (acad.branches || []).map((b) => `<option value="${b.id}" ${b.is_default ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
     content.innerHTML = `
+      ${
+        pendingTeachers.length
+          ? `<div class="card" style="margin-bottom:18px;border-color:#f59e0b;">
+              <h3>Pending Teacher Approvals (${pendingTeachers.length})</h3>
+              <p style="font-size:12.5px;color:var(--saic-muted);margin:4px 0 10px;">These teachers signed up online and are waiting for an administrator to confirm their accounts.</p>
+              <table>
+                <thead><tr><th>Unique ID</th><th>Name</th><th>Email</th><th>Branch</th><th>Department</th><th>Designation</th><th>Action</th></tr></thead>
+                <tbody>
+                  ${pendingTeachers.map((t) => `
+                    <tr>
+                      <td><strong>${esc(t.employee_code || '-')}</strong></td>
+                      <td>${esc(t.full_name)}</td>
+                      <td>${esc(t.email)}</td>
+                      <td>${esc(t.branch_name || 'Mirpur-14')}</td>
+                      <td>${esc(t.department_code)}</td>
+                      <td>${esc(t.designation)}</td>
+                      <td style="display:flex;gap:6px;">
+                        <button class="btn btn-sm btn-primary" onclick="decideTeacher('${t.id}','approve')">Confirm</button>
+                        <button class="btn btn-sm btn-danger" onclick="decideTeacher('${t.id}','reject')">Reject</button>
+                      </td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>`
+          : ''
+      }
       <div class="card" style="margin-bottom:18px;">
-        <h3>Provision New Teacher</h3>
+        <h3>Add New Teacher</h3>
         <form id="teacher-form">
           <div class="form-row">
-            <input name="fullName" placeholder="Full Name" required />
-            <input name="email" type="email" placeholder="Email" required />
-            <input name="password" type="password" placeholder="Initial Password (min 8)" required />
+            <input name="fullName" placeholder="Full Name *" required />
+            <input name="email" type="email" placeholder="Email *" required />
+            <input name="password" type="password" placeholder="Initial Password (min 8) *" required />
+            <input name="employeeCode" placeholder="Unique Teacher ID (optional)" />
             <input name="designation" placeholder="Designation (e.g. Lecturer)" value="Lecturer" />
-            <select name="departmentId" required>
-              ${acad.departments.map((d) => `<option value="${d.id}">${esc(d.code)} — ${esc(d.name)}</option>`).join('')}
-            </select>
           </div>
-          <button type="submit" class="btn btn-primary btn-sm">Create Teacher &amp; Send Welcome Email</button>
+          <div class="form-row">
+            <select name="branchId">${branchOptions || '<option value="">Mirpur-14</option>'}</select>
+            <select name="departmentId" required>
+              ${acad.departments.map((d) => `<option value="${d.id}">${esc(d.code)} - ${esc(d.name)}</option>`).join('')}
+            </select>
+            <select name="guideSectionId" id="tf-guide-sec">${secOptions}</select>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin:6px 0 10px;">
+            <input type="checkbox" name="isGuideTeacher" id="tf-guide" style="width:auto;" />
+            Designate as Guide Teacher (can add student info &amp; create student accounts)
+          </label>
+          <button type="submit" class="btn btn-primary btn-sm">Create Teacher &amp; Send Email</button>
           <span id="teacher-msg" style="margin-left:10px;font-size:12px;"></span>
         </form>
       </div>
       <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <h3 style="margin:0;">All Teachers (${data.items.length})</h3>
+          <input id="teacher-filter-input" type="search" placeholder="Filter by Unique ID, name, or email..." style="max-width:280px;padding:6px 10px;font-size:13px;" />
+        </div>
         <table>
-          <thead><tr><th>Name</th><th>Email</th><th>Department</th><th>Designation</th><th>Status</th></tr></thead>
-          <tbody>
-            ${data.items.map((t) => `<tr><td>${esc(t.full_name)}</td><td>${esc(t.email)}</td><td>${esc(t.department_code)}</td><td>${esc(t.designation)}</td><td><span class="badge badge-ok">${esc(t.account_status)}</span></td></tr>`).join('') || '<tr><td colspan="5">No teachers yet</td></tr>'}
+          <thead><tr><th>Unique ID</th><th>Name</th><th>Email</th><th>Branch</th><th>Department</th><th>Status</th><th>Guide Teacher</th><th>Actions</th></tr></thead>
+          <tbody id="teachers-tbody">
+            ${data.items.map((t) => `
+              <tr data-search="${esc(`${t.employee_code || ''} ${t.full_name} ${t.email} ${t.department_code}`).toLowerCase()}">
+                <td><strong>${esc(t.employee_code || '-')}</strong></td>
+                <td><strong>${esc(t.full_name)}</strong><br/><small>${esc(t.designation)}</small></td>
+                <td>${esc(t.email)}</td>
+                <td>${esc(t.branch_name || 'Mirpur-14')}</td>
+                <td>${esc(t.department_code)}</td>
+                <td><span class="badge ${t.account_status === 'VERIFIED' ? 'badge-ok' : t.account_status === 'REJECTED' ? 'badge-err' : 'badge-warn'}">${esc(t.account_status)}</span></td>
+                <td>${t.is_guide_teacher ? `<span class="badge badge-ok">Guide${t.guide_section_code ? ` (${esc(t.guide_section_code)})` : ''}</span>` : '<span class="badge">Regular</span>'}</td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-sm btn-outline" onclick="viewTeacherDetails('${t.id}')">Details</button>
+                  ${t.account_status === 'PENDING_VERIFICATION' ? `<button class="btn btn-sm btn-primary" onclick="decideTeacher('${t.id}','approve')">Confirm</button>` : ''}
+                  <button class="btn btn-sm btn-outline" onclick="toggleGuideTeacher('${t.id}', ${t.is_guide_teacher ? 'false' : 'true'})">
+                    ${t.is_guide_teacher ? 'Remove Guide' : 'Make Guide'}
+                  </button>
+                  <button class="btn btn-sm btn-primary" onclick="assignOfferingsPrompt('${t.id}','${esc(t.full_name)}')">Classes (${Number(t.assigned_count || 0)})</button>
+                  <button class="btn btn-sm btn-outline" onclick="adminChangeUserPassword('${t.user_id}','${esc(t.full_name)}')">Change PW</button>
+                  ${isSuperAdminUser() ? `<button class="btn btn-sm btn-accent" onclick="superAdminAutoLogin('${t.user_id}','${esc(t.full_name)}')">Auto-Login</button>` : ''}
+                </td>
+              </tr>`).join('') || '<tr><td colspan="8">No teachers yet</td></tr>'}
           </tbody>
         </table>
       </div>`;
+    window._adminAcademicsCache = acad;
+    window._adminTeachersCache = data.items || [];
+    document.getElementById('teacher-filter-input').oninput = (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('#teachers-tbody tr[data-search]').forEach((tr) => {
+        tr.style.display = !q || tr.dataset.search.includes(q) ? '' : 'none';
+      });
+    };
     document.getElementById('teacher-form').onsubmit = async (e) => {
       e.preventDefault();
-      const body = Object.fromEntries(new FormData(e.target).entries());
-      await api('admin/teachers', { method: 'POST', body: JSON.stringify(body) });
-      loadTab('teachers');
+      const msg = document.getElementById('teacher-msg');
+      try {
+        const body = Object.fromEntries(new FormData(e.target).entries());
+        body.isGuideTeacher = document.getElementById('tf-guide').checked;
+        if (!body.guideSectionId) delete body.guideSectionId;
+        if (!body.branchId) delete body.branchId;
+        await api('admin/teachers', { method: 'POST', body: JSON.stringify(body) });
+        loadTab('teachers');
+      } catch (err) {
+        msg.style.color = '#b91c1c';
+        msg.textContent = err.message;
+      }
+    };
+  },
+
+  async classes() {
+    titleEl.textContent = 'Classes & Guide Teacher Management';
+    const [clsData, teachersData, acad] = await Promise.all([
+      api('admin/classes'),
+      api('admin/teachers'),
+      api('admin/academics/overview'),
+    ]);
+    const verifiedTeachers = (teachersData.items || []).filter((t) => t.account_status === 'VERIFIED');
+    const teacherOpts = (selectedId) =>
+      `<option value="">— No Guide Teacher —</option>` +
+      verifiedTeachers
+        .map(
+          (t) =>
+            `<option value="${t.id}" ${t.id === selectedId ? 'selected' : ''}>${esc(t.full_name)} (${esc(t.employee_code || t.department_code)})</option>`,
+        )
+        .join('');
+    const batchOpts = (acad.batches || [])
+      .map((b) => `<option value="${b.id}">${esc(b.code)} - ${esc(b.name)}</option>`)
+      .join('');
+
+    content.innerHTML = `
+      <div class="card" style="margin-bottom:18px;">
+        <h3>Create New Class</h3>
+        <form id="admin-create-class-form">
+          <div class="form-row">
+            <select name="batchId" required>${batchOpts || '<option value="">Create Batch first</option>'}</select>
+            <input name="code" placeholder="Class / Section Code (e.g. A, B, C) *" required />
+            <input name="name" placeholder="Class Name (e.g. Section C) *" required />
+            <input name="shift" placeholder="Shift (Morning / Day)" />
+            <select name="guideTeacherProfileId">${teacherOpts('')}</select>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Create Class</button>
+        </form>
+      </div>
+
+      <div class="card" style="margin-bottom:18px;">
+        <h3>All Classes (${clsData.items.length})</h3>
+        <table>
+          <thead><tr><th>Class</th><th>Batch / Dept</th><th>Shift</th><th>Students</th><th>Guide Teacher (Assign / Switch / Remove)</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${clsData.items
+              .map(
+                (c) => `
+              <tr>
+                <td><strong>${esc(c.code)} — ${esc(c.name)}</strong><br/><span class="badge ${c.is_active ? 'badge-ok' : 'badge-warn'}">${c.is_active ? 'Active' : 'Inactive'}</span></td>
+                <td>${esc(c.department_code)} · ${esc(c.batch_code)}<br/><small>${esc(c.session_code)}</small></td>
+                <td>${esc(c.shift || '-')}</td>
+                <td>${Number(c.student_count || 0)}</td>
+                <td>
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    <select id="gt-sel-${c.id}" style="min-width:190px;max-width:240px;padding:6px 8px;font-size:12.5px;">
+                      ${teacherOpts(c.guide_teacher_profile_id)}
+                    </select>
+                    <button class="btn btn-sm btn-primary" onclick="saveClassGuideTeacher('${c.id}')">Save</button>
+                    ${c.guide_teacher_profile_id ? `<button class="btn btn-sm btn-danger" onclick="removeClassGuideTeacher('${c.id}')">Remove</button>` : ''}
+                  </div>
+                </td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button class="btn btn-sm btn-outline" onclick="viewClassDetails('${c.id}')">View</button>
+                  <button class="btn btn-sm btn-outline" onclick="editClassPrompt('${c.id}','${esc(c.code)}','${esc(c.name)}','${esc(c.shift || '')}')">Update</button>
+                </td>
+              </tr>`,
+              )
+              .join('') || '<tr><td colspan="6">No classes created yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>`;
+
+    document.getElementById('admin-create-class-form').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const body = Object.fromEntries(new FormData(e.target).entries());
+        if (!body.guideTeacherProfileId) delete body.guideTeacherProfileId;
+        await api('admin/classes', { method: 'POST', body: JSON.stringify(body) });
+        loadTab('classes');
+      } catch (err) {
+        alert(err.message);
+      }
+    };
+  },
+
+  async profile() {
+    titleEl.textContent = 'My Profile & Account';
+    const me = await api('auth/me');
+    const u = me.user;
+    localStorage.setItem('saic_user', JSON.stringify(u));
+    const avatarHtml = u.avatarUrl
+      ? `<img src="${esc(u.avatarUrl)}" alt="Profile Picture" style="width:74px;height:74px;border-radius:50%;object-fit:cover;border:2px solid var(--saic-primary);" />`
+      : `<div style="width:74px;height:74px;border-radius:50%;background:var(--saic-primary);color:#fff;display:grid;place-items:center;font-size:26px;font-weight:800;">${esc((u.fullName || 'A')[0].toUpperCase())}</div>`;
+
+    content.innerHTML = `
+      <div class="card" style="max-width:720px;">
+        <h3>Account Information</h3>
+        <div style="display:flex;align-items:center;gap:16px;margin:14px 0 18px;flex-wrap:wrap;">
+          ${avatarHtml}
+          <div>
+            <div style="font-size:17px;font-weight:700;">${esc(u.fullName)}</div>
+            <div style="font-size:13px;color:var(--saic-muted);">${esc(u.email)} · ${esc((u.roles || []).join(', '))}</div>
+          </div>
+        </div>
+        <form id="adm-avatar-form" style="margin-bottom:16px;padding:12px;border-radius:10px;background:var(--saic-surface-alt);">
+          <label style="font-size:12px;font-weight:600;display:block;margin-bottom:6px;">Profile Picture (JPG, PNG, or WebP)</label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input type="file" name="avatar" accept=".jpg,.jpeg,.png,.webp" required style="flex:1;" />
+            <button type="submit" class="btn btn-primary btn-sm">Upload Photo</button>
+          </div>
+        </form>
+        <form id="adm-profile-form" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="form-row">
+            <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Full Name</label><input name="fullName" value="${esc(u.fullName || '')}" required /></div>
+            <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Phone</label><input name="phone" value="${esc(u.phone || '')}" placeholder="01XXXXXXXXX" /></div>
+          </div>
+          <div class="form-row">
+            <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Address</label><input name="address" value="${esc(u.address || '')}" placeholder="Mirpur-14, Dhaka" /></div>
+            <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Date of Birth</label><input name="dateOfBirth" type="date" value="${esc(u.dateOfBirth || '')}" /></div>
+          </div>
+          <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Bio</label><input name="bio" value="${esc(u.bio || '')}" placeholder="Short note..." /></div>
+          <button type="submit" class="btn btn-primary btn-sm" style="align-self:flex-start;">Save Account Info</button>
+        </form>
+      </div>`;
+
+    document.getElementById('adm-avatar-form').onsubmit = async (e) => {
+      e.preventDefault();
+      await api('auth/me/avatar', { method: 'POST', body: new FormData(e.target) });
+      loadTab('profile');
+    };
+    document.getElementById('adm-profile-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = Object.fromEntries(new FormData(e.target).entries());
+      const res = await api('auth/me/profile', { method: 'PATCH', body: JSON.stringify(payload) });
+      localStorage.setItem('saic_user', JSON.stringify(res.user));
+      userPill.textContent = `${res.user.fullName} (${(res.user.roles || []).join(', ')})`;
+      alert('Account information updated!');
     };
   },
 
   async academics() {
-    titleEl.textContent = 'Academic Structure';
+    titleEl.textContent = 'Academic Structure Management';
     const a = await api('admin/academics/overview');
+    const progOpts = a.programs.map((p) => `<option value="${p.id}">${esc(p.code)} — ${esc(p.name)}</option>`).join('');
+    const deptOpts = a.departments.map((d) => `<option value="${d.id}">${esc(d.code)} — ${esc(d.name)}</option>`).join('');
+    const sessOpts = a.sessions.map((s) => `<option value="${s.id}">${esc(s.code)} — ${esc(s.name)}</option>`).join('');
+    const termOpts = a.terms.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+    const batchOpts = a.batches.map((b) => `<option value="${b.id}">${esc(b.code)} — ${esc(b.name)}</option>`).join('');
+    const secOpts = a.sections.map((s) => `<option value="${s.id}">${esc(s.code)} — ${esc(s.name)}</option>`).join('');
+    const subOpts = a.subjects.map((s) => `<option value="${s.id}">${esc(s.code)} — ${esc(s.name)}</option>`).join('');
+
+    const toggleBtn = (entity, item) =>
+      `<button class="btn btn-sm btn-outline" onclick="toggleAcademicActive('${entity}','${item.id}',${item.is_active ? 'false' : 'true'})">${item.is_active ? 'Deactivate' : 'Activate'}</button>`;
+
     content.innerHTML = `
       <div class="grid-4" style="margin-bottom:18px;">
-        <div class="card"><p class="stat-lbl">Programs</p><p class="stat-val">${a.programs.length}</p></div>
-        <div class="card"><p class="stat-lbl">Departments</p><p class="stat-val">${a.departments.length}</p></div>
+        <div class="card"><p class="stat-lbl">Programs / Depts</p><p class="stat-val">${a.programs.length} / ${a.departments.length}</p></div>
         <div class="card"><p class="stat-lbl">Sessions / Terms</p><p class="stat-val">${a.sessions.length} / ${a.terms.length}</p></div>
+        <div class="card"><p class="stat-lbl">Batches / Sections</p><p class="stat-val">${a.batches.length} / ${a.sections.length}</p></div>
         <div class="card"><p class="stat-lbl">Subjects / Offerings</p><p class="stat-val">${a.subjects.length} / ${a.offerings.length}</p></div>
       </div>
-      <div class="card">
-        <h3>Departments</h3>
-        <table><thead><tr><th>Code</th><th>Name</th><th>Active</th></tr></thead><tbody>
-          ${a.departments.map((d) => `<tr><td>${esc(d.code)}</td><td>${esc(d.name)}</td><td><span class="badge ${d.is_active ? 'badge-ok' : 'badge-warn'}">${d.is_active ? 'Active' : 'Inactive'}</span></td></tr>`).join('')}
-        </tbody></table>
+
+      <div class="grid-2" style="margin-bottom:18px;">
+        <div class="card">
+          <h3>Create Campus Branch</h3>
+          <form class="acad-form" data-entity="branches">
+            <div class="form-row">
+              <input name="code" placeholder="Code (e.g. MIRPUR-14)" required />
+              <input name="name" placeholder="Branch Name (e.g. Mirpur-14)" required />
+            </div>
+            <div class="form-row">
+              <input name="address" placeholder="Address (optional)" />
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin-bottom:8px;">
+              <input type="checkbox" name="isDefault" style="width:auto;" /> Set as Default Branch
+            </label>
+            <button type="submit" class="btn btn-primary btn-sm">Add Branch</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Campus Branches (${(a.branches || []).length})</h3>
+          <table><thead><tr><th>Code</th><th>Name</th><th>Default</th><th>Status</th><th></th></tr></thead><tbody>
+            ${(a.branches || []).map((b) => `<tr><td>${esc(b.code)}</td><td>${esc(b.name)}</td><td>${b.is_default ? '<span class="badge badge-ok">Default</span>' : 'No'}</td><td><span class="badge ${b.is_active ? 'badge-ok' : 'badge-warn'}">${b.is_active ? 'Active' : 'Inactive'}</span></td><td>${toggleBtn('branches', b)}</td></tr>`).join('') || '<tr><td colspan="5">No branches yet</td></tr>'}
+          </tbody></table>
+        </div>
+
+        <div class="card">
+          <h3>Create Program</h3>
+          <form class="acad-form" data-entity="programs">
+            <div class="form-row">
+              <input name="code" placeholder="Code (e.g. DIPLOMA)" required />
+              <input name="name" placeholder="Program Name" required />
+            </div>
+            <div class="form-row">
+              <select name="degreeLevel"><option value="DIPLOMA">DIPLOMA</option><option value="BSC">BSC</option></select>
+              <input name="durationTerms" type="number" value="8" min="1" max="16" placeholder="Terms" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Create Program</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Create Department</h3>
+          <form class="acad-form" data-entity="departments">
+            <div class="form-row">
+              <select name="programId" required>${progOpts || '<option value="">Create Program first</option>'}</select>
+            </div>
+            <div class="form-row">
+              <input name="code" placeholder="Code (e.g. CST)" required />
+              <input name="name" placeholder="Department Name" required />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Create Department</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Create Session</h3>
+          <form class="acad-form" data-entity="sessions">
+            <div class="form-row">
+              <select name="programId" required>${progOpts || '<option value="">Create Program first</option>'}</select>
+            </div>
+            <div class="form-row">
+              <input name="code" placeholder="Code (e.g. 2025-26)" required />
+              <input name="name" placeholder="Session Name (e.g. Session 2025-2026)" required />
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin-bottom:8px;">
+              <input type="checkbox" name="isCurrent" style="width:auto;" /> Mark as Current Session
+            </label>
+            <button type="submit" class="btn btn-primary btn-sm">Create Session</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Create Semester / Term</h3>
+          <form class="acad-form" data-entity="terms">
+            <div class="form-row">
+              <select name="sessionId" required>${sessOpts || '<option value="">Create Session first</option>'}</select>
+              <input name="name" placeholder="Term Name (e.g. 1st Semester)" required />
+              <input name="sequenceOrder" type="number" value="1" min="1" max="16" style="max-width:90px;" />
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin-bottom:8px;">
+              <input type="checkbox" name="isCurrent" style="width:auto;" /> Mark as Current Term
+            </label>
+            <button type="submit" class="btn btn-primary btn-sm">Create Term</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Create Batch</h3>
+          <form class="acad-form" data-entity="batches">
+            <div class="form-row">
+              <select name="departmentId" required>${deptOpts || '<option value="">Create Department first</option>'}</select>
+              <select name="sessionId" required>${sessOpts || '<option value="">Create Session first</option>'}</select>
+            </div>
+            <div class="form-row">
+              <input name="code" placeholder="Code (e.g. CST-25)" required />
+              <input name="name" placeholder="Batch Name (e.g. Batch 2025)" required />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Create Batch</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Create Section</h3>
+          <form class="acad-form" data-entity="sections">
+            <div class="form-row">
+              <select name="batchId" required>${batchOpts || '<option value="">Create Batch first</option>'}</select>
+            </div>
+            <div class="form-row">
+              <input name="code" placeholder="Code (e.g. A)" required />
+              <input name="name" placeholder="Section Name (e.g. Section A)" required />
+              <input name="shift" placeholder="Shift (e.g. Morning / Day)" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Create Section</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Create Subject</h3>
+          <form class="acad-form" data-entity="subjects">
+            <div class="form-row">
+              <select name="departmentId" required>${deptOpts || '<option value="">Create Department first</option>'}</select>
+            </div>
+            <div class="form-row">
+              <input name="code" placeholder="Code (e.g. 66611)" required />
+              <input name="name" placeholder="Subject Name" required />
+              <input name="creditHours" type="number" step="0.5" value="3.0" style="max-width:90px;" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Create Subject</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Create Subject Offering</h3>
+          <form class="acad-form" data-entity="offerings">
+            <div class="form-row">
+              <select name="subjectId" required>${subOpts || '<option value="">Create Subject first</option>'}</select>
+              <select name="termId" required>${termOpts || '<option value="">Create Term first</option>'}</select>
+              <select name="sectionId" required>${secOpts || '<option value="">Create Section first</option>'}</select>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Create Offering</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:18px;">
+        <div class="card">
+          <h3>Programs (${a.programs.length})</h3>
+          <table><thead><tr><th>Code</th><th>Name</th><th>Level</th><th>Status</th><th></th></tr></thead><tbody>
+            ${a.programs.map((p) => `<tr><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td>${esc(p.degree_level)}</td><td><span class="badge ${p.is_active ? 'badge-ok' : 'badge-warn'}">${p.is_active ? 'Active' : 'Inactive'}</span></td><td>${toggleBtn('programs', p)}</td></tr>`).join('') || '<tr><td colspan="5">None</td></tr>'}
+          </tbody></table>
+        </div>
+        <div class="card">
+          <h3>Departments (${a.departments.length})</h3>
+          <table><thead><tr><th>Code</th><th>Name</th><th>Status</th><th></th></tr></thead><tbody>
+            ${a.departments.map((d) => `<tr><td>${esc(d.code)}</td><td>${esc(d.name)}</td><td><span class="badge ${d.is_active ? 'badge-ok' : 'badge-warn'}">${d.is_active ? 'Active' : 'Inactive'}</span></td><td>${toggleBtn('departments', d)}</td></tr>`).join('') || '<tr><td colspan="4">None</td></tr>'}
+          </tbody></table>
+        </div>
+        <div class="card">
+          <h3>Sessions (${a.sessions.length})</h3>
+          <table><thead><tr><th>Code</th><th>Name</th><th>Current</th><th>Status</th><th></th></tr></thead><tbody>
+            ${a.sessions.map((s) => `<tr><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td>${s.is_current ? 'Yes' : 'No'}</td><td><span class="badge ${s.is_active ? 'badge-ok' : 'badge-warn'}">${s.is_active ? 'Active' : 'Inactive'}</span></td><td>${toggleBtn('sessions', s)}</td></tr>`).join('') || '<tr><td colspan="5">None</td></tr>'}
+          </tbody></table>
+        </div>
+        <div class="card">
+          <h3>Batches (${a.batches.length})</h3>
+          <table><thead><tr><th>Code</th><th>Name</th><th>Status</th><th></th></tr></thead><tbody>
+            ${a.batches.map((b) => `<tr><td>${esc(b.code)}</td><td>${esc(b.name)}</td><td><span class="badge ${b.is_active ? 'badge-ok' : 'badge-warn'}">${b.is_active ? 'Active' : 'Inactive'}</span></td><td>${toggleBtn('batches', b)}</td></tr>`).join('') || '<tr><td colspan="4">None</td></tr>'}
+          </tbody></table>
+        </div>
+        <div class="card">
+          <h3>Sections (${a.sections.length})</h3>
+          <table><thead><tr><th>Code</th><th>Name</th><th>Shift</th><th>Status</th><th></th></tr></thead><tbody>
+            ${a.sections.map((s) => `<tr><td>${esc(s.code)}</td><td>${esc(s.name)}</td><td>${esc(s.shift || '-')}</td><td><span class="badge ${s.is_active ? 'badge-ok' : 'badge-warn'}">${s.is_active ? 'Active' : 'Inactive'}</span></td><td>${toggleBtn('sections', s)}</td></tr>`).join('') || '<tr><td colspan="5">None</td></tr>'}
+          </tbody></table>
+        </div>
+        <div class="card">
+          <h3>Subjects &amp; Offerings (${a.subjects.length} / ${a.offerings.length})</h3>
+          <table><thead><tr><th>Subject</th><th>Term</th><th>Section</th><th>Status</th><th></th></tr></thead><tbody>
+            ${a.offerings.map((o) => `<tr><td>${esc(o.subject_code)} ${esc(o.subject_name)}</td><td>${esc(o.term_name)}</td><td>${esc(o.section_code)}</td><td><span class="badge ${o.is_active ? 'badge-ok' : 'badge-warn'}">${o.is_active ? 'Active' : 'Inactive'}</span></td><td>${toggleBtn('offerings', o)}</td></tr>`).join('') || '<tr><td colspan="5">No offerings yet</td></tr>'}
+          </tbody></table>
+        </div>
       </div>`;
+
+    document.querySelectorAll('.acad-form').forEach((form) => {
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const entity = form.dataset.entity;
+        const body = Object.fromEntries(new FormData(form).entries());
+        const curCb = form.querySelector('input[name="isCurrent"]');
+        if (curCb) body.isCurrent = curCb.checked;
+        const defCb = form.querySelector('input[name="isDefault"]');
+        if (defCb) body.isDefault = defCb.checked;
+        try {
+          await api(`admin/academics/${entity}`, { method: 'POST', body: JSON.stringify(body) });
+          loadTab('academics');
+        } catch (err) {
+          alert(err.message);
+        }
+      };
+    });
   },
 
   async routine() {
@@ -190,15 +724,55 @@ const views = {
         </form>
       </div>
       <div class="card">
-        <table><thead><tr><th>Title</th><th>Priority</th><th>Audience</th><th>Status</th><th>Author</th></tr></thead><tbody>
-          ${data.items.map((n) => `<tr><td>${esc(n.title)}</td><td>${esc(n.priority)}</td><td>${esc(n.audience_type)}</td><td><span class="badge">${esc(n.status)}</span></td><td>${esc(n.author_name)}</td></tr>`).join('') || '<tr><td colspan="5">No notices yet</td></tr>'}
+        <table><thead><tr><th>Title</th><th>Priority</th><th>Audience</th><th>Status</th><th>Author</th><th>Action</th></tr></thead><tbody>
+          ${data.items.map((n) => `<tr><td><strong>${esc(n.title)}</strong></td><td>${esc(n.priority)}</td><td>${esc(n.audience_type)}</td><td><span class="badge">${esc(n.status)}</span></td><td>${esc(n.author_name)}</td><td><button class="btn btn-sm btn-outline" onclick="viewNoticeDetails('${n.id}')">Details</button></td></tr>`).join('') || '<tr><td colspan="6">No notices yet</td></tr>'}
         </tbody></table>
       </div>`;
+    window._adminNoticesCache = data.items || [];
     document.getElementById('notice-form').onsubmit = async (e) => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(e.target).entries());
       await api('admin/notices', { method: 'POST', body: JSON.stringify(body) });
       loadTab('notices');
+    };
+  },
+
+  async messages() {
+    titleEl.textContent = 'Campus Messages (Web & Mobile)';
+    const data = await api('messages/contacts');
+    const contacts = data.contacts || [];
+    content.innerHTML = `
+      <div class="grid-2" style="align-items:start;">
+        <div class="card">
+          <h3>Students &amp; Teachers (${contacts.length})</h3>
+          <input id="adm-msg-search" type="search" placeholder="Search by Unique ID, Roll, or Name..." style="margin:8px 0 12px;" />
+          <div id="adm-msg-list" style="display:flex;flex-direction:column;gap:6px;max-height:430px;overflow-y:auto;">
+            ${contacts
+              .map(
+                (c) => `
+              <button type="button" class="btn btn-outline" data-search="${esc(`${c.uniqueId} ${c.fullName} ${c.subtitle}`).toLowerCase()}"
+                style="justify-content:space-between;border-radius:10px;text-align:left;padding:10px 12px;"
+                onclick="openAdminThread('${c.userId}','${esc(c.fullName)}')">
+                <span>
+                  <strong style="display:block;font-size:13.5px;">${esc(c.fullName)}</strong>
+                  <small style="color:var(--saic-muted);font-weight:500;">${esc(c.subtitle)}${c.uniqueId ? ` · ${esc(c.uniqueId)}` : ''}</small>
+                </span>
+                ${c.unreadCount ? `<span class="badge badge-ok">${c.unreadCount} new</span>` : ''}
+              </button>`,
+              )
+              .join('') || '<p>No verified users to message yet.</p>'}
+          </div>
+        </div>
+        <div class="card" id="adm-thread-box">
+          <h3>Conversation</h3>
+          <p style="margin-top:8px;">Select any student or teacher on the left to message them directly across the website and mobile app.</p>
+        </div>
+      </div>`;
+    document.getElementById('adm-msg-search').oninput = (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('#adm-msg-list button[data-search]').forEach((b) => {
+        b.style.display = !q || b.dataset.search.includes(q) ? 'flex' : 'none';
+      });
     };
   },
 
@@ -247,9 +821,61 @@ const views = {
   },
 
   async settings() {
-    titleEl.textContent = 'SMTP Custom Mail Sender & Settings';
-    const [me, smtp] = await Promise.all([api('auth/me'), api('admin/smtp/status')]);
+    titleEl.textContent = 'Super Admin Settings & Mail';
+    const me = await api('auth/me');
+    const isSuperAdmin = (me.user.roles || []).includes('SUPER_ADMIN');
+    if (!isSuperAdmin) {
+      content.innerHTML = `
+        <div class="card" style="border-color:#f59e0b;">
+          <h3>Super Admin Access Only</h3>
+          <p style="margin-top:8px;">Global campus settings, registration rules, and SMTP mail controls are managed exclusively by the Super Admin.</p>
+        </div>`;
+      return;
+    }
+    const [setData, smtp] = await Promise.all([api('admin/settings'), api('admin/smtp/status')]);
+    const st = setData.settings || {};
     content.innerHTML = `
+      <div class="card" style="margin-bottom:18px;">
+        <h3>Global Platform Settings (Super Admin)</h3>
+        <p style="font-size:12.5px;color:var(--saic-muted);margin:4px 0 12px;">Changes here apply across the website and mobile app immediately.</p>
+        <form id="platform-settings-form" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="form-row">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">College / Institution Name (Auto-set on Registration)</label>
+              <input name="institution_name" value="${esc(st.institution_name || 'Saic Institute of Management and Technology (SIMT)')}" required />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Default Branch Code</label>
+              <input name="default_branch_code" value="${esc(st.default_branch_code || 'MIRPUR-14')}" required />
+            </div>
+          </div>
+          <div class="form-row">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+              <input type="checkbox" name="allow_student_registration" ${st.allow_student_registration !== 'false' ? 'checked' : ''} style="width:auto;" />
+              Allow Student Self-Registration
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+              <input type="checkbox" name="allow_teacher_registration" ${st.allow_teacher_registration !== 'false' ? 'checked' : ''} style="width:auto;" />
+              Allow Teacher Self-Registration
+            </label>
+          </div>
+          <div class="form-row">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+              <input type="checkbox" name="require_teacher_admin_approval" ${st.require_teacher_admin_approval !== 'false' ? 'checked' : ''} style="width:auto;" />
+              Require Admin Confirmation for New Teachers
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+              <input type="checkbox" name="require_student_college_id" ${st.require_student_college_id !== 'false' ? 'checked' : ''} style="width:auto;" />
+              Require College ID Photo for Unlisted Students
+            </label>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <button type="submit" class="btn btn-primary btn-sm">Save Platform Settings</button>
+            <span id="platform-settings-msg" style="font-size:12.5px;"></span>
+          </div>
+        </form>
+      </div>
+
       <div class="card" style="margin-bottom:18px;">
         <h3>SMTP Connection Status</h3>
         <p style="margin:8px 0;">
@@ -328,7 +954,32 @@ const views = {
 
     document.getElementById('smtp-custom-form').onsubmit = async (e) => {
       e.preventDefault();
-      const msgEl = document.getElementById('smtp-msg');
+      const psForm = document.getElementById('platform-settings-form');
+    if (psForm) {
+      psForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById('platform-settings-msg');
+        msg.textContent = 'Saving...';
+        try {
+          const settingsPayload = {
+            institution_name: psForm.querySelector('[name="institution_name"]').value.trim(),
+            default_branch_code: psForm.querySelector('[name="default_branch_code"]').value.trim().toUpperCase(),
+            allow_student_registration: String(psForm.querySelector('[name="allow_student_registration"]').checked),
+            allow_teacher_registration: String(psForm.querySelector('[name="allow_teacher_registration"]').checked),
+            require_teacher_admin_approval: String(psForm.querySelector('[name="require_teacher_admin_approval"]').checked),
+            require_student_college_id: String(psForm.querySelector('[name="require_student_college_id"]').checked),
+          };
+          await api('admin/settings', { method: 'PUT', body: JSON.stringify({ settings: settingsPayload }) });
+          msg.style.color = '#15803d';
+          msg.textContent = 'Settings saved and live.';
+        } catch (err) {
+          msg.style.color = '#b91c1c';
+          msg.textContent = err.message;
+        }
+      };
+    }
+
+    const msgEl = document.getElementById('smtp-msg');
       msgEl.innerHTML = '<div class="alert">Sending email...</div>';
       try {
         const res = await api('admin/smtp/send', {
@@ -351,13 +1002,678 @@ const views = {
   },
 };
 
+function isSuperAdminUser() {
+  const u = JSON.parse(localStorage.getItem('saic_user') || 'null');
+  return Boolean(u && Array.isArray(u.roles) && u.roles.includes('SUPER_ADMIN'));
+}
+
+window.adminEditIdCard = async (userId, currentName, currentIdNo) => {
+  const returnTab = activeTab || 'students';
+  const bloodGroups = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+  SaicCore.openModal({
+    title: 'Edit Digital ID Card',
+    subtitle: `${currentName} (${currentIdNo || 'No ID set'})`,
+    bodyHtml: `
+      <div id="adm-idcard-msg"></div>
+      <form id="adm-idcard-form" style="display:grid;gap:12px;">
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Full Name on ID Card</label>
+          <input name="fullName" value="${esc(currentName || '')}" required />
+        </div>
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Student / Teacher ID No / Roll</label>
+          <input name="studentIdNumber" value="${esc(currentIdNo || '')}" placeholder="e.g. SIMT-2025-001 or Board Roll" />
+        </div>
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Blood Group (optional update)</label>
+          <select name="bloodGroup">
+            ${bloodGroups.map((bg) => `<option value="${bg}">${bg || 'Keep existing blood group'}</option>`).join('')}
+          </select>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+          <input type="checkbox" name="idCardLocked" checked style="width:auto;" />
+          Keep ID Card permanently locked (uncheck to unlock for user)
+        </label>
+      </form>`,
+    footerHtml: `
+      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="submit" form="adm-idcard-form" class="btn btn-primary btn-sm">Save Changes</button>
+    `,
+  });
+  document.getElementById('adm-idcard-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('adm-idcard-msg');
+    msg.innerHTML = '';
+    const fd = new FormData(e.target);
+    const payload = { idCardLocked: fd.get('idCardLocked') === 'on' };
+    const fn = String(fd.get('fullName') || '').trim();
+    const sid = String(fd.get('studentIdNumber') || '').trim();
+    const bg = String(fd.get('bloodGroup') || '').trim();
+    if (fn) payload.fullName = fn;
+    if (sid) payload.studentIdNumber = sid;
+    if (bg) payload.bloodGroup = bg.toUpperCase();
+    try {
+      await api(`admin/users/${userId}/id-card`, { method: 'PATCH', body: JSON.stringify(payload) });
+      SaicCore.closeModal();
+      SaicCore.toast('ID Card updated successfully!');
+      loadTab(returnTab);
+    } catch (err) {
+      msg.innerHTML = `<div class="alert alert-err" style="margin-bottom:10px;">${esc(err.message)}</div>`;
+    }
+  };
+};
+
+window.adminChangeUserPassword = async (userId, fullName) => {
+  SaicCore.openModal({
+    title: 'Reset User Password',
+    subtitle: `${fullName} · Signs out all active sessions`,
+    size: 'sm',
+    bodyHtml: `
+      <div id="adm-pw-msg"></div>
+      <form id="adm-pw-form" style="display:grid;gap:12px;">
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">New Password</label>
+          <input type="password" name="newPassword" minlength="8" required placeholder="Min 8 chars, letters & numbers" />
+        </div>
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Confirm Password</label>
+          <input type="password" name="confirmPassword" minlength="8" required placeholder="Re-enter password" />
+        </div>
+      </form>`,
+    footerHtml: `
+      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="submit" form="adm-pw-form" class="btn btn-primary btn-sm">Update Password</button>
+    `,
+  });
+  document.getElementById('adm-pw-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('adm-pw-msg');
+    msg.innerHTML = '';
+    const fd = new FormData(e.target);
+    const newPassword = String(fd.get('newPassword') || '');
+    const confirmPassword = String(fd.get('confirmPassword') || '');
+    if (newPassword !== confirmPassword) {
+      msg.innerHTML = '<div class="alert alert-err" style="margin-bottom:10px;">Passwords do not match.</div>';
+      return;
+    }
+    try {
+      await api(`admin/users/${userId}/reset-password`, {
+        method: 'POST',
+        body: JSON.stringify({ newPassword }),
+      });
+      SaicCore.closeModal();
+      SaicCore.toast(`Password updated for ${fullName}.`);
+    } catch (err) {
+      msg.innerHTML = `<div class="alert alert-err" style="margin-bottom:10px;">${esc(err.message)}</div>`;
+    }
+  };
+};
+
+window.superAdminAutoLogin = async (userId, fullName) => {
+  SaicCore.confirmModal({
+    title: 'Super Admin Auto-Login',
+    message: `Switch your active browser session into ${fullName}'s account?`,
+    confirmLabel: 'Auto-Login Now',
+    onConfirm: async () => {
+      const res = await api(`admin/users/${userId}/impersonate`, { method: 'POST' });
+      SaicCore.setSession({
+        accessToken: res.accessToken,
+        refreshToken: res.refreshToken,
+        user: res.user,
+      });
+      window.location.href = res.redirectTo || '/portal';
+    },
+  });
+};
+
+window.saveClassGuideTeacher = async (sectionId) => {
+  const sel = document.getElementById(`gt-sel-${sectionId}`);
+  const teacherProfileId = sel?.value || null;
+  try {
+    await api(`admin/classes/${sectionId}/guide-teacher`, {
+      method: 'PUT',
+      body: JSON.stringify({ teacherProfileId }),
+    });
+    SaicCore.toast(teacherProfileId ? 'Guide Teacher assigned!' : 'Guide Teacher removed.');
+    loadTab('classes');
+  } catch (err) {
+    SaicCore.toast(err.message, 'err');
+  }
+};
+
+window.removeClassGuideTeacher = async (sectionId) => {
+  SaicCore.confirmModal({
+    title: 'Remove Guide Teacher',
+    message: 'Remove the currently assigned Guide Teacher from this class?',
+    confirmLabel: 'Remove',
+    danger: true,
+    onConfirm: async () => {
+      await api(`admin/classes/${sectionId}/guide-teacher`, {
+        method: 'PUT',
+        body: JSON.stringify({ teacherProfileId: null }),
+      });
+      SaicCore.toast('Guide Teacher removed from class.');
+      loadTab('classes');
+    },
+  });
+};
+
+window.editClassPrompt = async (sectionId, currentCode, currentName, currentShift) => {
+  SaicCore.openModal({
+    title: `Update Class — ${currentCode}`,
+    subtitle: 'Modify class code, name, or shift timing',
+    size: 'sm',
+    bodyHtml: `
+      <div id="edit-class-msg"></div>
+      <form id="edit-class-form" style="display:grid;gap:12px;">
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Class / Section Code</label>
+          <input name="code" value="${esc(currentCode || '')}" required />
+        </div>
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Class Name</label>
+          <input name="name" value="${esc(currentName || '')}" required />
+        </div>
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Shift</label>
+          <input name="shift" value="${esc(currentShift || '')}" placeholder="e.g. 1st Shift / Morning / Day" />
+        </div>
+      </form>`,
+    footerHtml: `
+      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="submit" form="edit-class-form" class="btn btn-primary btn-sm">Save Updates</button>
+    `,
+  });
+  document.getElementById('edit-class-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('edit-class-msg');
+    msg.innerHTML = '';
+    const fd = new FormData(e.target);
+    try {
+      await api(`admin/classes/${sectionId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          code: String(fd.get('code') || '').trim(),
+          name: String(fd.get('name') || '').trim(),
+          shift: String(fd.get('shift') || '').trim(),
+        }),
+      });
+      SaicCore.closeModal();
+      SaicCore.toast('Class updated successfully!');
+      loadTab('classes');
+    } catch (err) {
+      msg.innerHTML = `<div class="alert alert-err" style="margin-bottom:10px;">${esc(err.message)}</div>`;
+    }
+  };
+};
+
+window.viewClassDetails = async (sectionId) => {
+  SaicCore.renderSubPage({
+    titleEl,
+    contentEl: content,
+    title: 'Class Details',
+    subtitle: 'Loading class roster and offerings...',
+    backLabel: 'Back to Classes',
+    onBack: () => loadTab('classes'),
+    bodyHtml: '<div class="card">Loading class details...</div>',
+  });
+  try {
+    const data = await api(`admin/classes/${sectionId}/details`);
+    const c = data.cls;
+    SaicCore.renderSubPage({
+      titleEl,
+      contentEl: content,
+      title: `Class ${c.code} — ${c.name}`,
+      subtitle: `${c.department_code} · Batch ${c.batch_code} · Shift: ${c.shift || 'Standard'}`,
+      backLabel: 'Back to Classes',
+      onBack: () => loadTab('classes'),
+      actionsHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="editClassPrompt('${c.id}','${esc(c.code)}','${esc(c.name)}','${esc(c.shift || '')}')">Update Class</button>`,
+      bodyHtml: `
+        <div class="grid-3" style="margin-bottom:18px;">
+          <div class="card"><p class="stat-lbl">Guide Teacher</p><p style="font-size:15px;font-weight:700;margin:6px 0 0;">${c.guide_teacher_name ? `${esc(c.guide_teacher_name)} (${esc(c.guide_teacher_code || 'Faculty')})` : 'Not assigned'}</p></div>
+          <div class="card"><p class="stat-lbl">Enrolled Students</p><p class="stat-val">${data.students.length}</p></div>
+          <div class="card"><p class="stat-lbl">Subject Offerings</p><p class="stat-val">${data.offerings.length}</p></div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Students (${data.students.length})</h3>
+            <table><thead><tr><th>Roll / ID</th><th>Name</th><th>Email</th><th>Status</th></tr></thead><tbody>
+              ${data.students.map((s) => `<tr><td><strong>${esc(s.student_id_number)}</strong></td><td>${esc(s.full_name)}</td><td>${esc(s.email)}</td><td><span class="badge ${s.account_status === 'VERIFIED' ? 'badge-ok' : 'badge-warn'}">${esc(s.account_status)}</span></td></tr>`).join('') || '<tr><td colspan="4">No students enrolled in this class yet</td></tr>'}
+            </tbody></table>
+          </div>
+          <div class="card">
+            <h3>Subject Offerings (${data.offerings.length})</h3>
+            <table><thead><tr><th>Subject</th><th>Semester</th><th>Assigned Teachers</th></tr></thead><tbody>
+              ${data.offerings.map((o) => `<tr><td>${esc(o.subject_code)} ${esc(o.subject_name)}</td><td>${esc(o.term_name)}</td><td>${esc(o.teachers || 'Unassigned')}</td></tr>`).join('') || '<tr><td colspan="3">No subject offerings for this class yet</td></tr>'}
+            </tbody></table>
+          </div>
+        </div>`,
+    });
+  } catch (err) {
+    const body = document.getElementById('saic-subpage-body');
+    if (body) body.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+  }
+};
+
+window.viewStudentDetails = (userId) => {
+  const s = (window._adminStudentsCache || []).find((x) => x.user_id === userId);
+  if (!s) return SaicCore.toast('Student details not found.', 'err');
+  SaicCore.renderSubPage({
+    titleEl,
+    contentEl: content,
+    title: s.full_name || 'Student Details',
+    subtitle: `Student ID / Roll: ${s.student_id_number || '-'} · ${s.email}`,
+    backLabel: 'Back to Students',
+    onBack: () => loadTab('students'),
+    actionsHtml: `
+      <button type="button" class="btn btn-outline btn-sm" onclick="adminEditIdCard('${s.user_id}','${esc(s.full_name)}','${esc(s.student_id_number)}')">Edit ID Card</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="adminChangeUserPassword('${s.user_id}','${esc(s.full_name)}')">Reset Password</button>
+      ${isSuperAdminUser() ? `<button type="button" class="btn btn-primary btn-sm" onclick="superAdminAutoLogin('${s.user_id}','${esc(s.full_name)}')">Auto-Login</button>` : ''}
+    `,
+    bodyHtml: `
+      <div class="grid-3" style="margin-bottom:18px;">
+        <div class="card"><p class="stat-lbl">Account Status</p><p style="margin:6px 0 0;"><span class="badge ${s.account_status === 'VERIFIED' ? 'badge-ok' : 'badge-warn'}">${esc(s.account_status)}</span></p></div>
+        <div class="card"><p class="stat-lbl">Department</p><p style="font-size:16px;font-weight:700;margin:6px 0 0;">${esc(s.department_code || '-')}</p></div>
+        <div class="card"><p class="stat-lbl">Batch &amp; Section</p><p style="font-size:16px;font-weight:700;margin:6px 0 0;">${esc(s.batch_code || '-')} / ${esc(s.section_code || '-')}</p></div>
+      </div>
+      <div class="card">
+        <h3>Student Record</h3>
+        <table><tbody>
+          <tr><th style="width:200px;">Full Name</th><td><strong>${esc(s.full_name)}</strong></td></tr>
+          <tr><th>Email Address</th><td>${esc(s.email)}</td></tr>
+          <tr><th>Student ID / Board Roll</th><td>${esc(s.student_id_number || '-')}</td></tr>
+          <tr><th>Program / Session</th><td>${esc(s.program_code || 'Diploma')} · ${esc(s.session_code || '-')}</td></tr>
+          <tr><th>Campus Branch</th><td>${esc(s.branch_name || 'Mirpur-14')}</td></tr>
+        </tbody></table>
+      </div>`,
+  });
+};
+
+window.viewTeacherDetails = (teacherId) => {
+  const t = (window._adminTeachersCache || []).find((x) => x.id === teacherId);
+  if (!t) return SaicCore.toast('Teacher details not found.', 'err');
+  SaicCore.renderSubPage({
+    titleEl,
+    contentEl: content,
+    title: t.full_name || 'Teacher Details',
+    subtitle: `${t.employee_code || 'Faculty'} · ${t.designation || 'Instructor'} · ${t.email}`,
+    backLabel: 'Back to Teachers',
+    onBack: () => loadTab('teachers'),
+    actionsHtml: `
+      <button type="button" class="btn btn-primary btn-sm" onclick="assignOfferingsPrompt('${t.id}','${esc(t.full_name)}')">Assign Classes (${Number(t.assigned_count || 0)})</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="adminChangeUserPassword('${t.user_id}','${esc(t.full_name)}')">Reset Password</button>
+      ${isSuperAdminUser() ? `<button type="button" class="btn btn-accent btn-sm" onclick="superAdminAutoLogin('${t.user_id}','${esc(t.full_name)}')">Auto-Login</button>` : ''}
+    `,
+    bodyHtml: `
+      <div class="grid-3" style="margin-bottom:18px;">
+        <div class="card"><p class="stat-lbl">Status</p><p style="margin:6px 0 0;"><span class="badge ${t.account_status === 'VERIFIED' ? 'badge-ok' : 'badge-warn'}">${esc(t.account_status)}</span></p></div>
+        <div class="card"><p class="stat-lbl">Department</p><p style="font-size:16px;font-weight:700;margin:6px 0 0;">${esc(t.department_code || '-')}</p></div>
+        <div class="card"><p class="stat-lbl">Guide Teacher</p><p style="font-size:15px;font-weight:700;margin:6px 0 0;">${t.is_guide_teacher ? `Yes (${esc(t.guide_section_code || 'Assigned')})` : 'Regular Faculty'}</p></div>
+      </div>
+      <div class="card">
+        <h3>Faculty Profile</h3>
+        <table><tbody>
+          <tr><th style="width:200px;">Full Name</th><td><strong>${esc(t.full_name)}</strong></td></tr>
+          <tr><th>Employee Code</th><td>${esc(t.employee_code || '-')}</td></tr>
+          <tr><th>Designation</th><td>${esc(t.designation || '-')}</td></tr>
+          <tr><th>Email</th><td>${esc(t.email)}</td></tr>
+          <tr><th>Branch</th><td>${esc(t.branch_name || 'Mirpur-14')}</td></tr>
+          <tr><th>Assigned Offerings</th><td>${Number(t.assigned_count || 0)} class offering(s)</td></tr>
+        </tbody></table>
+      </div>`,
+  });
+};
+
+window.viewVerificationDetails = (id) => {
+  const v = (window._adminVerifsCache || []).find((x) => x.id === id);
+  if (!v) return SaicCore.toast('Verification record not found.', 'err');
+  SaicCore.renderSubPage({
+    titleEl,
+    contentEl: content,
+    title: `Verification — ${v.full_name}`,
+    subtitle: `Submitted ID: ${v.submitted_student_id} · Status: ${v.status}`,
+    backLabel: 'Back to Verifications',
+    onBack: () => loadTab('verifications'),
+    actionsHtml: `
+      <button type="button" class="btn btn-primary btn-sm" onclick="decideVerif('${v.id}','approve')">Approve Student</button>
+      <button type="button" class="btn btn-danger btn-sm" onclick="decideVerif('${v.id}','reject')">Reject</button>
+    `,
+    bodyHtml: `
+      <div class="grid-2">
+        <div class="card">
+          <h3>Applicant Details</h3>
+          <table><tbody>
+            <tr><th style="width:170px;">Full Name</th><td><strong>${esc(v.full_name)}</strong></td></tr>
+            <tr><th>Email</th><td>${esc(v.email)}</td></tr>
+            <tr><th>Submitted ID / Roll</th><td><strong>${esc(v.submitted_student_id)}</strong></td></tr>
+            <tr><th>Cohort</th><td>${esc(v.department_code)} · ${esc(v.batch_code)} · ${esc(v.section_code)}</td></tr>
+            <tr><th>Status</th><td><span class="badge">${esc(v.status)}</span></td></tr>
+          </tbody></table>
+        </div>
+        <div class="card">
+          <h3>Submitted College ID Document</h3>
+          <p style="font-size:13px;color:var(--saic-muted);margin:0 0 12px;">Inspect the uploaded College ID before approving or rejecting.</p>
+          <a href="${esc(v.collegeIdDownloadUrl)}" target="_blank" class="btn btn-primary btn-sm">Open Signed College ID ↗</a>
+        </div>
+      </div>`,
+  });
+};
+
+window.viewNoticeDetails = (id) => {
+  const n = (window._adminNoticesCache || []).find((x) => x.id === id);
+  if (!n) return SaicCore.toast('Notice not found.', 'err');
+  SaicCore.renderSubPage({
+    titleEl,
+    contentEl: content,
+    title: n.title || 'Notice Details',
+    subtitle: `Priority: ${n.priority} · Audience: ${n.audience_type} · Published by ${n.author_name || 'Admin'}`,
+    backLabel: 'Back to Notices',
+    onBack: () => loadTab('notices'),
+    bodyHtml: `
+      <div class="card" style="max-width:780px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+          <span class="badge">${esc(n.priority)}</span>
+          <span class="badge">${esc(n.audience_type)}</span>
+          <span class="badge badge-ok">${esc(n.status)}</span>
+        </div>
+        <h2 style="margin:0 0 12px;">${esc(n.title)}</h2>
+        <p style="white-space:pre-wrap;line-height:1.7;font-size:15px;margin:0;">${esc(n.body || '')}</p>
+      </div>`,
+  });
+};
+
 window.decideVerif = async (id, action) => {
-  const notes = action === 'reject' ? prompt('Rejection reason:') : null;
-  await api(`admin/verifications/${id}/${action}`, { method: 'POST', body: JSON.stringify({ notes }) });
-  loadTab('verifications');
+  if (action === 'approve') {
+    SaicCore.confirmModal({
+      title: 'Approve Student Verification',
+      message: 'Confirm approval and unlock full Student Portal access for this student?',
+      confirmLabel: 'Approve',
+      onConfirm: async () => {
+        await api(`admin/verifications/${id}/approve`, { method: 'POST', body: JSON.stringify({ notes: null }) });
+        SaicCore.toast('Student verified successfully!');
+        loadTab('verifications');
+      },
+    });
+    return;
+  }
+  SaicCore.openModal({
+    title: 'Reject Student Verification',
+    subtitle: 'Provide a clear reason so the student can fix and resubmit',
+    size: 'sm',
+    bodyHtml: `
+      <div id="verif-rej-msg"></div>
+      <form id="verif-rej-form">
+        <textarea name="notes" rows="3" required placeholder="e.g. College ID card photo is blurry or cropped..."></textarea>
+      </form>`,
+    footerHtml: `
+      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="submit" form="verif-rej-form" class="btn btn-danger btn-sm">Reject Verification</button>
+    `,
+  });
+  document.getElementById('verif-rej-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const notes = String(new FormData(e.target).get('notes') || '').trim();
+    try {
+      await api(`admin/verifications/${id}/reject`, { method: 'POST', body: JSON.stringify({ notes }) });
+      SaicCore.closeModal();
+      SaicCore.toast('Verification rejected.', 'warn');
+      loadTab('verifications');
+    } catch (err) {
+      document.getElementById('verif-rej-msg').innerHTML = `<div class="alert alert-err" style="margin-bottom:10px;">${esc(err.message)}</div>`;
+    }
+  };
+};
+
+window.openAdminThread = async (peerUserId, peerName) => {
+  const box = document.getElementById('adm-thread-box');
+  box.innerHTML = `<div style="padding:12px;">Loading conversation with ${esc(peerName)}...</div>`;
+  try {
+    const data = await api(`messages/thread/${peerUserId}`);
+    box.innerHTML = `
+      <h3 style="margin-bottom:10px;">Chat with ${esc(data.peer.fullName)}</h3>
+      <div id="adm-msg-scroll" style="display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto;padding:8px 2px;margin-bottom:12px;">
+        ${data.messages
+          .map(
+            (m) => `
+          <div style="align-self:${m.isMine ? 'flex-end' : 'flex-start'};max-width:82%;padding:9px 13px;border-radius:12px;font-size:13.5px;background:${m.isMine ? 'var(--saic-primary)' : '#f1f5f9'};color:${m.isMine ? '#fff' : '#0f172a'};">
+            <div>${esc(m.body)}</div>
+            <div style="font-size:10.5px;opacity:0.75;margin-top:4px;">${esc(String(m.createdAt).slice(0, 16).replace('T', ' '))}</div>
+          </div>`,
+          )
+          .join('') || '<p style="color:var(--saic-muted);">No messages yet.</p>'}
+      </div>
+      <form id="adm-send-msg-form" style="display:flex;gap:8px;">
+        <input name="body" required placeholder="Type a message..." autocomplete="off" style="flex:1;" />
+        <button type="submit" class="btn btn-primary btn-sm">Send</button>
+      </form>`;
+    const sc = document.getElementById('adm-msg-scroll');
+    if (sc) sc.scrollTop = sc.scrollHeight;
+    document.getElementById('adm-send-msg-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const inp = e.target.querySelector('input[name="body"]');
+      const body = inp.value.trim();
+      if (!body) return;
+      await api('messages/send', { method: 'POST', body: JSON.stringify({ recipientUserId: peerUserId, body }) });
+      window.openAdminThread(peerUserId, peerName);
+    };
+  } catch (err) {
+    box.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+  }
+};
+
+window.decideTeacher = async (id, action) => {
+  if (action === 'approve') {
+    SaicCore.confirmModal({
+      title: 'Confirm Teacher Account',
+      message: 'Approve this teacher account and send their activation confirmation email?',
+      confirmLabel: 'Confirm Teacher',
+      onConfirm: async () => {
+        await api(`admin/teachers/${id}/approve`, { method: 'POST', body: JSON.stringify({ notes: null }) });
+        SaicCore.toast('Teacher account confirmed!');
+        loadTab('teachers');
+      },
+    });
+    return;
+  }
+  SaicCore.openModal({
+    title: 'Reject Teacher Application',
+    size: 'sm',
+    bodyHtml: `
+      <div id="teach-rej-msg"></div>
+      <form id="teach-rej-form">
+        <textarea name="notes" rows="3" placeholder="Reason for rejection (optional)..."></textarea>
+      </form>`,
+    footerHtml: `
+      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="submit" form="teach-rej-form" class="btn btn-danger btn-sm">Reject Application</button>
+    `,
+  });
+  document.getElementById('teach-rej-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const notes = String(new FormData(e.target).get('notes') || '').trim() || null;
+    try {
+      await api(`admin/teachers/${id}/reject`, { method: 'POST', body: JSON.stringify({ notes }) });
+      SaicCore.closeModal();
+      SaicCore.toast('Teacher registration rejected.', 'warn');
+      loadTab('teachers');
+    } catch (err) {
+      document.getElementById('teach-rej-msg').innerHTML = `<div class="alert alert-err" style="margin-bottom:10px;">${esc(err.message)}</div>`;
+    }
+  };
+};
+
+const globalSearchForm = document.getElementById('global-id-search-form');
+if (globalSearchForm) {
+  globalSearchForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = document.getElementById('global-id-search-input').value.trim();
+    if (!q) return;
+    document.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
+    titleEl.textContent = `Search Results for "${q}"`;
+    content.innerHTML = '<div class="card">Searching...</div>';
+    try {
+      const data = await api(`admin/search?q=${encodeURIComponent(q)}`);
+      content.innerHTML = `
+        <div class="card" style="margin-bottom:18px;">
+          <h3>Registered Students (${data.students.length})</h3>
+          <table><thead><tr><th>Unique ID / Roll</th><th>Name</th><th>Email</th><th>Branch</th><th>Cohort</th><th>Status</th></tr></thead><tbody>
+            ${data.students.map((s) => `<tr><td><strong>${esc(s.student_id_number)}</strong></td><td>${esc(s.full_name)}</td><td>${esc(s.email)}</td><td>${esc(s.branch_name || 'Mirpur-14')}</td><td>${esc(s.department_code)} · ${esc(s.batch_code)}/${esc(s.section_code)}</td><td><span class="badge ${s.account_status === 'VERIFIED' ? 'badge-ok' : 'badge-warn'}">${esc(s.account_status)}</span></td></tr>`).join('') || '<tr><td colspan="6">No registered students matched</td></tr>'}
+          </tbody></table>
+        </div>
+        <div class="card" style="margin-bottom:18px;">
+          <h3>Pre-Registered Students (${data.preRegistered.length})</h3>
+          <table><thead><tr><th>Unique ID / Roll</th><th>Name</th><th>Phone</th><th>Branch</th><th>Cohort</th><th>Action</th></tr></thead><tbody>
+            ${data.preRegistered.map((p) => `<tr><td><strong>${esc(p.student_id_number)}</strong></td><td>${esc(p.full_name)}</td><td>${esc(p.phone || '-')}</td><td>${esc(p.branch_name || 'Mirpur-14')}</td><td>${esc(p.department_code)} · ${esc(p.batch_code)}/${esc(p.section_code)}</td><td>${p.claimed_by_user_id ? '<span class="badge badge-ok">Claimed</span>' : `<button class="btn btn-sm btn-primary" onclick="createAccountForPreReg('${esc(p.student_id_number)}','${esc(p.full_name)}')">Create Account</button>`}</td></tr>`).join('') || '<tr><td colspan="6">No pre-registered records matched</td></tr>'}
+          </tbody></table>
+        </div>
+        <div class="card">
+          <h3>Teachers (${data.teachers.length})</h3>
+          <table><thead><tr><th>Unique Teacher ID</th><th>Name</th><th>Email</th><th>Branch</th><th>Department</th><th>Status</th><th>Action</th></tr></thead><tbody>
+            ${data.teachers.map((t) => `<tr><td><strong>${esc(t.employee_code || '-')}</strong></td><td>${esc(t.full_name)}</td><td>${esc(t.email)}</td><td>${esc(t.branch_name || 'Mirpur-14')}</td><td>${esc(t.department_code)}</td><td><span class="badge ${t.account_status === 'VERIFIED' ? 'badge-ok' : 'badge-warn'}">${esc(t.account_status)}</span></td><td>${t.account_status === 'PENDING_VERIFICATION' ? `<button class="btn btn-sm btn-primary" onclick="decideTeacher('${t.id}','approve')">Confirm</button>` : '—'}</td></tr>`).join('') || '<tr><td colspan="7">No teachers matched</td></tr>'}
+          </tbody></table>
+        </div>`;
+    } catch (err) {
+      content.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+    }
+  });
+}
+
+window.toggleAcademicActive = async (entity, id, isActive) => {
+  try {
+    await api(`admin/academics/${entity}/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
+    loadTab('academics');
+  } catch (err) {
+    alert(err.message);
+  }
+};
+
+window.createAccountForPreReg = async (studentIdNumber, fullName) => {
+  SaicCore.openModal({
+    title: 'Create Verified Student Account',
+    subtitle: `${fullName} · ID: ${studentIdNumber}`,
+    size: 'sm',
+    bodyHtml: `
+      <div id="prereg-acc-msg"></div>
+      <form id="prereg-acc-form" style="display:grid;gap:12px;">
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Student Email (Gmail)</label>
+          <input type="email" name="email" required placeholder="student@gmail.com" />
+        </div>
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Initial Password</label>
+          <input type="password" name="password" minlength="8" required placeholder="Min 8 characters" />
+        </div>
+      </form>`,
+    footerHtml: `
+      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="submit" form="prereg-acc-form" class="btn btn-primary btn-sm">Create Account</button>
+    `,
+  });
+  document.getElementById('prereg-acc-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('prereg-acc-msg');
+    msg.innerHTML = '';
+    const fd = new FormData(e.target);
+    try {
+      await api('admin/students/create-account', {
+        method: 'POST',
+        body: JSON.stringify({
+          studentIdNumber,
+          email: String(fd.get('email') || '').trim(),
+          password: String(fd.get('password') || ''),
+        }),
+      });
+      SaicCore.closeModal();
+      SaicCore.toast(`Verified account created for ${fullName}!`);
+      loadTab('students');
+    } catch (err) {
+      msg.innerHTML = `<div class="alert alert-err" style="margin-bottom:10px;">${esc(err.message)}</div>`;
+    }
+  };
+};
+
+window.deletePreReg = async (id) => {
+  SaicCore.confirmModal({
+    title: 'Delete Pre-Registered Student',
+    message: 'Are you sure you want to permanently delete this pre-registered student record?',
+    confirmLabel: 'Delete Record',
+    danger: true,
+    onConfirm: async () => {
+      await api(`admin/students/pre-registered/${id}`, { method: 'DELETE' });
+      SaicCore.toast('Pre-registered record deleted.');
+      loadTab('students');
+    },
+  });
+};
+
+window.toggleGuideTeacher = async (teacherId, isGuideTeacher) => {
+  try {
+    await api(`admin/teachers/${teacherId}/guide-teacher`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isGuideTeacher }),
+    });
+    SaicCore.toast(isGuideTeacher ? 'Marked as Guide Teacher.' : 'Removed Guide Teacher role.');
+    loadTab('teachers');
+  } catch (err) {
+    SaicCore.toast(err.message, 'err');
+  }
+};
+
+window.assignOfferingsPrompt = async (teacherId, fullName) => {
+  SaicCore.openModal({
+    title: `Assign Subject Offerings`,
+    subtitle: `Teacher: ${fullName}`,
+    size: 'lg',
+    bodyHtml: '<div id="assign-off-wrap">Loading subject offerings...</div>',
+    footerHtml: `
+      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="submit" form="assign-off-form" class="btn btn-primary btn-sm">Save Assignments</button>
+    `,
+  });
+  try {
+    const acad = window._adminAcademicsCache || (await api('admin/academics/overview'));
+    const wrap = document.getElementById('assign-off-wrap');
+    if (!acad.offerings.length) {
+      wrap.innerHTML = '<div class="alert alert-err">No subject offerings exist yet. Create Subjects &amp; Subject Offerings in the Academics tab first.</div>';
+      return;
+    }
+    wrap.innerHTML = `
+      <div id="assign-off-msg"></div>
+      <form id="assign-off-form">
+        <div style="display:grid;gap:8px;max-height:360px;overflow:auto;padding-right:4px;">
+          ${acad.offerings.map((o) => `
+            <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--saic-border);border-radius:10px;cursor:pointer;">
+              <input type="checkbox" name="offeringId" value="${o.id}" style="width:auto;" />
+              <span><strong>${esc(o.subject_code)} ${esc(o.subject_name)}</strong> <span style="color:var(--saic-muted);font-size:12.5px;">(${esc(o.section_code)} · ${esc(o.term_name)})</span></span>
+            </label>
+          `).join('')}
+        </div>
+      </form>`;
+    document.getElementById('assign-off-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('assign-off-msg');
+      msg.innerHTML = '';
+      const subjectOfferingIds = [...e.target.querySelectorAll('input[name="offeringId"]:checked')].map((i) => i.value);
+      try {
+        await api(`admin/teachers/${teacherId}/assignments`, {
+          method: 'PUT',
+          body: JSON.stringify({ subjectOfferingIds }),
+        });
+        SaicCore.closeModal();
+        SaicCore.toast(`Assigned ${subjectOfferingIds.length} offering(s) to ${fullName}.`);
+        loadTab('teachers');
+      } catch (err) {
+        msg.innerHTML = `<div class="alert alert-err" style="margin-bottom:10px;">${esc(err.message)}</div>`;
+      }
+    };
+  } catch (err) {
+    const wrap = document.getElementById('assign-off-wrap');
+    if (wrap) wrap.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+  }
 };
 
 async function loadTab(tab) {
+  activeTab = tab;
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   content.innerHTML = '<div class="card">Loading...</div>';
   try {
@@ -378,7 +1694,9 @@ document.getElementById('logout-btn').addEventListener('click', async () => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken }),
   }).catch(() => {});
-  localStorage.clear();
+  localStorage.removeItem('saic_access_token');
+  localStorage.removeItem('saic_refresh_token');
+  localStorage.removeItem('saic_user');
   window.location.href = '/login';
 });
 
@@ -386,5 +1704,17 @@ const savedUser = JSON.parse(localStorage.getItem('saic_user') || 'null');
 if (savedUser) {
   userPill.textContent = `${savedUser.fullName} (${(savedUser.roles || []).join(', ')})`;
 }
+
+function applyAdminTheme(theme) {
+  const isDark = theme === 'dark';
+  document.body.classList.toggle('dark', isDark);
+  localStorage.setItem('saic_theme', isDark ? 'dark' : 'light');
+  const btn = document.getElementById('admin-theme-btn');
+  if (btn) btn.textContent = isDark ? 'Light' : 'Dark';
+}
+applyAdminTheme(localStorage.getItem('saic_theme') || 'light');
+document.getElementById('admin-theme-btn')?.addEventListener('click', () => {
+  applyAdminTheme(document.body.classList.contains('dark') ? 'light' : 'dark');
+});
 
 loadTab('dashboard');

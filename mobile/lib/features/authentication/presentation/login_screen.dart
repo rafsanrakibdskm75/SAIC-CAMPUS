@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/localization/locale_controller.dart';
+import '../../../core/network/api_error_helper.dart';
+import '../../../core/network/dio_client.dart';
+import '../../../core/security/biometric_auth_service.dart';
+import '../../../core/storage/secure_token_storage.dart';
+import '../../../core/widgets/saic_brand_logo.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../app/theme/saic_tokens.dart';
 import '../application/auth_controller.dart';
@@ -28,11 +34,74 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _isDemoEmail = false;
   bool _showPassword = false;
+  bool _rememberMe = true;
+  BiometricCredential? _savedBio;
+  String? _bioError;
 
   @override
   void initState() {
     super.initState();
     _emailController.addListener(_onEmailChanged);
+    _loadSavedSecurityPrefs();
+  }
+
+  Future<void> _loadSavedSecurityPrefs() async {
+    final bio = ref.read(biometricAuthServiceProvider);
+    final remembered = await bio.readRememberedEmail();
+    final cred = await bio.readBiometricCredential();
+    if (!mounted) return;
+    if (remembered != null &&
+        remembered.isNotEmpty &&
+        _emailController.text.isEmpty) {
+      _emailController.text = remembered;
+    }
+    if (cred != null) {
+      setState(() => _savedBio = cred);
+    }
+  }
+
+  Future<void> _loginWithFingerprint() async {
+    final cred = _savedBio;
+    if (cred == null) return;
+    setState(() => _bioError = null);
+    final bio = ref.read(biometricAuthServiceProvider);
+    final available = await bio.isBiometricAvailable();
+    if (available) {
+      final passed = await bio.authenticate(
+        reason: 'Verify your fingerprint to sign in to SAIC CAMPUS',
+      );
+      if (!passed) {
+        if (!mounted) return;
+        setState(() => _bioError = 'Fingerprint authentication cancelled.');
+        return;
+      }
+    }
+    try {
+      final res = await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/auth/biometric/login',
+            data: {'email': cred.email, 'biometricToken': cred.token},
+          );
+      final data = res.data?['data'] as Map<String, dynamic>?;
+      final access = data?['accessToken'] as String?;
+      final refresh = data?['refreshToken'] as String?;
+      if (access != null && refresh != null) {
+        await ref
+            .read(secureTokenStorageProvider)
+            .saveTokens(accessToken: access, refreshToken: refresh);
+        await ref.read(authControllerProvider.notifier).restoreSession();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _bioError = SaicApiError.message(
+          e,
+          fallback:
+              'Fingerprint login failed. Please sign in with your password.',
+        ),
+      );
+    }
   }
 
   void _onEmailChanged() {
@@ -52,6 +121,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    final bio = ref.read(biometricAuthServiceProvider);
+    unawaited(
+      bio.saveRememberedEmail(_rememberMe ? _emailController.text : null),
+    );
     await ref
         .read(authControllerProvider.notifier)
         .login(
@@ -126,8 +199,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 width: 48,
                                 height: 48,
                                 decoration: BoxDecoration(
-                                  color: SaicPalette.sageDark,
-                                  borderRadius: BorderRadius.circular(16),
+                                  borderRadius: BorderRadius.circular(14),
                                   boxShadow: [
                                     BoxShadow(
                                       color: SaicPalette.sageDark.withValues(
@@ -138,9 +210,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     ),
                                   ],
                                 ),
-                                child: const Icon(
-                                  Icons.school_rounded,
-                                  color: Colors.white,
+                                child: const SaicBrandLogo(
+                                  size: 48,
+                                  borderRadius: 14,
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -290,7 +362,67 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                         ),
                                       ),
                                     ],
-                                    SizedBox(height: isCompactHeight ? 16 : 22),
+                                    if (_bioError != null) ...[
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        _bioError!,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.error,
+                                        ),
+                                      ),
+                                    ],
+                                    Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 24,
+                                          height: 24,
+                                          child: Checkbox(
+                                            value: _rememberMe,
+                                            materialTapTargetSize:
+                                                MaterialTapTargetSize
+                                                    .shrinkWrap,
+                                            onChanged: (v) => setState(
+                                              () => _rememberMe = v ?? true,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Text(
+                                          'Remember me',
+                                          style: TextStyle(fontSize: 12.5),
+                                        ),
+                                        const Spacer(),
+                                        if (_savedBio != null)
+                                          TextButton.icon(
+                                            style: TextButton.styleFrom(
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                            ),
+                                            onPressed: authState.isBusy
+                                                ? null
+                                                : _loginWithFingerprint,
+                                            icon: const Icon(
+                                              Icons.fingerprint,
+                                              size: 18,
+                                            ),
+                                            label: const Text(
+                                              'Fingerprint',
+                                              style: TextStyle(fontSize: 12.5),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    SizedBox(height: isCompactHeight ? 8 : 14),
                                     FilledButton(
                                       onPressed: authState.isBusy
                                           ? null
@@ -311,7 +443,55 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           : () => context.go('/register'),
                                       child: Text(l10n.registerStudentLink),
                                     ),
-                                    SizedBox(height: isCompactHeight ? 8 : 16),
+                                    SizedBox(height: isCompactHeight ? 6 : 10),
+                                    Wrap(
+                                      alignment: WrapAlignment.spaceBetween,
+                                      spacing: 8,
+                                      runSpacing: 2,
+                                      children: [
+                                        TextButton(
+                                          style: TextButton.styleFrom(
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                          ),
+                                          onPressed: authState.isBusy
+                                              ? null
+                                              : () => context.go(
+                                                  '/register-teacher',
+                                                ),
+                                          child: const Text(
+                                            'Teacher Signup',
+                                            style: TextStyle(fontSize: 12.5),
+                                          ),
+                                        ),
+                                        TextButton(
+                                          style: TextButton.styleFrom(
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                          ),
+                                          onPressed: authState.isBusy
+                                              ? null
+                                              : () => context.go(
+                                                  '/forgot-password',
+                                                ),
+                                          child: const Text(
+                                            'Forgot Password?',
+                                            style: TextStyle(fontSize: 12.5),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    SizedBox(height: isCompactHeight ? 4 : 12),
                                     Text(
                                       '${l10n.defaultTimezoneLabel} (${AppConfig.defaultTimezone})',
                                       textAlign: TextAlign.center,

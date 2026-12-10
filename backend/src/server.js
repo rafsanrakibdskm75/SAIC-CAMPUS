@@ -9,8 +9,15 @@ const server = app.listen(env.PORT, env.HOST, () => {
   console.log(`[saic-campus] Server running on http://${env.HOST}:${env.PORT}`);
   console.log(`[saic-campus] Landing Page : http://localhost:${env.PORT}/`);
   console.log(`[saic-campus] Admin Portal : http://localhost:${env.PORT}/admin`);
+  console.log(`[saic-campus] Health Check : http://localhost:${env.PORT}/health`);
+  console.log(`[saic-campus] DNS Health   : http://localhost:${env.PORT}/health/dns`);
   console.log(`[saic-campus] REST API v1  : http://localhost:${env.PORT}/api/v1/health`);
 });
+
+// Explicit HTTP timeouts for reverse-proxy (LiteSpeed/Nginx/ALB) stability
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
+server.requestTimeout = 30_000;
 
 async function shutdown(signal) {
   console.log(`[saic-campus] Received ${signal}, shutting down gracefully...`);

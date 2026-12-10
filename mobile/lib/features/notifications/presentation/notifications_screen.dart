@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme/saic_tokens.dart';
 import '../../../core/network/dto/notification_dtos.dart';
 import '../../../core/widgets/saic_cards.dart';
+import '../../../core/widgets/saic_lazy_list.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/notifications_controller.dart';
@@ -99,7 +100,7 @@ class NotificationsScreen extends ConsumerWidget {
             await ref.read(notificationsListProvider.future);
           },
           child: listAsync.when(
-            loading: () => const SaicLoadingView(),
+            loading: () => const SaicSkeletonLoader(),
             error: (err, _) => ListView(
               children: [
                 SaicErrorState(
@@ -110,36 +111,32 @@ class NotificationsScreen extends ConsumerWidget {
               ],
             ),
             data: (data) {
-              if (data.items.isEmpty) {
-                return ListView(
-                  padding: const EdgeInsets.all(SaicSpacing.md),
-                  children: [
-                    SaicEmptyState(
-                      icon: Icons.notifications_none_outlined,
-                      title: l10n.notificationsEmptyTitle,
-                      description: l10n.notificationsEmptyBody,
-                    ),
-                  ],
-                );
-              }
-              return ListView.separated(
-                padding: const EdgeInsets.all(SaicSpacing.md),
-                itemCount: data.items.length + (data.isFromCache ? 1 : 0),
-                separatorBuilder: (context, index) =>
-                    const SizedBox(height: SaicSpacing.sm),
-                itemBuilder: (context, index) {
-                  if (data.isFromCache && index == 0) {
-                    return SaicSurfaceCard(
-                      child: Row(
-                        children: [
-                          Icon(Icons.cloud_off_outlined, color: scheme.primary),
-                          const SizedBox(width: SaicSpacing.sm),
-                          Expanded(child: Text(l10n.offlineCachedBanner)),
-                        ],
+              return SaicLazyListView<AppNotificationDto>(
+                items: data.items,
+                headerWidgets: [
+                  if (data.isFromCache)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: SaicSpacing.sm),
+                      child: SaicSurfaceCard(
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.cloud_off_outlined,
+                              color: scheme.primary,
+                            ),
+                            const SizedBox(width: SaicSpacing.sm),
+                            Expanded(child: Text(l10n.offlineCachedBanner)),
+                          ],
+                        ),
                       ),
-                    );
-                  }
-                  final item = data.items[data.isFromCache ? index - 1 : index];
+                    ),
+                ],
+                emptyWidget: SaicEmptyState(
+                  icon: Icons.notifications_none_outlined,
+                  title: l10n.notificationsEmptyTitle,
+                  description: l10n.notificationsEmptyBody,
+                ),
+                itemBuilder: (context, item, index) {
                   final formattedDate = DateFormat.yMMMd().add_jm().format(
                     item.createdAt.toLocal(),
                   );

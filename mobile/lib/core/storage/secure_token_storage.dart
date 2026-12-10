@@ -8,7 +8,7 @@ class SecureTokenStorage {
     : _storage =
           storage ??
           const FlutterSecureStorage(
-            aOptions: AndroidOptions(),
+            aOptions: AndroidOptions(resetOnError: true),
             iOptions: IOSOptions(
               accessibility: KeychainAccessibility.first_unlock_this_device,
             ),
@@ -16,6 +16,7 @@ class SecureTokenStorage {
 
   static const String _accessTokenKey = 'saic_access_token';
   static const String _refreshTokenKey = 'saic_refresh_token';
+  static const String _cachedUserKey = 'saic_cached_user_json';
 
   final FlutterSecureStorage _storage;
 
@@ -23,17 +24,28 @@ class SecureTokenStorage {
 
   Future<String?> readRefreshToken() => _storage.read(key: _refreshTokenKey);
 
+  Future<String?> readCachedUserJson() => _storage.read(key: _cachedUserKey);
+
+  Future<void> saveCachedUserJson(String userJson) async {
+    await _storage.write(key: _cachedUserKey, value: userJson);
+  }
+
   Future<void> saveTokens({
     required String accessToken,
     required String refreshToken,
   }) async {
-    await _storage.write(key: _accessTokenKey, value: accessToken);
-    await _storage.write(key: _refreshTokenKey, value: refreshToken);
+    await Future.wait<void>([
+      _storage.write(key: _accessTokenKey, value: accessToken),
+      _storage.write(key: _refreshTokenKey, value: refreshToken),
+    ]);
   }
 
   Future<void> clearTokens() async {
-    await _storage.delete(key: _accessTokenKey);
-    await _storage.delete(key: _refreshTokenKey);
+    await Future.wait<void>([
+      _storage.delete(key: _accessTokenKey),
+      _storage.delete(key: _refreshTokenKey),
+      _storage.delete(key: _cachedUserKey),
+    ]);
   }
 }
 

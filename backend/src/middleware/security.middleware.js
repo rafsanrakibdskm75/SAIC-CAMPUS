@@ -68,6 +68,9 @@ function inspectForAttackPayload(value, depth = 0) {
  * - Rejects obvious SQLi / XSS attack payloads in query & API body
  */
 export function securityShield(req, res, next) {
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+
   const ua = String(req.headers['user-agent'] || '');
   if (SCANNER_UA_REGEX.test(ua)) {
     return fail(res, 403, 'SECURITY_BLOCKED', 'Automated vulnerability scanner traffic is not permitted');
@@ -144,12 +147,12 @@ export const authLoginLimiter = rateLimit({
 
 export const authRecoveryLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 6,
+  max: 25,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
-    error: { code: 'TOO_MANY_ATTEMPTS', message: 'Too many recovery attempts. Please wait 15 minutes.' },
+    error: { code: 'TOO_MANY_ATTEMPTS', message: 'Too many recovery attempts from this network. Please wait a few minutes.' },
   },
 });
 
@@ -180,9 +183,105 @@ export function checkAccountLockout(email) {
 export function recordFailedLogin(email) {
   const key = `lockout:${email}`;
   const prev = cache.get(key) || { count: 0 };
-  cache.set(key, { count: prev.count + 1 }, LOCKOUT_MS);
+  const nextCount = prev.count + 1;
+  cache.set(key, { count: nextCount }, LOCKOUT_MS);
+  return { count: nextCount, justLocked: nextCount === MAX_FAILED_LOGINS };
 }
 
 export function clearFailedLogins(email) {
   cache.delete(`lockout:${email}`);
+}
+
+// Per-email OTP brute-force lockout (5 wrong 6-digit codes -> 15 min cooldown)
+const MAX_FAILED_OTP = 5;
+
+export function checkOtpLockout(email, purpose) {
+  const state = cache.get(`otp-lock:${purpose}:${email}`);
+  return Boolean(state && state.count >= MAX_FAILED_OTP);
+}
+
+export function recordFailedOtp(email, purpose) {
+  const key = `otp-lock:${purpose}:${email}`;
+  const prev = cache.get(key) || { count: 0 };
+  cache.set(key, { count: prev.count + 1 }, LOCKOUT_MS);
+}
+
+export function clearFailedOtp(email, purpose) {
+  cache.delete(`otp-lock:${purpose}:${email}`);
+}
+
+export function validatePasswordStrength(password) {
+  const pw = String(password || '');
+  if (pw.length < 8) {
+    return 'Password must be at least 8 characters long';
+  }
+  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) {
+    return 'Password must include at least one letter and one number';
+  }
+  return null;
+}
+
+// Per-email Forgot Password 30s resend cooldown + escalating temp bans (10m -> 20m -> 25m)
+const RESEND_COOLDOWN_MS = 30 * 1000;
+const ESCALATING_BAN_MINUTES = [10, 20, 25];
+
+export function checkRecoveryRequestGuard(email) {
+  const now = Date.now();
+  const state = cache.get(`rec-guard:${email}`) || {
+    attempts: 0,
+    strikes: 0,
+    lastSentAt: 0,
+    bannedUntil: 0,
+  };
+
+  if (state.bannedUntil > now) {
+    const remainingSec = Math.ceil((state.bannedUntil - now) / 1000);
+    const remainingMin = Math.ceil(remainingSec / 60);
+    return {
+      allowed: false,
+      code: 'TEMP_BANNED',
+      retryAfterSeconds: remainingSec,
+      message: `Too many reset code requests. Temporarily blocked for ${remainingMin} minute(s). Please try again later.`,
+    };
+  }
+
+  const sinceLast = now - state.lastSentAt;
+  if (state.lastSentAt > 0 && sinceLast < RESEND_COOLDOWN_MS) {
+    const waitSec = Math.ceil((RESEND_COOLDOWN_MS - sinceLast) / 1000);
+    return {
+      allowed: false,
+      code: 'COOLDOWN_ACTIVE',
+      retryAfterSeconds: waitSec,
+      message: `Please wait ${waitSec} second(s) before requesting a new code.`,
+    };
+  }
+
+  return { allowed: true };
+}
+
+export function recordRecoveryRequest(email) {
+  const now = Date.now();
+  const state = cache.get(`rec-guard:${email}`) || {
+    attempts: 0,
+    strikes: 0,
+    lastSentAt: 0,
+    bannedUntil: 0,
+  };
+
+  state.attempts += 1;
+  state.lastSentAt = now;
+
+  // Every 3 requests within the window triggers the next escalating temp ban: 10m -> 20m -> 25m
+  if (state.attempts >= 3) {
+    const banMinutes =
+      ESCALATING_BAN_MINUTES[Math.min(state.strikes, ESCALATING_BAN_MINUTES.length - 1)];
+    state.strikes += 1;
+    state.attempts = 0;
+    state.bannedUntil = now + banMinutes * 60 * 1000;
+    cache.set(`rec-guard:${email}`, state, 2 * 60 * 60 * 1000);
+    return { banned: true, banMinutes, retryAfterSeconds: banMinutes * 60 };
+  }
+
+  cache.set(`rec-guard:${email}`, state, 2 * 60 * 60 * 1000);
+  return { banned: false, cooldownSeconds: 30 };
 }
