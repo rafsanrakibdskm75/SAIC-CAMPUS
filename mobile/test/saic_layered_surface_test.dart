@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saic_campus/app/theme/saic_theme.dart';
+import 'package:saic_campus/app/theme/saic_tokens.dart';
 import 'package:saic_campus/core/widgets/saic_app_bar.dart';
 
 Widget _layeredPage({
@@ -36,6 +37,59 @@ Widget _layeredPage({
 
 void main() {
   setUp(() => SaicScrollMotion.progress.value = 0);
+
+  test('light and dark themes use the shared brand palette', () {
+    final light = SaicTheme.light().colorScheme;
+    final dark = SaicTheme.dark().colorScheme;
+
+    expect(light.primary, SaicPalette.brandGreen);
+    expect(light.secondary, SaicPalette.brandOrange);
+    expect(light.surface, SaicSurfaceColors.lightContent);
+    expect(dark.primary, SaicPalette.darkBlue);
+    expect(dark.secondary, SaicPalette.darkBlue);
+    expect(dark.surface, SaicSurfaceColors.darkContent);
+    expect(SaicSurfaceColors.darkPage, const Color(0xFF101318));
+  });
+
+  testWidgets('semantic warning and success colors adapt to dark mode', (
+    tester,
+  ) async {
+    late SaicToneColors warning;
+    late SaicToneColors success;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SaicTheme.light(),
+        home: Builder(
+          builder: (context) {
+            warning = SaicSemanticColors.resolve(context, SaicTone.warning);
+            success = SaicSemanticColors.resolve(context, SaicTone.success);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    expect(warning.foreground, const Color(0xFF894516));
+    expect(success.foreground, const Color(0xFF246139));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SaicTheme.light(),
+        darkTheme: SaicTheme.dark(),
+        themeMode: ThemeMode.dark,
+        home: Builder(
+          builder: (context) {
+            warning = SaicSemanticColors.resolve(context, SaicTone.warning);
+            success = SaicSemanticColors.resolve(context, SaicTone.success);
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(warning.foreground, const Color(0xFFFFBF7C));
+    expect(success.foreground, const Color(0xFF8BD3A3));
+  });
 
   testWidgets(
     'SafeArea and RefreshIndicator keep a full-height list viewport',

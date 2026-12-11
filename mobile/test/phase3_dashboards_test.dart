@@ -416,6 +416,23 @@ void main() {
         ),
       );
 
+      final dockRect = tester.getRect(find.byType(NavigationBar));
+      expect(dockRect.width, lessThan(tester.view.physicalSize.width));
+      expect(dockRect.bottom, closeTo(tester.view.physicalSize.height - 4, 1));
+
+      tester.view.viewPadding = const FakeViewPadding(bottom: 24);
+      tester.view.padding = const FakeViewPadding(bottom: 24);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetPadding);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byType(NavigationBar)).bottom,
+        closeTo(tester.view.physicalSize.height - 24, 1),
+      );
+      tester.view.viewPadding = FakeViewPadding.zero;
+      tester.view.padding = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+
       // Error state appears cleanly and Retry recovers real academic data
       expect(find.text('Temporary network error'), findsOneWidget);
       await tester.tap(find.text('Retry'));

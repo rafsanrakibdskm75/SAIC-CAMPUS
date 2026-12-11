@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/localization/locale_controller.dart';
@@ -11,6 +12,7 @@ import '../features/notifications/application/push_notification_service.dart';
 import '../l10n/app_localizations.dart';
 import 'router/app_router.dart';
 import 'theme/saic_theme.dart';
+import 'theme/saic_tokens.dart';
 import 'theme/theme_controller.dart';
 
 class SaicCampusApp extends ConsumerWidget {
@@ -55,9 +57,25 @@ class SaicCampusApp extends ConsumerWidget {
       ],
       routerConfig: router,
       builder: (context, child) {
-        return NotificationListener<ScrollNotification>(
-          onNotification: SaicScrollMotion.handle,
-          child: _SecurityGateOverlay(child: child ?? const SizedBox.shrink()),
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.light,
+            statusBarBrightness: Brightness.dark,
+            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarIconBrightness: isDark
+                ? Brightness.light
+                : Brightness.dark,
+            systemNavigationBarDividerColor: Colors.transparent,
+            systemNavigationBarContrastEnforced: false,
+          ),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: SaicScrollMotion.handle,
+            child: _SecurityGateOverlay(
+              child: child ?? const SizedBox.shrink(),
+            ),
+          ),
         );
       },
     );
@@ -143,17 +161,16 @@ class _SecurityGateOverlay extends ConsumerWidget {
     final authUser = ref.watch(authControllerProvider.select((s) => s.user));
     final isAdminBypass = authUser != null && authUser.isAdmin;
     if (maintenance != null && maintenance.enabled && !isAdminBypass) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final headerColor = isDark
+          ? SaicPalette.darkHeader
+          : SaicPalette.brandGreenDark;
+      final scheme = Theme.of(context).colorScheme;
       return Scaffold(
         body: Container(
           width: double.infinity,
           height: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF667C3B), Color(0xFF465728), Color(0xFF2F3C1A)],
-            ),
-          ),
+          color: headerColor,
           child: SafeArea(
             child: Center(
               child: Padding(
@@ -165,20 +182,20 @@ class _SecurityGateOverlay extends ConsumerWidget {
                       width: 80,
                       height: 80,
                       decoration: BoxDecoration(
-                        color: const Color(0x33FEC868),
+                        color: scheme.secondary.withValues(alpha: .16),
                         borderRadius: BorderRadius.circular(22),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.construction_rounded,
                         size: 42,
-                        color: Color(0xFFFEC868),
+                        color: scheme.secondary,
                       ),
                     ),
                     const SizedBox(height: 20),
-                    const Text(
+                    Text(
                       'SAIC CAMPUS',
                       style: TextStyle(
-                        color: Color(0xFFFEC868),
+                        color: scheme.secondary,
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 2.0,
@@ -198,8 +215,8 @@ class _SecurityGateOverlay extends ConsumerWidget {
                     Text(
                       maintenance.message,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Color(0xFFE2E8D5),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: .82),
                         fontSize: 15,
                         height: 1.5,
                       ),
@@ -207,8 +224,8 @@ class _SecurityGateOverlay extends ConsumerWidget {
                     const SizedBox(height: 28),
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFFEC868),
-                        foregroundColor: const Color(0xFF2F3C1A),
+                        backgroundColor: scheme.secondary,
+                        foregroundColor: SaicPalette.charcoal,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 24,
                           vertical: 12,

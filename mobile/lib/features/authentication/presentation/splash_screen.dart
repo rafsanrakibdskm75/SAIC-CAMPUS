@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme/saic_tokens.dart';
 import '../../../core/widgets/saic_brand_logo.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -37,17 +38,15 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final backgroundColor = isDark
+        ? SaicPalette.darkHeader
+        : SaicPalette.brandGreenDark;
     return Scaffold(
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF667C3B), Color(0xFF465728), Color(0xFF2F3C1A)],
-          ),
-        ),
+        color: backgroundColor,
         child: SafeArea(
           child: FadeTransition(
             opacity: _fade,
@@ -70,11 +69,11 @@ class _SplashScreenState extends State<SplashScreen>
                         ),
                       ],
                     ),
-                    child: const SaicBrandLogo(
+                    child: SaicBrandLogo(
                       size: 112,
                       borderRadius: 28,
-                      fallbackColor: Color(0xFF465728),
-                      fallbackIconColor: Color(0xFFFEC868),
+                      fallbackColor: backgroundColor,
+                      fallbackIconColor: SaicPalette.brandOrange,
                       fallbackIconSize: 56,
                     ),
                   ),
@@ -96,7 +95,7 @@ class _SplashScreenState extends State<SplashScreen>
                     'Saic Institute of Management & Technology\nMirpur-14, Dhaka',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: Color(0xFFE2E8D5),
+                      color: Colors.white,
                       fontSize: 13,
                       height: 1.45,
                       fontWeight: FontWeight.w500,
@@ -108,7 +107,7 @@ class _SplashScreenState extends State<SplashScreen>
                   width: 52,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEC868),
+                    color: SaicPalette.brandOrange,
                     borderRadius: BorderRadius.circular(99),
                   ),
                 ),

@@ -31,27 +31,51 @@ abstract final class SaicLayout {
   static const double dashboardHeader = 148;
   static const double compactHeader = 82;
   static const double pageMaxWidth = 1120;
-  static const double navigationDockHeight = 66;
+  static const double navigationDockHeight = 68;
+  static const double navigationDockGap = 4;
 }
 
 /// SAIC visual identity colors, kept here so every mobile module shares one palette.
 abstract final class SaicPalette {
-  static const sage = Color(0xFF8D9F5E);
-  static const sageDark = Color(0xFF65783D);
-  static const sageSoft = Color(0xFFE8EDDC);
-  static const yellow = Color(0xFFFEC868);
-  static const brown = Color(0xFF473C33);
-  static const mutedBrown = Color(0xFF756B61);
-  static const ivory = Color(0xFFFBF8ED);
-  static const softBorder = Color(0x1A473C33);
+  static const brandGreen = Color(0xFF216B45);
+  static const brandGreenDark = Color(0xFF194F35);
+  static const brandGreenSoft = Color(0xFFE6F2E9);
+  static const brandOrange = Color(0xFFF28A27);
+  static const charcoal = Color(0xFF202923);
+  static const neutralGray = Color(0xFF626C66);
+  static const lightBorder = Color(0xFFDCE4DE);
+  static const darkBlue = Color(0xFF67AFFF);
+  static const darkHeader = Color(0xFF142B45);
+  static const darkVector = Color(0xFF3C76A7);
+  static const lightVector = Color(0xFF86BD98);
+
+  // Legacy names remain aliases while screens migrate to semantic tokens.
+  static const sage = brandGreen;
+  static const sageDark = brandGreenDark;
+  static const sageSoft = brandGreenSoft;
+  static const yellow = brandOrange;
+  static const brown = charcoal;
+  static const mutedBrown = neutralGray;
+  static const ivory = Color(0xFFF8FAF8);
+  static const softBorder = lightBorder;
 }
 
 abstract final class SaicSurfaceColors {
-  static const lightPage = Color(0xFFF2F3EC);
+  static const lightPage = Color(0xFFF8FAF8);
   static const lightContent = Color(0xFFFFFFFF);
-  static const darkPage = Color(0xFF171A16);
-  static const darkContent = Color(0xFF222720);
-  static const darkElevated = Color(0xFF2A3028);
+  static const darkPage = Color(0xFF101318);
+  static const darkContent = Color(0xFF1B212A);
+  static const darkElevated = Color(0xFF252D38);
+}
+
+abstract final class SaicFeedbackColors {
+  static const passwordStrength = <Color>[
+    Color(0xFFB3261E),
+    Color(0xFFE36B22),
+    Color(0xFFCC7A16),
+    Color(0xFF5C8A45),
+    Color(0xFF267541),
+  ];
 }
 
 enum SaicTone { neutral, info, success, warning, danger }
@@ -80,49 +104,49 @@ abstract final class SaicSemanticColors {
         return SaicToneColors(
           background: isDark
               ? scheme.surfaceContainerHigh
-              : SaicPalette.sageSoft,
-          border: isDark ? scheme.outlineVariant : SaicPalette.softBorder,
-          foreground: isDark ? scheme.onSurface : SaicPalette.brown,
+              : const Color(0xFFF0F3F1),
+          border: isDark ? scheme.outlineVariant : SaicPalette.lightBorder,
+          foreground: isDark ? scheme.onSurface : SaicPalette.neutralGray,
         );
       case SaicTone.info:
         return SaicToneColors(
           background: isDark
-              ? const Color(0xFF0F2942)
-              : const Color(0xFFEFF6FF),
-          border: isDark ? const Color(0xFF1D4ED8) : const Color(0xFFBFDBFE),
+              ? const Color(0xFF172B43)
+              : const Color(0xFFEAF2FF),
+          border: isDark ? const Color(0xFF315F93) : const Color(0xFFBDD2F2),
           foreground: isDark
-              ? const Color(0xFF93C5FD)
-              : const Color(0xFF1E40AF),
+              ? const Color(0xFF9BC7FF)
+              : const Color(0xFF1E4E8C),
         );
       case SaicTone.success:
         return SaicToneColors(
           background: isDark
-              ? const Color(0xFF052E1C)
-              : const Color(0xFFECFDF5),
-          border: isDark ? const Color(0xFF047857) : const Color(0xFFA7F3D0),
+              ? const Color(0xFF143021)
+              : const Color(0xFFE7F4E9),
+          border: isDark ? const Color(0xFF397A52) : const Color(0xFFB5DAB9),
           foreground: isDark
-              ? const Color(0xFF6EE7B7)
-              : const Color(0xFF065F46),
+              ? const Color(0xFF8BD3A3)
+              : const Color(0xFF246139),
         );
       case SaicTone.warning:
         return SaicToneColors(
           background: isDark
-              ? const Color(0xFF3A2305)
-              : const Color(0xFFFFFBEB),
-          border: isDark ? const Color(0xFFB45309) : const Color(0xFFFDE68A),
+              ? const Color(0xFF3A2515)
+              : const Color(0xFFFFF1E2),
+          border: isDark ? const Color(0xFF9A5A24) : const Color(0xFFF2C18F),
           foreground: isDark
-              ? const Color(0xFFFCD34D)
-              : const Color(0xFF92400E),
+              ? const Color(0xFFFFBF7C)
+              : const Color(0xFF894516),
         );
       case SaicTone.danger:
         return SaicToneColors(
           background: isDark
-              ? const Color(0xFF3E1015)
-              : const Color(0xFFFEF2F2),
-          border: isDark ? const Color(0xFFB91C1C) : const Color(0xFFFECACA),
+              ? const Color(0xFF3B1D22)
+              : const Color(0xFFFDECEC),
+          border: isDark ? const Color(0xFF8B3D48) : const Color(0xFFF0B8BE),
           foreground: isDark
-              ? const Color(0xFFFCA5A5)
-              : const Color(0xFF991B1B),
+              ? const Color(0xFFFFA0AA)
+              : const Color(0xFF9F252D),
         );
     }
   }

@@ -206,6 +206,10 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
       return const Scaffold(body: Center(child: Text('Not signed in')));
     }
     final locked = u.idCardLocked;
+    final scheme = Theme.of(context).colorScheme;
+    final headerColor = Theme.of(context).brightness == Brightness.dark
+        ? SaicPalette.darkHeader
+        : SaicPalette.brandGreenDark;
     final dept = u.departmentCode != null
         ? '${u.departmentCode} - ${u.departmentName ?? ''}'
         : 'Not assigned';
@@ -236,18 +240,14 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(16),
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Color(0xFF3D4C22), Color(0xFF5E7337)],
-                        ),
-                      ),
+                        color: headerColor,
                       child: Column(
                         children: [
-                          const SaicBrandLogo(
+                            SaicBrandLogo(
                             size: 44,
                             borderRadius: 10,
-                            fallbackColor: Color(0xFF3D4C22),
-                            fallbackIconColor: Color(0xFFFEC868),
+                              fallbackColor: headerColor,
+                              fallbackIconColor: SaicPalette.brandOrange,
                             fallbackIconSize: 32,
                           ),
                           const SizedBox(height: 6),
@@ -264,7 +264,7 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                           Text(
                             '${u.branchName ?? 'Mirpur-14'} Campus · ${u.isTeacher ? 'FACULTY ID' : 'STUDENT ID'}',
                             style: const TextStyle(
-                              color: Color(0xFFFEC868),
+                                color: SaicPalette.brandOrange,
                               fontWeight: FontWeight.w600,
                               fontSize: 11,
                             ),
@@ -278,20 +278,22 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                         children: [
                           CircleAvatar(
                             radius: 44,
-                            backgroundColor: const Color(0xFF5E7337),
+                              backgroundColor: scheme.primaryContainer,
                             backgroundImage:
-                                (u.avatarUrl != null && u.avatarUrl!.isNotEmpty)
+                                  (u.avatarUrl != null &&
+                                      u.avatarUrl!.isNotEmpty)
                                 ? NetworkImage(u.avatarUrl!)
                                 : null,
-                            child: (u.avatarUrl == null || u.avatarUrl!.isEmpty)
+                              child:
+                                  (u.avatarUrl == null || u.avatarUrl!.isEmpty)
                                 ? Text(
                                     u.fullName.isNotEmpty
                                         ? u.fullName[0].toUpperCase()
                                         : 'S',
-                                    style: const TextStyle(
+                                      style: TextStyle(
                                       fontSize: 32,
                                       fontWeight: FontWeight.w800,
-                                      color: Colors.white,
+                                        color: scheme.onPrimaryContainer,
                                     ),
                                   )
                                 : null,
@@ -308,10 +310,10 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                           Text(
                             dept,
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
+                              style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF5E7337),
+                                color: scheme.primary,
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -327,7 +329,7 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                     ),
                     Container(
                       width: double.infinity,
-                      color: const Color(0xFF362E27),
+                        color: scheme.inverseSurface,
                       padding: const EdgeInsets.symmetric(
                         vertical: 8,
                         horizontal: 12,
@@ -337,8 +339,8 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                             ? '✓ Permanently Saved · Admin/Super Admin only to edit'
                             : 'Preview · Tap Save Permanently below to lock ID Card',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white70,
+                          style: TextStyle(
+                            color: scheme.onInverseSurface,
                           fontSize: 11,
                         ),
                       ),
@@ -398,7 +400,9 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                         .map(
                           (bg) => DropdownMenuItem(
                             value: bg,
-                            child: Text(bg.isEmpty ? 'Select Blood Group' : bg),
+                              child: Text(
+                                bg.isEmpty ? 'Select Blood Group' : bg,
+                              ),
                           ),
                         )
                         .toList(),
@@ -449,7 +453,10 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                       style: TextStyle(
                         color: _isError
                             ? Theme.of(context).colorScheme.error
-                            : Colors.green.shade700,
+                              : SaicSemanticColors.resolve(
+                                  context,
+                                  SaicTone.success,
+                                ).foreground,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -464,7 +471,7 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
             ),
           ),
         ],
-      )
+        ),
       ),
     );
   }
@@ -484,13 +491,19 @@ class _IdRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
+          Text(
+            label,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 13,
+            ),
+          ),
           Text(
             value,
             style: TextStyle(
               fontWeight: FontWeight.w700,
               fontSize: 13,
-              color: highlight ? const Color(0xFFB91C1C) : null,
+              color: highlight ? Theme.of(context).colorScheme.error : null,
             ),
           ),
         ],

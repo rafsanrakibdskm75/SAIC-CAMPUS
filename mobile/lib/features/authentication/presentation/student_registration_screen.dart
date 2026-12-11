@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme/saic_tokens.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/widgets/password_strength_indicator.dart';
 import '../../../l10n/app_localizations.dart';
@@ -188,8 +189,7 @@ class _StudentRegistrationScreenState
         setState(() {
           _isPreRegistered = false;
           _lookupError = true;
-          _lookupMessage =
-              'An account for this College Student ID / Roll already exists. Please Sign In instead.';
+          _lookupMessage = 'An account for this College Student ID / Roll already exists. Please Sign In instead.';
         });
         return;
       }
@@ -214,15 +214,13 @@ class _StudentRegistrationScreenState
           _sectionId = s['sectionId'] as String? ?? _sectionId;
           _validationError = null;
           _lookupError = false;
-          _lookupMessage =
-              'Student record found! Details auto-filled — just enter your Gmail/Email & Password to activate.';
+          _lookupMessage = 'Student record found! Details auto-filled — just enter your Gmail/Email & Password to activate.';
         });
       } else {
         setState(() {
           _isPreRegistered = false;
           _lookupError = false;
-          _lookupMessage =
-              'ID not pre-registered yet — please complete all fields and attach your College ID.';
+          _lookupMessage = 'ID not pre-registered yet — please complete all fields and attach your College ID.';
         });
       }
     } catch (_) {
@@ -285,6 +283,7 @@ class _StudentRegistrationScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final successColors = SaicSemanticColors.resolve(context, SaicTone.success);
     final authState = ref.watch(authControllerProvider);
     final catalog = _catalog;
 
@@ -378,10 +377,10 @@ class _StudentRegistrationScreenState
                           color: _lookupError
                               ? Theme.of(context).colorScheme.errorContainer
                               : _isPreRegistered
-                              ? Colors.green.withValues(alpha: 0.12)
-                              : Theme.of(
-                                  context,
-                                ).colorScheme.surfaceContainerHighest,
+                                ? successColors.background
+                                : Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -391,7 +390,7 @@ class _StudentRegistrationScreenState
                             color: _lookupError
                                 ? Theme.of(context).colorScheme.error
                                 : _isPreRegistered
-                                ? Colors.green.shade800
+                                  ? successColors.foreground
                                 : null,
                           ),
                         ),
@@ -406,7 +405,9 @@ class _StudentRegistrationScreenState
                         border: const OutlineInputBorder(),
                       ),
                     ),
-                    PasswordStrengthIndicator(controller: _passwordController),
+                      PasswordStrengthIndicator(
+                        controller: _passwordController,
+                      ),
                     const SizedBox(height: 12),
                     _buildSelector(
                       label: l10n.programLabel,
@@ -443,7 +444,8 @@ class _StudentRegistrationScreenState
                       items: catalog.departments
                           .where(
                             (d) =>
-                                _programId == null || d.programId == _programId,
+                                  _programId == null ||
+                                  d.programId == _programId,
                           )
                           .toList(),
                       onChanged: (next) {
@@ -500,7 +502,8 @@ class _StudentRegistrationScreenState
                       items: catalog.terms
                           .where(
                             (t) =>
-                                _sessionId == null || t.sessionId == _sessionId,
+                                  _sessionId == null ||
+                                  t.sessionId == _sessionId,
                           )
                           .toList(),
                       onChanged: (next) => setState(() => _termId = next),
@@ -575,7 +578,7 @@ class _StudentRegistrationScreenState
                   ],
                 ),
         ),
-      )
+        ),
       ),
     );
   }

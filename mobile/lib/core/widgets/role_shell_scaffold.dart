@@ -1,6 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme/saic_tokens.dart';
+
 class RoleDestination {
   const RoleDestination({
     required this.icon,
@@ -78,19 +80,35 @@ class RoleShellScaffold extends StatelessWidget {
           );
         }
 
+        final bottomSafeInset = MediaQuery.viewPaddingOf(context).bottom;
+        final dockClearance =
+            SaicLayout.navigationDockHeight +
+            (bottomSafeInset > SaicLayout.navigationDockGap
+                ? bottomSafeInset
+                : SaicLayout.navigationDockGap);
+
         return Scaffold(
-          body: navigationShell,
+          body: Padding(
+            padding: EdgeInsets.only(bottom: dockClearance),
+            child: navigationShell,
+          ),
           extendBody: true,
           bottomNavigationBar: SafeArea(
-            minimum: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-            child: Center(
+            minimum: const EdgeInsets.fromLTRB(
+              SaicSpacing.xl,
+              0,
+              SaicSpacing.xl,
+              SaicLayout.navigationDockGap,
+            ),
+            child: Align(
+              alignment: Alignment.bottomCenter,
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 520),
-                height: 68,
+                height: SaicLayout.navigationDockHeight,
                 decoration: BoxDecoration(
                   color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF2A3028)
-                      : Colors.white,
+                      ? SaicSurfaceColors.darkElevated
+                      : SaicSurfaceColors.lightContent,
                   borderRadius: BorderRadius.circular(36),
                   border: Border.all(
                     color: Theme.of(context).colorScheme.outlineVariant,
@@ -99,8 +117,8 @@ class RoleShellScaffold extends StatelessWidget {
                     BoxShadow(
                       color: Colors.black.withValues(
                         alpha: Theme.of(context).brightness == Brightness.dark
-                            ? .22
-                            : .10,
+                            ? .28
+                            : .12,
                       ),
                       blurRadius: 22,
                       offset: const Offset(0, 7),
@@ -108,7 +126,7 @@ class RoleShellScaffold extends StatelessWidget {
                   ],
                 ),
                 child: NavigationBar(
-                  height: 68,
+                  height: SaicLayout.navigationDockHeight,
                   backgroundColor: Colors.transparent,
                   surfaceTintColor: Colors.transparent,
                   elevation: 0,

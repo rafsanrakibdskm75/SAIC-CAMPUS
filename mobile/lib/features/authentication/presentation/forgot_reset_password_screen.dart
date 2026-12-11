@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme/saic_tokens.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/widgets/password_strength_indicator.dart';
 import '../../../core/widgets/saic_app_bar.dart';
@@ -172,7 +173,9 @@ class _ForgotResetPasswordScreenState
                 child: Text(
                   _cooldownSeconds > 0
                       ? 'Resend available in ${_cooldownSeconds >= 60 ? '${(_cooldownSeconds / 60).ceil()}m' : '${_cooldownSeconds}s'}'
-                      : (_codeSent ? 'Resend 6-Digit Code' : 'Send 6-Digit Code'),
+                        : (_codeSent
+                              ? 'Resend 6-Digit Code'
+                              : 'Send 6-Digit Code'),
                 ),
               ),
               if (_codeSent) ...[
@@ -190,7 +193,8 @@ class _ForgotResetPasswordScreenState
                   controller: _newPasswordController,
                   obscureText: true,
                   decoration: const InputDecoration(
-                    labelText: 'New Password (min 8 chars, letters + numbers)',
+                      labelText:
+                          'New Password (min 8 chars, letters + numbers)',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -208,7 +212,10 @@ class _ForgotResetPasswordScreenState
                   style: TextStyle(
                     color: _isError
                         ? Theme.of(context).colorScheme.error
-                        : Colors.green.shade700,
+                          : SaicSemanticColors.resolve(
+                              context,
+                              SaicTone.success,
+                            ).foreground,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -216,7 +223,7 @@ class _ForgotResetPasswordScreenState
             ],
           ),
         ),
-      )
+        ),
       ),
     );
   }

@@ -52,6 +52,7 @@ class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
         builder: (context, progress, _) => CustomPaint(
           painter: SaicHeaderVectorPainter(
             progress: progress,
+            dark: Theme.of(context).brightness == Brightness.dark,
             surfaceColor: Theme.of(context).colorScheme.surface,
           ),
           child: const SizedBox.expand(),
@@ -148,6 +149,7 @@ class SaicPageAppBar extends StatelessWidget implements PreferredSizeWidget {
         painter: SaicHeaderVectorPainter(
           compact: true,
           progress: progress,
+          dark: Theme.of(context).brightness == Brightness.dark,
           surfaceColor: Theme.of(context).colorScheme.surface,
         ),
         child: const SizedBox.expand(),
@@ -178,20 +180,23 @@ class SaicHeaderVectorPainter extends CustomPainter {
   const SaicHeaderVectorPainter({
     this.compact = false,
     this.progress = 0,
+    this.dark = false,
     required this.surfaceColor,
   });
 
   final bool compact;
   final double progress;
+  final bool dark;
   final Color surfaceColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final scale = compact ? .68 : 1.0;
     final overlap = 30.0 + progress * 18;
-    final sage = Paint()..color = const Color(0xFF809451).withValues(alpha: .5);
-    final yellow = Paint()
-      ..color = const Color(0xFFFEC868).withValues(alpha: .8);
+    final vector = Paint()
+      ..color = (dark ? SaicPalette.darkVector : SaicPalette.lightVector)
+          .withValues(alpha: .44);
+    final accent = Paint()..color = SaicPalette.brandOrange;
     final pale = Paint()..color = Colors.white.withValues(alpha: .08);
     canvas.save();
     canvas.translate(progress * 8, progress * -5);
@@ -210,16 +215,16 @@ class SaicHeaderVectorPainter extends CustomPainter {
       )
       ..lineTo(size.width, size.height)
       ..close();
-    canvas.drawPath(path, sage);
+    canvas.drawPath(path, vector);
     canvas.drawCircle(
       Offset(size.width * .94, size.height * .3),
       7 * scale,
-      yellow,
+      accent,
     );
     canvas.drawCircle(
       Offset(size.width * .73, size.height * .43),
       4 * scale,
-      yellow,
+      accent,
     );
     canvas.restore();
 
@@ -240,6 +245,7 @@ class SaicHeaderVectorPainter extends CustomPainter {
   bool shouldRepaint(covariant SaicHeaderVectorPainter oldDelegate) =>
       compact != oldDelegate.compact ||
       progress != oldDelegate.progress ||
+      dark != oldDelegate.dark ||
       surfaceColor != oldDelegate.surfaceColor;
 }
 

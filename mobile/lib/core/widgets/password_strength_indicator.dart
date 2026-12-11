@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme/saic_tokens.dart';
+
 class PasswordStrengthIndicator extends StatelessWidget {
   const PasswordStrengthIndicator({super.key, required this.controller});
 
@@ -12,7 +14,12 @@ class PasswordStrengthIndicator extends StatelessWidget {
     final hasUpper = RegExp(r'[A-Z]').hasMatch(pw);
     final hasDigit = RegExp(r'\d').hasMatch(pw);
     final hasSymbol = RegExp(r'[^A-Za-z0-9]').hasMatch(pw);
-    final kinds = [hasLower, hasUpper, hasDigit, hasSymbol].where((v) => v).length;
+    final kinds = [
+      hasLower,
+      hasUpper,
+      hasDigit,
+      hasSymbol,
+    ].where((v) => v).length;
 
     if (len < 6 || (len < 8 && kinds <= 1)) return 0; // Too Weak
     if (len < 8 || kinds <= 1) return 1; // Weak
@@ -33,14 +40,6 @@ class PasswordStrengthIndicator extends StatelessWidget {
     'Ultra Strong',
   ];
 
-  static const _colors = [
-    Color(0xFFDC2626),
-    Color(0xFFEA580C),
-    Color(0xFFD97706),
-    Color(0xFF5E7337),
-    Color(0xFF15803D),
-  ];
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<TextEditingValue>(
@@ -48,7 +47,7 @@ class PasswordStrengthIndicator extends StatelessWidget {
       builder: (context, value, _) {
         final idx = score(value.text);
         if (idx < 0) return const SizedBox.shrink();
-        final color = _colors[idx];
+        final color = SaicFeedbackColors.passwordStrength[idx];
         return Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Column(
@@ -62,7 +61,9 @@ class PasswordStrengthIndicator extends StatelessWidget {
                       height: 5,
                       margin: EdgeInsets.only(right: i < 4 ? 4 : 0),
                       decoration: BoxDecoration(
-                        color: i <= idx ? color : Colors.grey.shade300,
+                        color: i <= idx
+                            ? color
+                            : Theme.of(context).colorScheme.outlineVariant,
                         borderRadius: BorderRadius.circular(99),
                       ),
                     ),

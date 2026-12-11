@@ -139,6 +139,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final authState = ref.watch(authControllerProvider);
     final currentLocale = ref.watch(localeControllerProvider);
     final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenSize = MediaQuery.sizeOf(context);
     final isWide = screenSize.width >= 760;
     final isCompactHeight = screenSize.height < 700;
@@ -162,13 +164,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               borderRadius: const BorderRadius.vertical(
                 bottom: Radius.circular(34),
               ),
-              child: CustomPaint(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(
+                    color: isDark
+                        ? SaicPalette.darkHeader
+                        : SaicPalette.brandGreenDark,
+                  ),
+                  CustomPaint(
                 painter: SaicHeaderVectorPainter(
-                  surfaceColor: Theme.of(context).colorScheme.surface,
+                      dark: isDark,
+                      surfaceColor: colorScheme.surface,
                 ),
-                child: ColoredBox(
-                  color: Theme.of(context).colorScheme.primary,
                 ),
+                ],
               ),
             ),
           ),
@@ -201,8 +211,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   borderRadius: BorderRadius.circular(14),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: SaicPalette.sageDark.withValues(
-                                        alpha: .22,
+                                      color: colorScheme.primary.withValues(
+                                        alpha: .20,
                                       ),
                                       blurRadius: 20,
                                       offset: const Offset(0, 8),
@@ -223,13 +233,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     style: textTheme.titleSmall?.copyWith(
                                       letterSpacing: 1.6,
                                       fontWeight: FontWeight.w700,
-                                      color: SaicPalette.brown,
+                                      color: Colors.white,
                                     ),
                                   ),
                                   Text(
                                     'Academic portal',
                                     style: textTheme.bodySmall?.copyWith(
-                                      color: SaicPalette.mutedBrown,
+                                      color: Colors.white.withValues(
+                                        alpha: .82,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -244,14 +256,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   isWide && !isCompactHeight ? 32 : 20,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: .77),
+                                color: colorScheme.surface,
                                   borderRadius: BorderRadius.circular(28),
                                   border: Border.all(
-                                    color: Colors.white.withValues(alpha: .88),
+                                  color: colorScheme.outlineVariant,
                                   ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: SaicPalette.brown.withValues(
+                                    color: colorScheme.shadow.withValues(
                                         alpha: .09,
                                       ),
                                       blurRadius: 36,
@@ -260,8 +272,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ],
                                 ),
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
                                     Container(
                                       alignment: Alignment.center,
@@ -271,10 +282,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       child: Text(
                                         l10n.loginTitle,
                                         textAlign: TextAlign.center,
-                                        style: textTheme.headlineSmall
-                                            ?.copyWith(
+                                      style: textTheme.headlineSmall?.copyWith(
                                               fontWeight: FontWeight.w700,
-                                              color: SaicPalette.brown,
+                                        color: colorScheme.onSurface,
                                             ),
                                       ),
                                     ),
@@ -283,7 +293,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       l10n.loginSubtitle,
                                       textAlign: TextAlign.center,
                                       style: textTheme.bodyMedium?.copyWith(
-                                        color: SaicPalette.mutedBrown,
+                                      color: colorScheme.onSurfaceVariant,
                                       ),
                                     ),
                                     SizedBox(height: isCompactHeight ? 18 : 26),
@@ -326,8 +336,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                               ? 'Hide password'
                                               : 'Show password',
                                           onPressed: () => setState(
-                                            () =>
-                                                _showPassword = !_showPassword,
+                                          () => _showPassword = !_showPassword,
                                           ),
                                           icon: Icon(
                                             _showPassword
@@ -345,9 +354,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           color: Theme.of(context)
                                               .colorScheme
                                               .errorContainer,
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
+                                        borderRadius: BorderRadius.circular(12),
                                         ),
                                         child: Text(
                                           authState.errorMessage!,
@@ -365,9 +372,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                         _bioError!,
                                         style: TextStyle(
                                           fontSize: 12,
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.error,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .error,
                                         ),
                                       ),
                                     ],
@@ -379,8 +386,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           child: Checkbox(
                                             value: _rememberMe,
                                             materialTapTargetSize:
-                                                MaterialTapTargetSize
-                                                    .shrinkWrap,
+                                              MaterialTapTargetSize.shrinkWrap,
                                             onChanged: (v) => setState(
                                               () => _rememberMe = v ?? true,
                                             ),
@@ -396,11 +402,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           TextButton.icon(
                                             style: TextButton.styleFrom(
                                               minimumSize: Size.zero,
-                                              tapTargetSize:
-                                                  MaterialTapTargetSize
+                                            tapTargetSize: MaterialTapTargetSize
                                                       .shrinkWrap,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
+                                            padding: const EdgeInsets.symmetric(
                                                     horizontal: 6,
                                                     vertical: 2,
                                                   ),
@@ -449,8 +453,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                         TextButton(
                                           style: TextButton.styleFrom(
                                             minimumSize: Size.zero,
-                                            tapTargetSize: MaterialTapTargetSize
-                                                .shrinkWrap,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
                                             padding: const EdgeInsets.symmetric(
                                               horizontal: 6,
                                               vertical: 2,
@@ -469,8 +473,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                         TextButton(
                                           style: TextButton.styleFrom(
                                             minimumSize: Size.zero,
-                                            tapTargetSize: MaterialTapTargetSize
-                                                .shrinkWrap,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
                                             padding: const EdgeInsets.symmetric(
                                               horizontal: 6,
                                               vertical: 2,
@@ -493,7 +497,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       '${l10n.defaultTimezoneLabel} (${AppConfig.defaultTimezone})',
                                       textAlign: TextAlign.center,
                                       style: textTheme.labelSmall?.copyWith(
-                                        color: SaicPalette.mutedBrown,
+                                      color: colorScheme.onSurfaceVariant,
                                       ),
                                     ),
                                   ],
