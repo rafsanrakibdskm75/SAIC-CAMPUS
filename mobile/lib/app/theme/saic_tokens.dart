@@ -27,6 +27,13 @@ abstract final class SaicMotion {
   static const Duration entrance = Duration(milliseconds: 320);
 }
 
+abstract final class SaicLayout {
+  static const double dashboardHeader = 148;
+  static const double compactHeader = 82;
+  static const double pageMaxWidth = 1120;
+  static const double navigationDockHeight = 66;
+}
+
 /// SAIC visual identity colors, kept here so every mobile module shares one palette.
 abstract final class SaicPalette {
   static const sage = Color(0xFF8D9F5E);
@@ -37,6 +44,14 @@ abstract final class SaicPalette {
   static const mutedBrown = Color(0xFF756B61);
   static const ivory = Color(0xFFFBF8ED);
   static const softBorder = Color(0x1A473C33);
+}
+
+abstract final class SaicSurfaceColors {
+  static const lightPage = Color(0xFFF2F3EC);
+  static const lightContent = Color(0xFFFFFFFF);
+  static const darkPage = Color(0xFF171A16);
+  static const darkContent = Color(0xFF222720);
+  static const darkElevated = Color(0xFF2A3028);
 }
 
 enum SaicTone { neutral, info, success, warning, danger }

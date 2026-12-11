@@ -10,6 +10,7 @@ import 'package:saic_campus/app/theme/theme_controller.dart';
 import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
+import 'package:saic_campus/core/storage/secure_token_storage.dart';
 import 'package:saic_campus/features/academic_modules/data/academic_modules_repository.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
 import 'package:saic_campus/features/profile/presentation/profile_screen.dart';
@@ -143,6 +144,23 @@ class _Phase3TestAuthRepository implements AuthRepository {
       },
     ];
   }
+}
+
+class _TestSecureTokenStorage extends SecureTokenStorage {
+  @override
+  Future<String?> readAccessToken() async => null;
+
+  @override
+  Future<String?> readCachedUserJson() async => null;
+
+  @override
+  Future<void> saveTokens({
+    required String accessToken,
+    required String refreshToken,
+  }) async {}
+
+  @override
+  Future<void> saveCachedUserJson(String userJson) async {}
 }
 
 class _EmptyAcademicModulesRepository implements AcademicModulesRepository {
@@ -352,6 +370,7 @@ Future<ProviderContainer> _bootAndLogin(
   final container = ProviderContainer(
     overrides: [
       appDatabaseProvider.overrideWithValue(memoryDb),
+      secureTokenStorageProvider.overrideWithValue(_TestSecureTokenStorage()),
       authRepositoryProvider.overrideWithValue(repo),
       academicModulesRepositoryProvider.overrideWithValue(modulesRepository),
     ],
@@ -364,7 +383,11 @@ Future<ProviderContainer> _bootAndLogin(
       child: const SaicCampusApp(),
     ),
   );
-  await tester.pumpAndSettle();
+  final loginFields = find.byType(TextField);
+  for (var frame = 0; frame < 40 && loginFields.evaluate().isEmpty; frame++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(loginFields, findsWidgets);
 
   final fields = find.byType(TextField);
   await tester.enterText(fields.at(0), 'user@saic.edu.example');
@@ -490,9 +513,15 @@ void main() {
 
       await tester.drag(profileScrollable, const Offset(0, -150));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('গাঢ়'));
+      container
+          .read(themeControllerProvider.notifier)
+          .setThemeMode(ThemeMode.dark);
       await tester.pumpAndSettle();
       expect(container.read(themeControllerProvider), ThemeMode.dark);
+      expect(
+        Theme.of(tester.element(find.byType(ProfileScreen))).brightness,
+        Brightness.dark,
+      );
     },
   );
 

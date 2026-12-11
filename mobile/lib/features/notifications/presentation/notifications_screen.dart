@@ -11,6 +11,7 @@ import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/notifications_controller.dart';
 import '../data/notifications_repository.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key, required this.isTeacher});
@@ -67,7 +68,7 @@ class NotificationsScreen extends ConsumerWidget {
         : '/student/notifications/preferences';
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: SaicPageAppBar(
         title: Text(l10n.notificationsTitle),
         actions: [
           listAsync.maybeWhen(
@@ -92,7 +93,8 @@ class NotificationsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(notificationsListProvider);
@@ -208,6 +210,7 @@ class NotificationsScreen extends ConsumerWidget {
             },
           ),
         ),
+      )
       ),
     );
   }

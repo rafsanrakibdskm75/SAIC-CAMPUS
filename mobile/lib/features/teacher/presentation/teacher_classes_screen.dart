@@ -55,7 +55,8 @@ class TeacherClassesScreen extends ConsumerWidget {
         fullName: authState.user?.fullName,
         onProfilePressed: () => context.go('/teacher/profile'),
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () => ref.refresh(teacherAssignmentsProvider.future),
           child: assignmentsAsync.when(
@@ -146,6 +147,7 @@ class TeacherClassesScreen extends ConsumerWidget {
             ),
           ),
         ),
+      )
       ),
     );
   }

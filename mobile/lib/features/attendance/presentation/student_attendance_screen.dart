@@ -8,6 +8,7 @@ import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../authentication/application/auth_controller.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 final studentAttendanceProvider =
     FutureProvider<CachedResourceResult<StudentAttendanceSummaryDto>>((
@@ -28,8 +29,9 @@ class StudentAttendanceScreen extends ConsumerWidget {
     final attendanceAsync = ref.watch(studentAttendanceProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.attendanceOverviewTitle)),
-      body: SafeArea(
+      appBar: SaicPageAppBar(title: Text(l10n.attendanceOverviewTitle)),
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () => ref.refresh(studentAttendanceProvider.future),
           child: attendanceAsync.when(
@@ -137,6 +139,7 @@ class StudentAttendanceScreen extends ConsumerWidget {
             ),
           ),
         ),
+      )
       ),
     );
   }

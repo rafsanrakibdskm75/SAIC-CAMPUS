@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../../../core/widgets/password_strength_indicator.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 class ForgotResetPasswordScreen extends ConsumerStatefulWidget {
   const ForgotResetPasswordScreen({super.key});
@@ -139,14 +140,15 @@ class _ForgotResetPasswordScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: SaicPageAppBar(
         title: const Text('Reset Password'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/login'),
         ),
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -214,6 +216,7 @@ class _ForgotResetPasswordScreenState
             ],
           ),
         ),
+      )
       ),
     );
   }

@@ -16,12 +16,12 @@ void main() {
   group('AppConfig.apiBaseUrl', () {
     test('defaults to production API URL on iOS', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      expect(AppConfig.apiBaseUrl, 'https://simtcampus.freehosting.dev/api/v1');
+      expect(AppConfig.apiBaseUrl, 'https://server.mytsbd.top/api/v1');
     });
 
     test('defaults to production API URL on Android', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      expect(AppConfig.apiBaseUrl, 'https://simtcampus.freehosting.dev/api/v1');
+      expect(AppConfig.apiBaseUrl, 'https://server.mytsbd.top/api/v1');
     });
   });
 

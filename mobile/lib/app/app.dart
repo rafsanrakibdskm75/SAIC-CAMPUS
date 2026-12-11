@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/localization/locale_controller.dart';
 import '../core/network/dio_client.dart';
 import '../core/security/app_security_service.dart';
+import '../core/widgets/saic_app_bar.dart';
 import '../features/authentication/application/auth_controller.dart';
 import '../features/notifications/application/notifications_controller.dart';
 import '../features/notifications/application/push_notification_service.dart';
@@ -54,17 +55,17 @@ class SaicCampusApp extends ConsumerWidget {
       ],
       routerConfig: router,
       builder: (context, child) {
-        return _SecurityGateOverlay(child: child ?? const SizedBox.shrink());
+        return NotificationListener<ScrollNotification>(
+          onNotification: SaicScrollMotion.handle,
+          child: _SecurityGateOverlay(child: child ?? const SizedBox.shrink()),
+        );
       },
     );
   }
 }
 
 class MaintenanceStatus {
-  const MaintenanceStatus({
-    required this.enabled,
-    required this.message,
-  });
+  const MaintenanceStatus({required this.enabled, required this.message});
 
   final bool enabled;
   final String message;
@@ -85,9 +86,7 @@ final maintenanceStatusProvider = FutureProvider<MaintenanceStatus>((
     if (data != null && data['maintenanceMode'] == true) {
       return MaintenanceStatus(
         enabled: true,
-        message:
-            (data['maintenanceMessage'] as String?) ??
-            'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.',
+        message: (data['maintenanceMessage'] as String?) ?? 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.',
       );
     }
   } catch (_) {
@@ -122,9 +121,8 @@ class _SecurityGateOverlay extends ConsumerWidget {
                   Text(
                     'Security Integrity Check Failed',
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -216,7 +214,8 @@ class _SecurityGateOverlay extends ConsumerWidget {
                           vertical: 12,
                         ),
                       ),
-                      onPressed: () => ref.invalidate(maintenanceStatusProvider),
+                      onPressed: () =>
+                          ref.invalidate(maintenanceStatusProvider),
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text(
                         'Check Again',

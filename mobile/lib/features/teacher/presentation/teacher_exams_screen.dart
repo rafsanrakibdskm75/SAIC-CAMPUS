@@ -7,6 +7,7 @@ import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../authentication/application/auth_controller.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 final teacherExamsProvider = FutureProvider<List<Map<String, dynamic>>>((
   ref,
@@ -141,8 +142,9 @@ class TeacherExamsScreen extends ConsumerWidget {
     final examsAsync = ref.watch(teacherExamsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.enterMarksButton)),
-      body: SafeArea(
+      appBar: SaicPageAppBar(title: Text(l10n.enterMarksButton)),
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () => ref.refresh(teacherExamsProvider.future),
           child: examsAsync.when(
@@ -223,6 +225,7 @@ class TeacherExamsScreen extends ConsumerWidget {
             ),
           ),
         ),
+      )
       ),
     );
   }

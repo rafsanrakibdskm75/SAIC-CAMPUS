@@ -9,6 +9,7 @@ import 'package:saic_campus/app/app.dart';
 import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
+import 'package:saic_campus/core/storage/secure_token_storage.dart';
 import 'package:saic_campus/features/academic_modules/data/academic_modules_repository.dart';
 import 'package:saic_campus/features/academic_modules/presentation/document_file_picker.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
@@ -136,6 +137,23 @@ class _Phase456AuthRepository implements AuthRepository {
       },
     ];
   }
+}
+
+class _TestSecureTokenStorage extends SecureTokenStorage {
+  @override
+  Future<String?> readAccessToken() async => null;
+
+  @override
+  Future<String?> readCachedUserJson() async => null;
+
+  @override
+  Future<void> saveTokens({
+    required String accessToken,
+    required String refreshToken,
+  }) async {}
+
+  @override
+  Future<void> saveCachedUserJson(String userJson) async {}
 }
 
 class _Phase456ModulesRepository implements AcademicModulesRepository {
@@ -587,6 +605,7 @@ Future<void> _bootPhase456App(
   final container = ProviderContainer(
     overrides: [
       appDatabaseProvider.overrideWithValue(memoryDb),
+      secureTokenStorageProvider.overrideWithValue(_TestSecureTokenStorage()),
       authRepositoryProvider.overrideWithValue(
         _Phase456AuthRepository(isTeacher: isTeacher),
       ),
@@ -603,7 +622,11 @@ Future<void> _bootPhase456App(
       child: const SaicCampusApp(),
     ),
   );
-  await tester.pumpAndSettle();
+  final loginFields = find.byType(TextField);
+  for (var frame = 0; frame < 40 && loginFields.evaluate().isEmpty; frame++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(loginFields, findsWidgets);
 
   final fields = find.byType(TextField);
   await tester.enterText(fields.at(0), 'user@saic.edu.example');

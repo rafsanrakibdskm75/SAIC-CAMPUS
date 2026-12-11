@@ -263,7 +263,7 @@ class _SaicLazyListViewState<T> extends State<SaicLazyListView<T>> {
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: widget.padding,
-      cacheExtent: 360,
+      scrollCacheExtent: const ScrollCacheExtent.pixels(360),
       itemCount: totalCount,
       itemBuilder: (context, index) {
         if (index < headerCount) {

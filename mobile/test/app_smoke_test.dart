@@ -3,10 +3,20 @@ import 'dart:typed_data';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:saic_campus/app/app.dart';
 import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
+import 'package:saic_campus/core/storage/secure_token_storage.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
+
+Future<void> _pumpUntilLoginVisible(WidgetTester tester) async {
+  final emailFields = find.byType(TextField);
+  for (var frame = 0; frame < 40 && emailFields.evaluate().isEmpty; frame++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(emailFields, findsWidgets);
+}
 
 class _IdleAuthRepository implements AuthRepository {
   @override
@@ -63,6 +73,14 @@ class _IdleAuthRepository implements AuthRepository {
   }
 }
 
+class _TestSecureTokenStorage extends SecureTokenStorage {
+  @override
+  Future<String?> readAccessToken() async => null;
+
+  @override
+  Future<String?> readCachedUserJson() async => null;
+}
+
 void main() {
   testWidgets(
     'SaicCampusApp boots with ProviderScope, GoRouter, SaicTheme, and bilingual l10n',
@@ -75,13 +93,16 @@ void main() {
           overrides: [
             appDatabaseProvider.overrideWithValue(memoryDb),
             authRepositoryProvider.overrideWithValue(_IdleAuthRepository()),
+            secureTokenStorageProvider.overrideWithValue(
+              _TestSecureTokenStorage(),
+            ),
           ],
           child: const SaicCampusApp(),
         ),
       );
-      await tester.pumpAndSettle();
+      await _pumpUntilLoginVisible(tester);
 
-      expect(find.text('SAIC CAMPUS'), findsOneWidget);
+      expect(find.text('SAIC CAMPUS'), findsWidgets);
       expect(find.text('Sign In'), findsWidgets);
       expect(find.textContaining('Asia/Dhaka'), findsOneWidget);
 

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/messages_repository.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 class MessagesScreen extends ConsumerStatefulWidget {
   const MessagesScreen({super.key});
@@ -110,7 +111,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   Widget build(BuildContext context) {
     final peer = _selectedContact;
     return Scaffold(
-      appBar: AppBar(
+      appBar: SaicPageAppBar(
         title: Text(peer == null ? 'Campus Messages' : peer.fullName),
         leading: peer != null
             ? IconButton(
@@ -130,7 +131,9 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
           ),
         ],
       ),
-      body: peer == null ? _buildContactsView() : _buildThreadView(),
+      body: SaicLayeredBody(
+        child: peer == null ? _buildContactsView() : _buildThreadView()
+      ),
     );
   }
 

@@ -105,7 +105,8 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
             : () => context.go('/student/notices'),
         onProfilePressed: () => context.go(profileRoute),
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () => widget.isTeacher
               ? ref.refresh(teacherRoutineProvider.future)
@@ -438,6 +439,7 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
             ],
           ),
         ),
+      )
       ),
     );
   }

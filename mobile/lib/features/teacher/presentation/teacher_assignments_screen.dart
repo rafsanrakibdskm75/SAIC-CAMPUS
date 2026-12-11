@@ -13,6 +13,7 @@ import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../academic_modules/presentation/document_file_picker.dart';
 import '../../authentication/application/auth_controller.dart';
 import 'teacher_home_screen.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 final teacherAssignmentsListProvider =
     FutureProvider<List<Map<String, dynamic>>>((ref) async {
@@ -587,7 +588,7 @@ class TeacherAssignmentsScreen extends ConsumerWidget {
     final assignmentsAsync = ref.watch(teacherAssignmentsListProvider);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: SaicPageAppBar(
         title: Text(l10n.teacherAssignmentsTitle),
         actions: [
           offeringsAsync.maybeWhen(
@@ -603,7 +604,8 @@ class TeacherAssignmentsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(teacherAssignmentsListProvider);
@@ -742,6 +744,7 @@ class TeacherAssignmentsScreen extends ConsumerWidget {
             ),
           ),
         ),
+      )
       ),
     );
   }

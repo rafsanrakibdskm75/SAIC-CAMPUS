@@ -104,17 +104,12 @@ class _SplashScreenState extends State<SplashScreen>
                   ),
                 ),
                 const Spacer(),
-                const SizedBox(
-                  width: 140,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.all(Radius.circular(99)),
-                    child: LinearProgressIndicator(
-                      minHeight: 4,
-                      backgroundColor: Color(0x33FFFFFF),
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        Color(0xFFFEC868),
-                      ),
-                    ),
+                Container(
+                  width: 52,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEC868),
+                    borderRadius: BorderRadius.circular(99),
                   ),
                 ),
                 const SizedBox(height: 36),

@@ -9,6 +9,7 @@ import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../authentication/application/auth_controller.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 final studentTeacherDirectoryProvider =
     FutureProvider<List<TeacherDirectoryItemDto>>((ref) async {
@@ -34,8 +35,9 @@ class _TeacherDirectoryScreenState
     final teachersAsync = ref.watch(studentTeacherDirectoryProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.teacherDirectoryTitle)),
-      body: SafeArea(
+      appBar: SaicPageAppBar(title: Text(l10n.teacherDirectoryTitle)),
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: Column(
           children: [
             Padding(
@@ -158,6 +160,7 @@ class _TeacherDirectoryScreenState
             ),
           ],
         ),
+      )
       ),
     );
   }

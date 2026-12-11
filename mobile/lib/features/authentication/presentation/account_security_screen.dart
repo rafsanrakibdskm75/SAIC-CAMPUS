@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/security/biometric_auth_service.dart';
 import '../application/auth_controller.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 class AccountSecurityScreen extends ConsumerStatefulWidget {
   const AccountSecurityScreen({super.key});
@@ -204,8 +205,9 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
   Widget build(BuildContext context) {
     final email = ref.watch(authControllerProvider).user?.email ?? '';
     return Scaffold(
-      appBar: AppBar(title: const Text('Security & Email Verification')),
-      body: ListView(
+      appBar: const SaicPageAppBar(title: Text('Security & Email Verification')),
+      body: SaicLayeredBody(
+        child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Card(
@@ -334,6 +336,7 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
             ),
           ),
         ],
+      )
       ),
     );
   }

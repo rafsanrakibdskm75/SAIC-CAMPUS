@@ -83,7 +83,8 @@ class StudentHomeScreen extends ConsumerWidget {
         onNotificationsPressed: () => context.push('/student/notifications'),
         onProfilePressed: () => context.go('/student/profile'),
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(studentOverviewProvider);
@@ -538,6 +539,7 @@ class StudentHomeScreen extends ConsumerWidget {
             ],
           ),
         ),
+      )
       ),
     );
   }

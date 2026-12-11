@@ -67,7 +67,8 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
         onNotificationsPressed: () => context.go('/student/notices'),
         onProfilePressed: () => context.go('/student/profile'),
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(studentOverviewProvider);
@@ -288,6 +289,7 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
             ),
           ),
         ),
+      )
       ),
     );
   }

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +11,7 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/security/biometric_auth_service.dart';
 import '../../../core/storage/secure_token_storage.dart';
 import '../../../core/widgets/saic_brand_logo.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../app/theme/saic_tokens.dart';
 import '../application/auth_controller.dart';
@@ -146,31 +146,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFFFBF8ED), Color(0xFFF4F1E6)],
+          Positioned.fill(
+            child: ColoredBox(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? SaicSurfaceColors.darkPage
+                  : SaicSurfaceColors.lightPage,
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 190,
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(34),
+              ),
+              child: CustomPaint(
+                painter: SaicHeaderVectorPainter(
+                  surfaceColor: Theme.of(context).colorScheme.surface,
+                ),
+                child: ColoredBox(
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            top: -90,
-            left: -70,
-            child: _GlowOrb(
-              color: SaicPalette.sage.withValues(alpha: .15),
-              size: 260,
-            ),
-          ),
-          Positioned(
-            bottom: -100,
-            right: -75,
-            child: _GlowOrb(
-              color: SaicPalette.yellow.withValues(alpha: .22),
-              size: 300,
             ),
           ),
           SafeArea(
@@ -240,9 +239,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           SizedBox(height: isCompactHeight ? 16 : 30),
                           ClipRRect(
                             borderRadius: BorderRadius.circular(28),
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                              child: Container(
+                            child: Container(
                                 padding: EdgeInsets.all(
                                   isWide && !isCompactHeight ? 32 : 20,
                                 ),
@@ -501,7 +498,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     ),
                                   ],
                                 ),
-                              ),
                             ),
                           ),
                           SizedBox(height: isCompactHeight ? 10 : 20),
@@ -537,21 +533,4 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ),
     );
   }
-}
-
-class _GlowOrb extends StatelessWidget {
-  const _GlowOrb({required this.color, required this.size});
-
-  final Color color;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => ImageFiltered(
-    imageFilter: ImageFilter.blur(sigmaX: 35, sigmaY: 35),
-    child: Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    ),
-  );
 }

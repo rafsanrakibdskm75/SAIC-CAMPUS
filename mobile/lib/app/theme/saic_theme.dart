@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'saic_tokens.dart';
@@ -15,7 +16,7 @@ abstract final class SaicTheme {
           onPrimaryContainer: SaicPalette.brown,
           secondary: SaicPalette.yellow,
           onSecondary: SaicPalette.brown,
-          surface: Colors.white,
+          surface: SaicSurfaceColors.lightContent,
           onSurface: SaicPalette.brown,
           onSurfaceVariant: SaicPalette.mutedBrown,
           outline: const Color(0x33756B61),
@@ -25,22 +26,27 @@ abstract final class SaicTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: SaicPalette.ivory,
-      appBarTheme: AppBarTheme(
-        backgroundColor: SaicPalette.ivory.withValues(alpha: .92),
-        foregroundColor: SaicPalette.brown,
+      scaffoldBackgroundColor: SaicSurfaceColors.lightPage,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: SaicPalette.sageDark,
+        foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: const TextStyle(
-          color: SaicPalette.brown,
+        toolbarHeight: SaicLayout.compactHeader,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+        ),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        titleTextStyle: TextStyle(
+          color: Colors.white,
           fontSize: 18,
           fontWeight: FontWeight.w600,
         ),
       ),
       cardTheme: CardThemeData(
-        color: Colors.white.withValues(alpha: .9),
+        color: SaicSurfaceColors.lightContent,
         surfaceTintColor: Colors.transparent,
         elevation: 1,
         shadowColor: SaicPalette.brown.withValues(alpha: .06),
@@ -52,7 +58,7 @@ abstract final class SaicTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white.withValues(alpha: .9),
+        fillColor: SaicSurfaceColors.lightContent,
         labelStyle: const TextStyle(color: SaicPalette.mutedBrown),
         hintStyle: const TextStyle(color: Color(0xFF9A9085)),
         border: OutlineInputBorder(
@@ -91,9 +97,9 @@ abstract final class SaicTheme {
           ),
         ),
       ),
-      navigationBarTheme: NavigationBarThemeData(
+      navigationBarTheme: const NavigationBarThemeData(
         elevation: 0,
-        backgroundColor: Colors.white.withValues(alpha: .96),
+        backgroundColor: SaicSurfaceColors.lightContent,
         indicatorColor: SaicPalette.sageSoft,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),
@@ -123,7 +129,7 @@ abstract final class SaicTheme {
           onPrimaryContainer: const Color(0xFFE3EDC9),
           secondary: SaicPalette.yellow,
           onSecondary: SaicPalette.brown,
-          surface: const Color(0xFF29251F),
+          surface: SaicSurfaceColors.darkContent,
           onSurface: const Color(0xFFF7F2E8),
           onSurfaceVariant: const Color(0xFFC4B9AA),
           outlineVariant: const Color(0xFF51483E),
@@ -132,12 +138,17 @@ abstract final class SaicTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: const Color(0xFF211E19),
+      scaffoldBackgroundColor: SaicSurfaceColors.darkPage,
       appBarTheme: AppBarTheme(
-        backgroundColor: const Color(0xFF29251F),
+        backgroundColor: const Color(0xFF35452A),
         foregroundColor: colorScheme.onSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        toolbarHeight: SaicLayout.compactHeader,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+        ),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
       ),
       cardTheme: CardThemeData(
         color: colorScheme.surface,
@@ -170,7 +181,7 @@ abstract final class SaicTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         elevation: 0,
-        backgroundColor: colorScheme.surface,
+        backgroundColor: SaicSurfaceColors.darkPage,
         indicatorColor: colorScheme.primaryContainer,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),

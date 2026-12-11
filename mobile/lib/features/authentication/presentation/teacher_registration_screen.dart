@@ -7,6 +7,7 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/widgets/password_strength_indicator.dart';
 import '../data/auth_repository.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 class TeacherRegistrationScreen extends ConsumerStatefulWidget {
   const TeacherRegistrationScreen({super.key});
@@ -128,14 +129,15 @@ class _TeacherRegistrationScreenState
   Widget build(BuildContext context) {
     final catalog = _catalog;
     return Scaffold(
-      appBar: AppBar(
+      appBar: SaicPageAppBar(
         title: const Text('Teacher Registration'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/login'),
         ),
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: _assignedTeacherId != null
@@ -312,6 +314,7 @@ class _TeacherRegistrationScreenState
                   ],
                 ),
         ),
+      )
       ),
     );
   }

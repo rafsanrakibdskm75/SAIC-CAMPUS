@@ -8,6 +8,7 @@ import '../../../l10n/app_localizations.dart';
 import '../application/auth_controller.dart';
 import '../data/auth_repository.dart';
 import 'college_id_picker.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 class StudentRegistrationScreen extends ConsumerStatefulWidget {
   const StudentRegistrationScreen({super.key});
@@ -288,14 +289,15 @@ class _StudentRegistrationScreenState
     final catalog = _catalog;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: SaicPageAppBar(
         title: Text(l10n.registrationTitle),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/login'),
         ),
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: catalog == null
@@ -573,6 +575,7 @@ class _StudentRegistrationScreenState
                   ],
                 ),
         ),
+      )
       ),
     );
   }

@@ -9,6 +9,7 @@ import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../authentication/application/auth_controller.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 final studentExamScheduleProvider =
     FutureProvider<List<StudentExamScheduleDto>>((ref) async {
@@ -25,8 +26,9 @@ class StudentExamScheduleScreen extends ConsumerWidget {
     final examsAsync = ref.watch(studentExamScheduleProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.examScheduleTitle)),
-      body: SafeArea(
+      appBar: SaicPageAppBar(title: Text(l10n.examScheduleTitle)),
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () => ref.refresh(studentExamScheduleProvider.future),
           child: examsAsync.when(
@@ -118,6 +120,7 @@ class StudentExamScheduleScreen extends ConsumerWidget {
             ),
           ),
         ),
+      )
       ),
     );
   }

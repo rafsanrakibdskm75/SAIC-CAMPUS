@@ -9,6 +9,7 @@ import '../../../l10n/app_localizations.dart';
 import '../application/notifications_controller.dart';
 import '../application/push_notification_service.dart';
 import '../data/notifications_repository.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 class NotificationPreferencesScreen extends ConsumerStatefulWidget {
   const NotificationPreferencesScreen({super.key});
@@ -77,7 +78,7 @@ class _NotificationPreferencesScreenState
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: SaicPageAppBar(
         title: Text(l10n.notificationPreferencesTitle),
         actions: [
           if (_saving)
@@ -93,7 +94,8 @@ class _NotificationPreferencesScreenState
             ),
         ],
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: prefsAsync.when(
           loading: () => const SaicLoadingView(),
           error: (err, _) => SaicErrorState(
@@ -188,6 +190,7 @@ class _NotificationPreferencesScreenState
             );
           },
         ),
+      )
       ),
     );
   }

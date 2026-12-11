@@ -140,11 +140,13 @@ class NoticesScreen extends ConsumerWidget {
         onProfilePressed: () =>
             context.go(isTeacher ? '/teacher/profile' : '/student/profile'),
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(unreadNotificationCountProvider);
-            await ref.refresh(activeProvider.future);
+            ref.invalidate(activeProvider);
+            await ref.read(activeProvider.future);
           },
           child: noticesAsync.when(
             data: (result) {
@@ -244,6 +246,7 @@ class NoticesScreen extends ConsumerWidget {
             ),
           ),
         ),
+      )
       ),
     );
   }

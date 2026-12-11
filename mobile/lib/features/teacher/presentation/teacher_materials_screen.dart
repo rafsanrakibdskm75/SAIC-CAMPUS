@@ -12,6 +12,7 @@ import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../academic_modules/presentation/document_file_picker.dart';
 import '../../authentication/application/auth_controller.dart';
 import 'teacher_home_screen.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 final teacherMaterialsProvider = FutureProvider<List<StudyMaterialDto>>((
   ref,
@@ -297,7 +298,7 @@ class _TeacherMaterialsScreenState
     final materialsAsync = ref.watch(teacherMaterialsProvider);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: SaicPageAppBar(
         title: Text(l10n.teacherMaterialsTitle),
         actions: [
           assignmentsAsync.maybeWhen(
@@ -313,7 +314,8 @@ class _TeacherMaterialsScreenState
           ),
         ],
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(teacherMaterialsProvider);
@@ -462,6 +464,7 @@ class _TeacherMaterialsScreenState
             ),
           ),
         ),
+      )
       ),
     );
   }

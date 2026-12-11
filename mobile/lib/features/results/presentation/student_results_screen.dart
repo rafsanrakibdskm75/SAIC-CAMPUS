@@ -9,6 +9,7 @@ import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../authentication/application/auth_controller.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 final studentAutoBoardResultProvider = FutureProvider<Map<String, dynamic>?>((
   ref,
@@ -140,8 +141,9 @@ class StudentResultsScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.examResultsTitle)),
-      body: SafeArea(
+      appBar: SaicPageAppBar(title: Text(l10n.examResultsTitle)),
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(studentAutoBoardResultProvider);
@@ -237,6 +239,7 @@ class StudentResultsScreen extends ConsumerWidget {
             ),
           ),
         ),
+      )
       ),
     );
   }

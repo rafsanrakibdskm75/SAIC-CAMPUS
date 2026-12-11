@@ -11,6 +11,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../academic_modules/presentation/document_file_picker.dart';
 import '../../authentication/application/auth_controller.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 final studentAssignmentsProvider = FutureProvider<List<StudentAssignmentDto>>((
   ref,
@@ -181,8 +182,9 @@ class StudentAssignmentsScreen extends ConsumerWidget {
     final assignmentsAsync = ref.watch(studentAssignmentsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.assignmentsTitle)),
-      body: SafeArea(
+      appBar: SaicPageAppBar(title: Text(l10n.assignmentsTitle)),
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () => ref.refresh(studentAssignmentsProvider.future),
           child: assignmentsAsync.when(
@@ -309,6 +311,7 @@ class StudentAssignmentsScreen extends ConsumerWidget {
             ),
           ),
         ),
+      )
       ),
     );
   }

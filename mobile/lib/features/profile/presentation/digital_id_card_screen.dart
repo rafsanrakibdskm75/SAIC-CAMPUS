@@ -7,6 +7,7 @@ import '../../../core/widgets/saic_brand_logo.dart';
 import '../../../core/network/dio_client.dart';
 import '../../authentication/application/auth_controller.dart';
 import '../../authentication/presentation/college_id_picker.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 class DigitalIdCardScreen extends ConsumerStatefulWidget {
   const DigitalIdCardScreen({super.key});
@@ -215,8 +216,9 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
         : (u.sessionCode ?? 'Not assigned');
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Digital ID Card & Profile')),
-      body: ListView(
+      appBar: const SaicPageAppBar(title: Text('Digital ID Card & Profile')),
+      body: SaicLayeredBody(
+        child: ListView(
         padding: const EdgeInsets.all(SaicSpacing.md),
         children: [
           // Digital College ID Card Preview
@@ -462,6 +464,7 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
             ),
           ),
         ],
+      )
       ),
     );
   }

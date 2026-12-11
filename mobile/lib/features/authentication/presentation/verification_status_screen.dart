@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/auth_controller.dart';
 import 'college_id_picker.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 class VerificationStatusScreen extends ConsumerStatefulWidget {
   const VerificationStatusScreen({super.key});
@@ -90,7 +91,7 @@ class _VerificationStatusScreenState
     }
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: SaicPageAppBar(
         title: Text(l10n.appTitle),
         actions: [
           TextButton(
@@ -99,7 +100,8 @@ class _VerificationStatusScreenState
           ),
         ],
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -176,6 +178,7 @@ class _VerificationStatusScreenState
             ],
           ),
         ),
+      )
       ),
     );
   }

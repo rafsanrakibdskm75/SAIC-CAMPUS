@@ -4,6 +4,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../authentication/application/auth_controller.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 /// Shown to a teacher whose account is not yet VERIFIED — for example, a
 /// teacher whose invitation link has not been accepted yet (INCOMPLETE status).
@@ -19,7 +20,7 @@ class TeacherPendingScreen extends ConsumerWidget {
     final authState = ref.watch(authControllerProvider);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: SaicPageAppBar(
         title: Text(l10n.appTitle),
         actions: [
           TextButton(
@@ -28,7 +29,8 @@ class TeacherPendingScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -66,6 +68,7 @@ class TeacherPendingScreen extends ConsumerWidget {
             ],
           ),
         ),
+      )
       ),
     );
   }

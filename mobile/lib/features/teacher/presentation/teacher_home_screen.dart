@@ -65,7 +65,8 @@ class TeacherHomeScreen extends ConsumerWidget {
         onNotificationsPressed: () => context.push('/teacher/notifications'),
         onProfilePressed: () => context.go('/teacher/profile'),
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(teacherAssignmentsProvider);
@@ -416,6 +417,7 @@ class TeacherHomeScreen extends ConsumerWidget {
             ],
           ),
         ),
+      )
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../authentication/data/auth_repository.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 
 class GuideStudentsScreen extends ConsumerStatefulWidget {
   const GuideStudentsScreen({super.key});
@@ -140,8 +141,9 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
   Widget build(BuildContext context) {
     final catalog = _catalog;
     return Scaffold(
-      appBar: AppBar(title: const Text('Guide Teacher: Students')),
-      body: catalog == null
+      appBar: const SaicPageAppBar(title: Text('Guide Teacher: Students')),
+      body: SaicLayeredBody(
+        child: catalog == null
           ? Center(
               child: _feedback != null
                   ? Padding(
@@ -284,7 +286,8 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
                   ),
                 ),
               ],
-            ),
+            )
+      ),
     );
   }
 }

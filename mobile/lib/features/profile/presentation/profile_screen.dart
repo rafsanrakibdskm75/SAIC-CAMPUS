@@ -301,7 +301,8 @@ class ProfileScreen extends ConsumerWidget {
         title: l10n.profileTabLabel,
         fullName: user?.fullName,
       ),
-      body: SafeArea(
+      body: SaicLayeredBody(
+        child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(SaicSpacing.md),
           children: [
@@ -562,6 +563,7 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ],
         ),
+      )
       ),
     );
   }
