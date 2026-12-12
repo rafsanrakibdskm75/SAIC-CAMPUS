@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/motion/saic_vector_scene.dart';
 import '../../../core/widgets/saic_brand_logo.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -43,10 +44,8 @@ class _SplashScreenState extends State<SplashScreen>
         ? SaicPalette.darkHeader
         : SaicPalette.brandGreenDark;
     return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        color: backgroundColor,
+      body: SaicVectorCanopy(
+        pose: SaicVectorPose.splash,
         child: SafeArea(
           child: FadeTransition(
             opacity: _fade,
@@ -102,12 +101,34 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                   ),
                 ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .14),
+                    borderRadius: BorderRadius.circular(SaicRadius.pill),
+                  ),
+                  child: const Text(
+                    'Learn • Manage • Grow',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
                 const Spacer(),
                 Container(
                   width: 52,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: SaicPalette.brandOrange,
+                    color: isDark
+                        ? SaicPalette.darkBlue
+                        : SaicPalette.brandOrange,
                     borderRadius: BorderRadius.circular(99),
                   ),
                 ),

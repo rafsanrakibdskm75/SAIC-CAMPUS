@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_states.dart';
@@ -60,47 +61,70 @@ class StudentExamScheduleScreen extends ConsumerWidget {
                         )
                       : null;
 
-                  return Semantics(
-                    container: true,
-                    label:
-                        '${exam.subjectCode} ${exam.title} ${exam.venue ?? ''}',
-                    child: SaicSurfaceCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: SaicSpacing.xs,
-                            runSpacing: SaicSpacing.xxs,
-                            children: [
-                              SaicStatusChip(
-                                label: exam.subjectCode,
-                                tone: SaicTone.info,
+                  return SaicStaggeredEntrance(
+                    index: index,
+                    child: Semantics(
+                      container: true,
+                      label:
+                          '${exam.subjectCode} ${exam.title} ${exam.venue ?? ''}',
+                      child: SaicSurfaceCard(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SaicIconBadge(
+                              icon: Icons.event_available_outlined,
+                            ),
+                            const SizedBox(width: SaicSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: SaicSpacing.xs,
+                                    runSpacing: SaicSpacing.xxs,
+                                    children: [
+                                      SaicStatusChip(
+                                        label: exam.subjectCode,
+                                        tone: SaicTone.info,
+                                      ),
+                                      SaicStatusChip(label: exam.termName),
+                                    ],
+                                  ),
+                                  const SizedBox(height: SaicSpacing.xs),
+                                  Text(
+                                    '${exam.title} — ${exam.subjectName}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  if (dateLabel != null) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      dateLabel,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ],
+                                  if (exam.venue != null &&
+                                      exam.venue!.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${l10n.venueLabel}: ${exam.venue}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ],
+                                ],
                               ),
-                              SaicStatusChip(label: exam.termName),
-                            ],
-                          ),
-                          const SizedBox(height: SaicSpacing.xs),
-                          Text(
-                            '${exam.title} — ${exam.subjectName}',
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                          if (dateLabel != null) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              dateLabel,
-                              style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ],
-                          if (exam.venue != null && exam.venue!.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              '${l10n.venueLabel}: ${exam.venue}',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ],
+                        ),
                       ),
                     ),
                   );

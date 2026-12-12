@@ -163,6 +163,12 @@ class AppLocalizationsBn extends AppLocalizations {
   String get profileTabLabel => 'প্রোফাইল';
 
   @override
+  String get digitalIdDrawerLabel => 'ডিজিটাল আইডি কার্ড';
+
+  @override
+  String get securityDrawerLabel => 'নিরাপত্তা ও যাচাইকরণ';
+
+  @override
   String get notificationsTooltip => 'বিজ্ঞপ্তি';
 
   @override
@@ -568,4 +574,34 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get preferencesSavedMessage => 'বিজ্ঞপ্তি পছন্দসমূহ সংরক্ষিত হয়েছে।';
+
+  @override
+  String get portalTagline => 'শিখুন • পরিচালনা করুন • এগিয়ে যান';
+
+  @override
+  String get teacherPortalTagline => 'শিক্ষাদান • দিকনির্দেশনা • অনুপ্রেরণা';
+
+  @override
+  String get viewAllLabel => 'সব দেখুন';
+
+  @override
+  String get quickRoutineSubtitle => 'ক্লাস রুটিন দেখুন';
+
+  @override
+  String get quickAttendanceSubtitle => 'উপস্থিতি দেখুন';
+
+  @override
+  String get quickAssignmentsSubtitle => 'দেখুন ও জমা দিন';
+
+  @override
+  String get quickResultsSubtitle => 'ফলাফল দেখুন';
+
+  @override
+  String get quickExamsSubtitle => 'আসন্ন পরীক্ষা';
+
+  @override
+  String get quickTeachersSubtitle => 'শিক্ষকদের খুঁজুন';
+
+  @override
+  String get verifiedFacultyBadge => 'যাচাইকৃত শিক্ষক';
 }

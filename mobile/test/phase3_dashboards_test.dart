@@ -11,9 +11,11 @@ import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/core/storage/secure_token_storage.dart';
+import 'package:saic_campus/core/widgets/saic_app_bar.dart';
 import 'package:saic_campus/features/academic_modules/data/academic_modules_repository.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
 import 'package:saic_campus/features/profile/presentation/profile_screen.dart';
+import 'package:saic_campus/features/profile/presentation/student_profile_drawer.dart';
 
 class _Phase3TestAuthRepository implements AuthRepository {
   _Phase3TestAuthRepository({
@@ -400,7 +402,7 @@ Future<ProviderContainer> _bootAndLogin(
 
 void main() {
   testWidgets(
-    'Student shell supports 5 tabs, real enrolled subjects, error retry, Bangla l10n, and dark theme',
+    'Student shell supports 4 tabs, profile drawer, data, Bangla l10n, and dark theme',
     (tester) async {
       final container = await _bootAndLogin(
         tester,
@@ -445,6 +447,18 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('85%'), findsOneWidget);
+      expect(SaicScrollMotion.progress.value, greaterThan(0));
+      final vectorPaint = tester.widget<CustomPaint>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint &&
+              widget.painter is SaicHeaderVectorPainter,
+        ),
+      );
+      expect(
+        (vectorPaint.painter! as SaicHeaderVectorPainter).progress,
+        SaicScrollMotion.progress.value,
+      );
       expect(
         find.byWidgetPredicate(
           (widget) => widget is LinearProgressIndicator && widget.value == 0.85,
@@ -461,12 +475,35 @@ void main() {
         findsOneWidget,
       );
 
-      // NavigationBar displays all 5 student destinations
+      final activeTabScroll = tester.state<ScrollableState>(
+        find.byType(Scrollable).last,
+      );
+      expect(activeTabScroll.position.pixels, greaterThan(0));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Home'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(activeTabScroll.position.pixels, closeTo(0, 1));
+
+      // Student navigation keeps exactly the four primary destinations.
       expect(find.byType(NavigationBar), findsOneWidget);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations,
+        hasLength(4),
+      );
       expect(find.text('Routine'), findsWidgets);
       expect(find.text('Materials'), findsWidgets);
       expect(find.text('Notices'), findsWidgets);
-      expect(find.text('Profile'), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Profile'),
+        ),
+        findsNothing,
+      );
 
       // Cross-role route guard prevents verified student from navigating to /teacher
       container.read(appRouterProvider).go('/teacher');
@@ -504,10 +541,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('No Notices Published'), findsOneWidget);
 
-      // Navigate to Profile tab -> verify privacy notice, Bangla switch, and Dark mode switch
+      // Profile is opened from the dashboard avatar drawer, not a tab.
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),
+          matching: find.text('Home'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        0,
+      );
+      await tester.tap(find.byTooltip('Profile'));
+      await tester.pumpAndSettle();
+      expect(find.byType(StudentProfileDrawer), findsOneWidget);
+      expect(find.text('Amina Rahman'), findsWidgets);
+      final drawerScroll = find.descendant(
+        of: find.byType(StudentProfileDrawer),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Digital ID card'),
+        160,
+        scrollable: drawerScroll.first,
+      );
+      expect(find.text('Digital ID card'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Profile'),
+        -160,
+        scrollable: drawerScroll.first,
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(StudentProfileDrawer),
           matching: find.text('Profile'),
         ),
       );

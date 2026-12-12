@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/download_launcher.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../../core/widgets/saic_app_bar.dart';
@@ -188,46 +189,68 @@ class NoticesScreen extends ConsumerWidget {
                           parsedDate.toUtc().add(const Duration(hours: 6)),
                         )
                       : '';
-                  return SaicSurfaceCard(
-                    onTap: () => _openDetail(context, ref, notice, l10n),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            SaicStatusChip(
-                              label: notice.priority,
-                              tone: _priorityTone(notice.priority),
+                  return SaicStaggeredEntrance(
+                    index: index,
+                    child: SaicSurfaceCard(
+                      onTap: () => _openDetail(context, ref, notice, l10n),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SaicIconBadge(
+                            icon: Icons.campaign_outlined,
+                            tone: _priorityTone(notice.priority),
+                          ),
+                          const SizedBox(width: SaicSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    SaicStatusChip(
+                                      label: notice.priority,
+                                      tone: _priorityTone(notice.priority),
+                                    ),
+                                    const SizedBox(width: SaicSpacing.xs),
+                                    Flexible(
+                                      child: SaicStatusChip(
+                                        label: notice.audienceType,
+                                      ),
+                                    ),
+                                    if (published.isNotEmpty) ...[
+                                      const SizedBox(width: SaicSpacing.xs),
+                                      Text(
+                                        published,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: SaicSpacing.xs),
+                                Text(
+                                  notice.title,
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  notice.body,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: SaicSpacing.xs),
-                            SaicStatusChip(label: notice.audienceType),
-                            const Spacer(),
-                            if (published.isNotEmpty)
-                              Text(
-                                published,
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: SaicSpacing.xs),
-                        Text(
-                          notice.title,
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          notice.body,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 },

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/download_launcher.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../../core/widgets/saic_app_bar.dart';
@@ -210,53 +211,87 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
                       ],
                     ),
                     itemBuilder: (context, mat, index) {
-                      return SaicSurfaceCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    mat.title,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w600),
+                      return SaicStaggeredEntrance(
+                        index: index,
+                        child: SaicSurfaceCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const SaicIconBadge(
+                                    icon: Icons.description_outlined,
+                                    size: 40,
+                                    iconSize: 20,
                                   ),
-                                ),
-                                SaicStatusChip(
-                                  label: mat.subjectCode,
-                                  tone: SaicTone.info,
-                                ),
-                              ],
-                            ),
-                            if (mat.description != null &&
-                                mat.description!.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                mat.description!,
-                                style: Theme.of(context).textTheme.bodySmall,
+                                  const SizedBox(width: SaicSpacing.sm),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                mat.title,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .titleSmall
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                              ),
+                                            ),
+                                            const SizedBox(
+                                              width: SaicSpacing.xs,
+                                            ),
+                                            SaicStatusChip(
+                                              label: mat.subjectCode,
+                                              tone: SaicTone.info,
+                                            ),
+                                          ],
+                                        ),
+                                        if (mat.description != null &&
+                                            mat.description!.isNotEmpty) ...[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            mat.description!,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: SaicSpacing.xs),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${mat.originalFilename} • ${(mat.sizeBytes / 1024).ceil()} KB',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall,
+                                    ),
+                                  ),
+                                  const SizedBox(width: SaicSpacing.xs),
+                                  OutlinedButton.icon(
+                                    onPressed: () => _requestDownload(mat),
+                                    icon: const Icon(Icons.download, size: 16),
+                                    label: Text(l10n.downloadMaterialButton),
+                                  ),
+                                ],
                               ),
                             ],
-                            const SizedBox(height: SaicSpacing.xs),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${mat.originalFilename} • ${(mat.sizeBytes / 1024).ceil()} KB',
-                                    style:
-                                        Theme.of(context).textTheme.labelSmall,
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  onPressed: () => _requestDownload(mat),
-                                  icon: const Icon(Icons.download, size: 16),
-                                  label: Text(l10n.downloadMaterialButton),
-                                ),
-                              ],
-                            ),
-                          ],
+                          ),
                         ),
                       );
                     },

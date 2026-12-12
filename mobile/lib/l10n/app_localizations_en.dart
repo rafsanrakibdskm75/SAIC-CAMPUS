@@ -162,6 +162,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileTabLabel => 'Profile';
 
   @override
+  String get digitalIdDrawerLabel => 'Digital ID card';
+
+  @override
+  String get securityDrawerLabel => 'Security & verification';
+
+  @override
   String get notificationsTooltip => 'Notifications';
 
   @override
@@ -570,4 +576,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get preferencesSavedMessage => 'Notification preferences saved.';
+
+  @override
+  String get portalTagline => 'Learn • Manage • Grow';
+
+  @override
+  String get teacherPortalTagline => 'Teach • Guide • Inspire';
+
+  @override
+  String get viewAllLabel => 'View All';
+
+  @override
+  String get quickRoutineSubtitle => 'View Class Routine';
+
+  @override
+  String get quickAttendanceSubtitle => 'Check Your Attendance';
+
+  @override
+  String get quickAssignmentsSubtitle => 'View & Submit';
+
+  @override
+  String get quickResultsSubtitle => 'Check Your Results';
+
+  @override
+  String get quickExamsSubtitle => 'Upcoming Exams';
+
+  @override
+  String get quickTeachersSubtitle => 'Find Your Teachers';
+
+  @override
+  String get verifiedFacultyBadge => 'Verified Faculty';
 }

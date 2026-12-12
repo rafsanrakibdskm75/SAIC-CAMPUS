@@ -183,46 +183,52 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
               ),
               const SizedBox(height: SaicSpacing.md),
 
-              routineAsync.when(
-                data: (result) {
-                  final entries = result.data;
-                  final selectedDateIso = DateFormat(
-                    'yyyy-MM-dd',
-                  ).format(_selectedDate);
-                  final visible = _mode == _RoutineViewMode.daily
-                      ? entries
-                            .where((e) => e.weekday == selectedWeekday)
-                            .toList()
-                      : entries;
+              AnimatedSwitcher(
+                duration: SaicMotion.duration(context, SaicMotion.fast),
+                switchInCurve: SaicMotion.standardCurve,
+                switchOutCurve: Curves.easeInCubic,
+                child: KeyedSubtree(
+                  key: ValueKey<String>('${_mode.name}-$selectedWeekday'),
+                  child: routineAsync.when(
+                    data: (result) {
+                      final entries = result.data;
+                      final selectedDateIso = DateFormat(
+                        'yyyy-MM-dd',
+                      ).format(_selectedDate);
+                      final visible = _mode == _RoutineViewMode.daily
+                          ? entries
+                                .where((e) => e.weekday == selectedWeekday)
+                                .toList()
+                          : entries;
 
-                  if (visible.isEmpty) {
-                    return Column(
-                      children: [
-                        if (result.isFromCache) ...[
-                          SaicSurfaceCard(
-                            child: Text(
-                              l10n.offlineCachedBanner,
-                              style: Theme.of(context).textTheme.bodySmall,
+                      if (visible.isEmpty) {
+                        return Column(
+                          children: [
+                            if (result.isFromCache) ...[
+                              SaicSurfaceCard(
+                                child: Text(
+                                  l10n.offlineCachedBanner,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                              const SizedBox(height: SaicSpacing.sm),
+                            ],
+                            SaicEmptyState(
+                              icon: Icons.event_note_outlined,
+                              title: l10n.routineEmptyTitle,
+                              description: widget.isTeacher
+                                  ? l10n.teacherRoutineEmptyBody
+                                  : l10n.routineEmptyBody,
                             ),
-                          ),
-                          const SizedBox(height: SaicSpacing.sm),
-                        ],
-                        SaicEmptyState(
-                          icon: Icons.event_note_outlined,
-                          title: l10n.routineEmptyTitle,
-                          description: widget.isTeacher
-                              ? l10n.teacherRoutineEmptyBody
-                              : l10n.routineEmptyBody,
-                        ),
-                      ],
-                    );
-                  }
+                          ],
+                        );
+                      }
 
-                  return Column(
-                    children: [
-                      if (result.isFromCache) ...[
-                        SaicSurfaceCard(
-                          child: Row(
+                      return Column(
+                        children: [
+                          if (result.isFromCache) ...[
+                            SaicSurfaceCard(
+                              child: Row(
                             children: [
                               const Icon(Icons.cloud_off_outlined, size: 16),
                               const SizedBox(width: SaicSpacing.xs),
@@ -353,6 +359,8 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
                         ? teacherRoutineProvider
                         : studentRoutineProvider,
                   ),
+                ),
+              ),
                 ),
               ),
               const SizedBox(height: SaicSpacing.lg),

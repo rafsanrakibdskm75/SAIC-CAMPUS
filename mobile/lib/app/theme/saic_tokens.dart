@@ -16,15 +16,31 @@ abstract final class SaicSpacing {
 abstract final class SaicRadius {
   static const double sm = 8;
   static const double md = 12;
-  static const double lg = 16;
+  static const double lg = 18;
+  static const double xl = 22;
+  static const double hero = 24;
   static const double pill = 999;
 }
 
-/// Short, purposeful timings used by the mobile motion system.
+/// Short, purposeful timings and curves used by the mobile motion system.
 abstract final class SaicMotion {
-  static const Duration fast = Duration(milliseconds: 140);
-  static const Duration standard = Duration(milliseconds: 220);
+  static const Duration micro = Duration(milliseconds: 110);
+  static const Duration fast = Duration(milliseconds: 160);
+  static const Duration standard = Duration(milliseconds: 240);
   static const Duration entrance = Duration(milliseconds: 320);
+  static const Duration emphasized = Duration(milliseconds: 340);
+  static const Duration cinematic = Duration(milliseconds: 520);
+  static const Duration staggerStep = Duration(milliseconds: 45);
+
+  static const Curve standardCurve = Curves.easeOutCubic;
+  static const Curve emphasizedCurve = Curves.easeInOutCubicEmphasized;
+  static const Curve tactileCurve = Curves.easeOutQuad;
+
+  static bool isReduced(BuildContext context) =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  static Duration duration(BuildContext context, Duration base) =>
+      isReduced(context) ? Duration.zero : base;
 }
 
 abstract final class SaicLayout {
@@ -37,17 +53,17 @@ abstract final class SaicLayout {
 
 /// SAIC visual identity colors, kept here so every mobile module shares one palette.
 abstract final class SaicPalette {
-  static const brandGreen = Color(0xFF216B45);
-  static const brandGreenDark = Color(0xFF194F35);
-  static const brandGreenSoft = Color(0xFFE6F2E9);
+  static const brandGreen = Color(0xFF135D36);
+  static const brandGreenDark = Color(0xFF0E4D2C);
+  static const brandGreenSoft = Color(0xFFE3F5EB);
   static const brandOrange = Color(0xFFF28A27);
-  static const charcoal = Color(0xFF202923);
-  static const neutralGray = Color(0xFF626C66);
-  static const lightBorder = Color(0xFFDCE4DE);
+  static const charcoal = Color(0xFF15271D);
+  static const neutralGray = Color(0xFF5A6D62);
+  static const lightBorder = Color(0xFFE4ECE7);
   static const darkBlue = Color(0xFF67AFFF);
   static const darkHeader = Color(0xFF142B45);
   static const darkVector = Color(0xFF3C76A7);
-  static const lightVector = Color(0xFF86BD98);
+  static const lightVector = Color(0xFF2D8656);
 
   // Legacy names remain aliases while screens migrate to semantic tokens.
   static const sage = brandGreen;
@@ -56,12 +72,12 @@ abstract final class SaicPalette {
   static const yellow = brandOrange;
   static const brown = charcoal;
   static const mutedBrown = neutralGray;
-  static const ivory = Color(0xFFF8FAF8);
+  static const ivory = Color(0xFFF7FAF8);
   static const softBorder = lightBorder;
 }
 
 abstract final class SaicSurfaceColors {
-  static const lightPage = Color(0xFFF8FAF8);
+  static const lightPage = Color(0xFFF7FAF8);
   static const lightContent = Color(0xFFFFFFFF);
   static const darkPage = Color(0xFF101318);
   static const darkContent = Color(0xFF1B212A);

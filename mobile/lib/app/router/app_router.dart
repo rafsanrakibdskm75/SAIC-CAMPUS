@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/saic_tokens.dart';
+import '../../core/motion/saic_route_transitions.dart';
 import '../../core/widgets/role_shell_scaffold.dart';
 import '../../features/academics/presentation/teacher_directory_screen.dart';
 import '../../features/assignments/presentation/student_assignments_screen.dart';
@@ -41,6 +43,21 @@ class _RouterRefreshListenable extends ChangeNotifier {
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refreshListenable = _RouterRefreshListenable();
   ref.onDispose(refreshListenable.dispose);
+
+  var lastCanopyOrigin = SaicCanopyOrigin.splash;
+  LocalKey? lastPageKey;
+  var lastResolvedFrom = SaicCanopyOrigin.splash;
+
+  SaicCanopyOrigin resolveOrigin(LocalKey pageKey, SaicCanopyOrigin next) {
+    if (pageKey == lastPageKey) {
+      return lastResolvedFrom;
+    }
+    final from = lastCanopyOrigin;
+    lastPageKey = pageKey;
+    lastResolvedFrom = from;
+    lastCanopyOrigin = next;
+    return from;
+  }
 
   ref.listen<AuthState>(authControllerProvider, (prev, next) {
     refreshListenable.trigger();
@@ -94,61 +111,101 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/splash',
-        builder: (context, state) => const SplashScreen(),
+        builder: (context, state) {
+          lastCanopyOrigin = SaicCanopyOrigin.splash;
+          return const SplashScreen();
+        },
       ),
-      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(
+        path: '/login',
+        pageBuilder: (context, state) => SaicRouteTransitions.canopyMorph(
+          state: state,
+          from: resolveOrigin(state.pageKey, SaicCanopyOrigin.login),
+          to: SaicCanopyOrigin.login,
+          duration: const Duration(milliseconds: 420),
+          child: const LoginScreen(),
+        ),
+      ),
       GoRoute(
         path: '/register',
-        builder: (context, state) => const StudentRegistrationScreen(),
+        pageBuilder: (context, state) => SaicRouteTransitions.canopyMorph(
+          state: state,
+          from: resolveOrigin(state.pageKey, SaicCanopyOrigin.compact),
+          to: SaicCanopyOrigin.compact,
+          duration: SaicMotion.emphasized,
+          child: const StudentRegistrationScreen(),
+        ),
       ),
       GoRoute(
         path: '/register-teacher',
-        builder: (context, state) => const TeacherRegistrationScreen(),
+        pageBuilder: (context, state) => SaicRouteTransitions.canopyMorph(
+          state: state,
+          from: resolveOrigin(state.pageKey, SaicCanopyOrigin.compact),
+          to: SaicCanopyOrigin.compact,
+          duration: SaicMotion.emphasized,
+          child: const TeacherRegistrationScreen(),
+        ),
       ),
       GoRoute(
         path: '/forgot-password',
-        builder: (context, state) => const ForgotResetPasswordScreen(),
+        pageBuilder: (context, state) => SaicRouteTransitions.layeredPush(
+          state: state,
+          child: const ForgotResetPasswordScreen(),
+        ),
       ),
       GoRoute(
         path: '/verification-status',
-        builder: (context, state) => const VerificationStatusScreen(),
+        pageBuilder: (context, state) => SaicRouteTransitions.canopyMorph(
+          state: state,
+          from: resolveOrigin(state.pageKey, SaicCanopyOrigin.compact),
+          to: SaicCanopyOrigin.compact,
+          duration: SaicMotion.emphasized,
+          child: const VerificationStatusScreen(),
+        ),
       ),
       GoRoute(
         path: '/teacher-pending',
-        builder: (context, state) => const TeacherPendingScreen(),
+        pageBuilder: (context, state) => SaicRouteTransitions.canopyMorph(
+          state: state,
+          from: resolveOrigin(state.pageKey, SaicCanopyOrigin.compact),
+          to: SaicCanopyOrigin.compact,
+          duration: SaicMotion.emphasized,
+          child: const TeacherPendingScreen(),
+        ),
       ),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) {
+        pageBuilder: (context, state, navigationShell) {
           final l10n = AppLocalizations.of(context)!;
-          return RoleShellScaffold(
-            navigationShell: navigationShell,
-            destinations: [
-              RoleDestination(
-                icon: Icons.home_outlined,
-                selectedIcon: Icons.home,
-                label: l10n.homeTabLabel,
-              ),
-              RoleDestination(
-                icon: Icons.calendar_today_outlined,
-                selectedIcon: Icons.calendar_today,
-                label: l10n.routineTabLabel,
-              ),
-              RoleDestination(
-                icon: Icons.menu_book_outlined,
-                selectedIcon: Icons.menu_book,
-                label: l10n.materialsTabLabel,
-              ),
-              RoleDestination(
-                icon: Icons.campaign_outlined,
-                selectedIcon: Icons.campaign,
-                label: l10n.noticesTabLabel,
-              ),
-              RoleDestination(
-                icon: Icons.person_outline,
-                selectedIcon: Icons.person,
-                label: l10n.profileTabLabel,
-              ),
-            ],
+          return SaicRouteTransitions.canopyMorph(
+            state: state,
+            from: resolveOrigin(state.pageKey, SaicCanopyOrigin.portal),
+            to: SaicCanopyOrigin.portal,
+            child: RoleShellScaffold(
+              navigationShell: navigationShell,
+              destinations: [
+                RoleDestination(
+                  icon: Icons.home_outlined,
+                  selectedIcon: Icons.home,
+                  label: l10n.homeTabLabel,
+                ),
+                RoleDestination(
+                  icon: Icons.calendar_today_outlined,
+                  selectedIcon: Icons.calendar_today,
+                  label: l10n.routineTabLabel,
+                ),
+                RoleDestination(
+                  icon: Icons.menu_book_outlined,
+                  selectedIcon: Icons.menu_book,
+                  label: l10n.materialsTabLabel,
+                ),
+                RoleDestination(
+                  icon: Icons.campaign_outlined,
+                  selectedIcon: Icons.campaign,
+                  label: l10n.noticesTabLabel,
+                ),
+              ],
+              glassNavigation: true,
+            ),
           );
         },
         branches: [
@@ -160,48 +217,91 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 routes: [
                   GoRoute(
                     path: 'attendance',
-                    builder: (context, state) =>
-                        const StudentAttendanceScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const StudentAttendanceScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'assignments',
-                    builder: (context, state) =>
-                        const StudentAssignmentsScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const StudentAssignmentsScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'results',
-                    builder: (context, state) => const StudentResultsScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const StudentResultsScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'exams',
-                    builder: (context, state) =>
-                        const StudentExamScheduleScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const StudentExamScheduleScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'teachers',
-                    builder: (context, state) => const TeacherDirectoryScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const TeacherDirectoryScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'messages',
-                    builder: (context, state) => const MessagesScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const MessagesScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'security',
-                    builder: (context, state) => const AccountSecurityScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const AccountSecurityScreen(),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'profile',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const ProfileScreen(isTeacher: false),
+                        ),
                   ),
                   GoRoute(
                     path: 'id-card',
-                    builder: (context, state) => const DigitalIdCardScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const DigitalIdCardScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'notifications',
-                    builder: (context, state) =>
-                        const NotificationsScreen(isTeacher: false),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const NotificationsScreen(isTeacher: false),
+                        ),
                     routes: [
                       GoRoute(
                         path: 'preferences',
-                        builder: (context, state) =>
-                            const NotificationPreferencesScreen(),
+                        pageBuilder: (context, state) =>
+                            SaicRouteTransitions.layeredPush(
+                              state: state,
+                              child: const NotificationPreferencesScreen(),
+                            ),
                       ),
                     ],
                   ),
@@ -234,49 +334,45 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/student/profile',
-                builder: (context, state) =>
-                    const ProfileScreen(isTeacher: false),
-              ),
-            ],
-          ),
         ],
       ),
       StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) {
+        pageBuilder: (context, state, navigationShell) {
           final l10n = AppLocalizations.of(context)!;
-          return RoleShellScaffold(
-            navigationShell: navigationShell,
-            destinations: [
-              RoleDestination(
-                icon: Icons.home_outlined,
-                selectedIcon: Icons.home,
-                label: l10n.homeTabLabel,
-              ),
-              RoleDestination(
-                icon: Icons.class_outlined,
-                selectedIcon: Icons.class_,
-                label: l10n.classesTabLabel,
-              ),
-              RoleDestination(
-                icon: Icons.calendar_today_outlined,
-                selectedIcon: Icons.calendar_today,
-                label: l10n.routineTabLabel,
-              ),
-              RoleDestination(
-                icon: Icons.campaign_outlined,
-                selectedIcon: Icons.campaign,
-                label: l10n.noticesTabLabel,
-              ),
-              RoleDestination(
-                icon: Icons.person_outline,
-                selectedIcon: Icons.person,
-                label: l10n.profileTabLabel,
-              ),
-            ],
+          return SaicRouteTransitions.canopyMorph(
+            state: state,
+            from: resolveOrigin(state.pageKey, SaicCanopyOrigin.portal),
+            to: SaicCanopyOrigin.portal,
+            child: RoleShellScaffold(
+              navigationShell: navigationShell,
+              destinations: [
+                RoleDestination(
+                  icon: Icons.home_outlined,
+                  selectedIcon: Icons.home,
+                  label: l10n.homeTabLabel,
+                ),
+                RoleDestination(
+                  icon: Icons.class_outlined,
+                  selectedIcon: Icons.class_,
+                  label: l10n.classesTabLabel,
+                ),
+                RoleDestination(
+                  icon: Icons.calendar_today_outlined,
+                  selectedIcon: Icons.calendar_today,
+                  label: l10n.routineTabLabel,
+                ),
+                RoleDestination(
+                  icon: Icons.campaign_outlined,
+                  selectedIcon: Icons.campaign,
+                  label: l10n.noticesTabLabel,
+                ),
+                RoleDestination(
+                  icon: Icons.person_outline,
+                  selectedIcon: Icons.person,
+                  label: l10n.profileTabLabel,
+                ),
+              ],
+            ),
           );
         },
         branches: [
@@ -288,42 +384,75 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 routes: [
                   GoRoute(
                     path: 'exams',
-                    builder: (context, state) => const TeacherExamsScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const TeacherExamsScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'materials',
-                    builder: (context, state) => const TeacherMaterialsScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const TeacherMaterialsScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'assignments',
-                    builder: (context, state) =>
-                        const TeacherAssignmentsScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const TeacherAssignmentsScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'guide-students',
-                    builder: (context, state) => const GuideStudentsScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const GuideStudentsScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'messages',
-                    builder: (context, state) => const MessagesScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const MessagesScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'security',
-                    builder: (context, state) => const AccountSecurityScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const AccountSecurityScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'id-card',
-                    builder: (context, state) => const DigitalIdCardScreen(),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const DigitalIdCardScreen(),
+                        ),
                   ),
                   GoRoute(
                     path: 'notifications',
-                    builder: (context, state) =>
-                        const NotificationsScreen(isTeacher: true),
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const NotificationsScreen(isTeacher: true),
+                        ),
                     routes: [
                       GoRoute(
                         path: 'preferences',
-                        builder: (context, state) =>
-                            const NotificationPreferencesScreen(),
+                        pageBuilder: (context, state) =>
+                            SaicRouteTransitions.layeredPush(
+                              state: state,
+                              child: const NotificationPreferencesScreen(),
+                            ),
                       ),
                     ],
                   ),

@@ -1,8 +1,11 @@
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/saic_tokens.dart';
 import '../../l10n/app_localizations.dart';
+import '../motion/saic_motion_widgets.dart';
+import '../motion/saic_vector_scene.dart';
 
 class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
   const SaicPortalAppBar({
@@ -39,7 +42,7 @@ class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return AppBar(
       toolbarHeight: SaicLayout.dashboardHeader,
@@ -47,63 +50,303 @@ class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
       ),
       systemOverlayStyle: SystemUiOverlayStyle.light,
-      flexibleSpace: ValueListenableBuilder<double>(
-        valueListenable: SaicScrollMotion.progress,
-        builder: (context, progress, _) => CustomPaint(
-          painter: SaicHeaderVectorPainter(
-            progress: progress,
-            dark: Theme.of(context).brightness == Brightness.dark,
-            surfaceColor: Theme.of(context).colorScheme.surface,
+      flexibleSpace: RepaintBoundary(
+        child: ValueListenableBuilder<double>(
+          valueListenable: SaicScrollMotion.progress,
+          builder: (context, progress, _) => CustomPaint(
+            painter: SaicHeaderVectorPainter(
+              progress: progress,
+              dark: isDark,
+              surfaceColor: isDark
+                  ? SaicSurfaceColors.darkPage
+                  : SaicSurfaceColors.lightPage,
+            ),
+            child: const SizedBox.expand(),
           ),
-          child: const SizedBox.expand(),
         ),
       ),
       title: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
+            ),
+          ),
           if (fullName != null && fullName!.isNotEmpty)
             Text(
               fullName!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: Colors.white.withValues(alpha: .84)),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Colors.white.withValues(alpha: .84),
+              ),
             ),
         ],
       ),
       actions: [
         ...extraActions,
         if (onNotificationsPressed != null)
-          IconButton(
-            tooltip: l10n.notificationsTooltip,
-            onPressed: onNotificationsPressed,
-            icon: Badge.count(
-              count: unreadNotificationsCount,
-              isLabelVisible: unreadNotificationsCount > 0,
-              child: const Icon(Icons.notifications_outlined),
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Semantics(
+              button: true,
+              label: l10n.notificationsTooltip,
+              onTap: onNotificationsPressed,
+              value: unreadNotificationsCount > 0
+                  ? unreadNotificationsCount.toString()
+                  : null,
+              child: ExcludeSemantics(
+                child: _CircleHeaderButton(
+                  tooltip: l10n.notificationsTooltip,
+                  onPressed: onNotificationsPressed!,
+                  child: SaicAnimatedBadge(
+                    count: unreadNotificationsCount,
+                    child: Icon(
+                      Icons.notifications_none_rounded,
+                      size: 21,
+                      color: isDark
+                          ? SaicPalette.darkHeader
+                          : SaicPalette.brandGreenDark,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         if (onProfilePressed != null)
           Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: IconButton(
+            padding: const EdgeInsets.only(right: 12),
+            child: _CircleHeaderButton(
               tooltip: l10n.profileTabLabel,
-              onPressed: onProfilePressed,
-              icon: CircleAvatar(
-                radius: 15,
-                backgroundColor: scheme.primaryContainer,
-                foregroundColor: scheme.onPrimaryContainer,
-                child: Text(
-                  _initials(fullName),
-                  style: Theme.of(context).textTheme.labelSmall
-                      ?.copyWith(fontWeight: FontWeight.w700),
+              onPressed: onProfilePressed!,
+              child: Text(
+                _initials(fullName),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: isDark
+                      ? SaicPalette.darkHeader
+                      : SaicPalette.brandGreenDark,
                 ),
               ),
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Collapsing dashboard header for scroll-heavy portal roots.
+class SaicPortalSliverAppBar extends StatelessWidget {
+  const SaicPortalSliverAppBar({
+    super.key,
+    required this.title,
+    this.tagline,
+    this.fullName,
+    this.onNotificationsPressed,
+    this.unreadNotificationsCount = 0,
+    this.onProfilePressed,
+  });
+
+  final String title;
+  final String? tagline;
+  final String? fullName;
+  final VoidCallback? onNotificationsPressed;
+  final int unreadNotificationsCount;
+  final VoidCallback? onProfilePressed;
+
+  String _initials(String? name) {
+    final trimmed = name?.trim() ?? '';
+    if (trimmed.isEmpty) return 'SC';
+    final parts = trimmed
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .toList();
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final subtitleText = tagline ?? l10n.portalTagline;
+
+    return SliverAppBar(
+      pinned: true,
+      expandedHeight: SaicLayout.dashboardHeader,
+      collapsedHeight: SaicLayout.compactHeader,
+      toolbarHeight: SaicLayout.compactHeader,
+      backgroundColor: isDark
+          ? SaicPalette.darkHeader
+          : SaicPalette.brandGreenDark,
+      foregroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      actions: [
+        if (onNotificationsPressed != null)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Semantics(
+              button: true,
+              label: l10n.notificationsTooltip,
+              onTap: onNotificationsPressed,
+              value: unreadNotificationsCount > 0
+                  ? unreadNotificationsCount.toString()
+                  : null,
+              child: ExcludeSemantics(
+                child: _CircleHeaderButton(
+                  tooltip: l10n.notificationsTooltip,
+                  onPressed: onNotificationsPressed!,
+                  child: SaicAnimatedBadge(
+                    count: unreadNotificationsCount,
+                    child: Icon(
+                      Icons.notifications_none_rounded,
+                      size: 21,
+                      color: isDark
+                          ? SaicPalette.darkHeader
+                          : SaicPalette.brandGreenDark,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (onProfilePressed != null)
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: _CircleHeaderButton(
+              tooltip: l10n.profileTabLabel,
+              onPressed: onProfilePressed!,
+              child: Text(
+                _initials(fullName),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: isDark
+                      ? SaicPalette.darkHeader
+                      : SaicPalette.brandGreenDark,
+                ),
+              ),
+            ),
+          ),
+      ],
+      flexibleSpace: LayoutBuilder(
+        builder: (context, constraints) {
+          final expandedHeight = SaicLayout.dashboardHeader;
+          final travel = expandedHeight - SaicLayout.compactHeader;
+          final expanded =
+              ((constraints.maxHeight -
+                          MediaQuery.paddingOf(context).top -
+                          SaicLayout.compactHeader) /
+                      travel)
+                  .clamp(0.0, 1.0);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: SaicScrollMotion.progress,
+                  // Keep the dashboard painter on the shared scroll signal.
+                  builder: (context, progress, _) => CustomPaint(
+                    painter: SaicHeaderVectorPainter(
+                      progress: progress,
+                      dark: isDark,
+                      surfaceColor: isDark
+                          ? SaicSurfaceColors.darkPage
+                          : SaicSurfaceColors.lightPage,
+                    ),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 18,
+                right: 112,
+                top:
+                    MediaQuery.paddingOf(context).top +
+                    12 +
+                    (12 * expanded),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        if (expanded > 0.25) ...[
+                          Opacity(
+                            opacity: ((expanded - 0.25) / 0.75).clamp(0.0, 1.0),
+                            child: const Icon(
+                              Icons.school_rounded,
+                              color: Colors.white,
+                              size: 32,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Opacity(
+                            opacity: ((expanded - 0.25) / 0.75).clamp(0.0, 1.0),
+                            child: Container(
+                              width: 1.5,
+                              height: 30,
+                              color: Colors.white.withValues(alpha: .42),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle.lerp(
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                              Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.3,
+                                  ),
+                              expanded,
+                            )?.copyWith(color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (expanded > 0.35 && subtitleText.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Opacity(
+                        opacity: ((expanded - 0.35) / 0.65).clamp(0.0, 1.0),
+                        child: Text(
+                          subtitleText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Colors.white.withValues(alpha: .84),
+                                letterSpacing: 0.4,
+                                fontWeight: FontWeight.w500,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
@@ -143,16 +386,18 @@ class SaicPageAppBar extends StatelessWidget implements PreferredSizeWidget {
       borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
     ),
     systemOverlayStyle: SystemUiOverlayStyle.light,
-    flexibleSpace: ValueListenableBuilder<double>(
-      valueListenable: SaicScrollMotion.progress,
-      builder: (context, progress, _) => CustomPaint(
-        painter: SaicHeaderVectorPainter(
-          compact: true,
-          progress: progress,
-          dark: Theme.of(context).brightness == Brightness.dark,
-          surfaceColor: Theme.of(context).colorScheme.surface,
+    flexibleSpace: RepaintBoundary(
+      child: ValueListenableBuilder<double>(
+        valueListenable: SaicScrollMotion.progress,
+        builder: (context, progress, _) => CustomPaint(
+          painter: SaicHeaderVectorPainter(
+            compact: true,
+            progress: progress,
+            dark: Theme.of(context).brightness == Brightness.dark,
+            surfaceColor: Theme.of(context).colorScheme.surface,
+          ),
+          child: const SizedBox.expand(),
         ),
-        child: const SizedBox.expand(),
       ),
     ),
   );
@@ -160,18 +405,96 @@ class SaicPageAppBar extends StatelessWidget implements PreferredSizeWidget {
 
 abstract final class SaicScrollMotion {
   static final ValueNotifier<double> progress = ValueNotifier<double>(0);
+  static final Map<Object, double> _progressByScope = <Object, double>{};
+  static final List<Object> _scopeStack = <Object>[];
+  static Object? _baseScope;
+  static Object? _activeScope;
+
+  static void _publishProgress(double next) {
+    if (progress.value == next) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        final active = _activeScope;
+        final current = active == null
+            ? 0.0
+            : (_progressByScope[active] ?? 0.0).clamp(0.0, 1.0);
+        if (progress.value != current) {
+          progress.value = current;
+        }
+      });
+    } else {
+      progress.value = next;
+    }
+  }
+
+  /// Switches the active tab/shell scroll scope so scrolling one tab does not
+  /// leak its header progress into another.
+  static void setScope(Object scope, {double? initialProgress}) {
+    _baseScope = scope;
+    _activeScope = scope;
+    final next = (initialProgress ?? _progressByScope[scope] ?? 0.0).clamp(
+      0.0,
+      1.0,
+    );
+    _progressByScope[scope] = next;
+    _publishProgress(next);
+  }
+
+  /// Pushes an isolated scroll scope for a nested route so it starts at 0.0
+  /// and cannot mutate the parent tab's stored scroll progress.
+  static void pushScope(Object scope) {
+    if (!_scopeStack.contains(scope)) {
+      _scopeStack.add(scope);
+    }
+    _activeScope = scope;
+    _progressByScope[scope] = 0.0;
+    _publishProgress(0.0);
+  }
+
+  /// Pops a nested route's scroll scope and restores the parent scope's
+  /// previous scroll progress.
+  static void popScope(Object scope) {
+    _scopeStack.remove(scope);
+    _progressByScope.remove(scope);
+    _activeScope = _scopeStack.isNotEmpty ? _scopeStack.last : _baseScope;
+    final next = _activeScope == null
+        ? 0.0
+        : (_progressByScope[_activeScope!] ?? 0.0).clamp(0.0, 1.0);
+    _publishProgress(next);
+  }
+
+  /// Resets the current scroll progress to 0 (and clears the active scope's
+  /// stored value if one is set).
+  static void reset() {
+    if (_activeScope != null) {
+      _progressByScope[_activeScope!] = 0.0;
+    }
+    _publishProgress(0.0);
+  }
+
+  /// Directly syncs scroll progress from a known pixel offset (e.g., when
+  /// restoring a tab's existing [ScrollPosition]).
+  static void syncPixels(double pixels, {bool disableMotion = false}) {
+    final next = disableMotion ? 0.0 : (pixels / 180).clamp(0.0, 1.0);
+    if (_activeScope != null) {
+      _progressByScope[_activeScope!] = next;
+    }
+    if ((progress.value - next).abs() > .012 || (next == 0 && progress.value != 0)) {
+      progress.value = next;
+    }
+  }
 
   static bool handle(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
     final context = notification.context;
     final disableMotion =
         context != null &&
         (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
-    final next = disableMotion
-        ? 0.0
-        : (notification.metrics.pixels / 180).clamp(0.0, 1.0);
-    if ((progress.value - next).abs() > .012) {
-      progress.value = next;
-    }
+    syncPixels(notification.metrics.pixels, disableMotion: disableMotion);
     return false;
   }
 }
@@ -182,63 +505,29 @@ class SaicHeaderVectorPainter extends CustomPainter {
     this.progress = 0,
     this.dark = false,
     required this.surfaceColor,
+    this.pose,
+    this.showSurfaceNotch = true,
   });
 
   final bool compact;
   final double progress;
   final bool dark;
   final Color surfaceColor;
+  final SaicVectorPose? pose;
+  final bool showSurfaceNotch;
+
+  SaicVectorPose get _resolvedPose =>
+      pose ?? (compact ? SaicVectorPose.portalCompact : SaicVectorPose.portalExpanded);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = compact ? .68 : 1.0;
-    final overlap = 30.0 + progress * 18;
-    final vector = Paint()
-      ..color = (dark ? SaicPalette.darkVector : SaicPalette.lightVector)
-          .withValues(alpha: .44);
-    final accent = Paint()..color = SaicPalette.brandOrange;
-    final pale = Paint()..color = Colors.white.withValues(alpha: .08);
-    canvas.save();
-    canvas.translate(progress * 8, progress * -5);
-    canvas.drawCircle(
-      Offset(size.width * .83, size.height * .2),
-      74 * scale,
-      pale,
-    );
-    final path = Path()
-      ..moveTo(size.width * .62, size.height)
-      ..quadraticBezierTo(
-        size.width * .74,
-        size.height * .38,
-        size.width,
-        size.height * .55,
-      )
-      ..lineTo(size.width, size.height)
-      ..close();
-    canvas.drawPath(path, vector);
-    canvas.drawCircle(
-      Offset(size.width * .94, size.height * .3),
-      7 * scale,
-      accent,
-    );
-    canvas.drawCircle(
-      Offset(size.width * .73, size.height * .43),
-      4 * scale,
-      accent,
-    );
-    canvas.restore();
-
-    final surface = Paint()..color = surfaceColor;
-    final surfaceTop = size.height - overlap;
-    final surfacePath = Path()
-      ..moveTo(0, size.height)
-      ..lineTo(0, surfaceTop + 24)
-      ..quadraticBezierTo(0, surfaceTop, 24, surfaceTop)
-      ..lineTo(size.width - 24, surfaceTop)
-      ..quadraticBezierTo(size.width, surfaceTop, size.width, surfaceTop + 24)
-      ..lineTo(size.width, size.height)
-      ..close();
-    canvas.drawPath(surfacePath, surface);
+    SaicVectorScenePainter(
+      pose: _resolvedPose,
+      dark: dark,
+      surfaceColor: surfaceColor,
+      progress: progress,
+      showSurfaceNotch: showSurfaceNotch,
+    ).paint(canvas, size);
   }
 
   @override
@@ -246,7 +535,9 @@ class SaicHeaderVectorPainter extends CustomPainter {
       compact != oldDelegate.compact ||
       progress != oldDelegate.progress ||
       dark != oldDelegate.dark ||
-      surfaceColor != oldDelegate.surfaceColor;
+      surfaceColor != oldDelegate.surfaceColor ||
+      pose != oldDelegate.pose ||
+      showSurfaceNotch != oldDelegate.showSurfaceNotch;
 }
 
 class SaicLayeredBody extends StatelessWidget {
@@ -278,7 +569,9 @@ class SaicLayeredBody extends StatelessWidget {
               child: DecoratedBox(
                 key: const ValueKey<String>('saic-layered-surface'),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? SaicSurfaceColors.darkPage
+                      : SaicSurfaceColors.lightPage,
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(26),
                   ),
@@ -289,6 +582,41 @@ class SaicLayeredBody extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _CircleHeaderButton extends StatelessWidget {
+  const _CircleHeaderButton({
+    required this.tooltip,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final String tooltip;
+  final VoidCallback onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.white,
+        shape: const CircleBorder(),
+        elevation: 2,
+        shadowColor: Colors.black.withValues(alpha: .18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Center(child: child),
+          ),
+        ),
+      ),
     );
   }
 }

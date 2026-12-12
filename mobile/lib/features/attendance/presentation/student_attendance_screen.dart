@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_states.dart';
@@ -78,50 +79,88 @@ class StudentAttendanceScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: SaicSpacing.sm),
                   ],
-                  SaicMetricTile(
-                    icon: Icons.fact_check_outlined,
-                    label: l10n.overallAttendanceLabel,
-                    value: '${summary.percentage}%',
-                    subtitle:
-                        '${summary.attendedSessions} / ${summary.totalSessions}',
+                  SaicStaggeredEntrance(
+                    index: 0,
+                    child: SaicMetricTile(
+                      icon: Icons.fact_check_outlined,
+                      label: l10n.overallAttendanceLabel,
+                      value: '${summary.percentage}%',
+                      subtitle:
+                          '${summary.attendedSessions} / ${summary.totalSessions}',
+                      progress: summary.percentage / 100,
+                    ),
                   ),
                   const SizedBox(height: SaicSpacing.md),
-                  ...summary.subjects.map(
-                    (sub) => Padding(
-                      padding: const EdgeInsets.only(bottom: SaicSpacing.xs),
-                      child: SaicSurfaceCard(
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${sub.subjectCode} — ${sub.subjectName}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w600),
-                                  ),
-                                  Text(
-                                    'P: ${sub.present} • L: ${sub.late} • A: ${sub.absent} • E: ${sub.excused}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall,
-                                  ),
-                                ],
-                              ),
+                  ...summary.subjects.indexed.map(
+                    (entry) {
+                      final index = entry.$1;
+                      final sub = entry.$2;
+                      return SaicStaggeredEntrance(
+                        index: index + 1,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: SaicSpacing.xs),
+                          child: SaicSurfaceCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    SaicIconBadge(
+                                      icon: Icons.menu_book_outlined,
+                                      size: 40,
+                                      iconSize: 20,
+                                      tone: sub.percentage >= 75
+                                          ? SaicTone.success
+                                          : SaicTone.warning,
+                                    ),
+                                    const SizedBox(width: SaicSpacing.sm),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${sub.subjectCode} — ${sub.subjectName}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                          Text(
+                                            'P: ${sub.present} • L: ${sub.late} • A: ${sub.absent} • E: ${sub.excused}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: SaicSpacing.xs),
+                                    SaicStatusChip(
+                                      label: '${sub.percentage}%',
+                                      tone: sub.percentage >= 75
+                                          ? SaicTone.success
+                                          : SaicTone.warning,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: SaicSpacing.xs),
+                                SaicAnimatedProgressBar(
+                                  value: sub.percentage / 100,
+                                  minHeight: 5,
+                                  backgroundColor: Theme.of(context)
+                                      .colorScheme
+                                      .primaryContainer,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                              ],
                             ),
-                            SaicStatusChip(
-                              label: '${sub.percentage}%',
-                              tone: sub.percentage >= 75
-                                  ? SaicTone.success
-                                  : SaicTone.warning,
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ],
               );

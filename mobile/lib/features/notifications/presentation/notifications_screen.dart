@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/dto/notification_dtos.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_lazy_list.dart';
@@ -143,21 +144,20 @@ class NotificationsScreen extends ConsumerWidget {
                     item.createdAt.toLocal(),
                   );
 
-                  return SaicSurfaceCard(
-                    onTap: () => _onTapNotification(context, ref, item),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        CircleAvatar(
-                          backgroundColor: item.isRead
-                              ? scheme.surfaceContainerHighest
-                              : scheme.primaryContainer,
-                          foregroundColor: item.isRead
-                              ? scheme.onSurfaceVariant
-                              : scheme.onPrimaryContainer,
-                          child: Icon(_categoryIcon(item.category), size: 20),
-                        ),
-                        const SizedBox(width: SaicSpacing.md),
+                  return SaicStaggeredEntrance(
+                    index: index,
+                    child: SaicSurfaceCard(
+                      onTap: () => _onTapNotification(context, ref, item),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SaicIconBadge(
+                            icon: _categoryIcon(item.category),
+                            size: 40,
+                            iconSize: 20,
+                            tone: item.isRead ? SaicTone.neutral : null,
+                          ),
+                          const SizedBox(width: SaicSpacing.md),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -204,6 +204,7 @@ class NotificationsScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
+                  ),
                   );
                 },
               );

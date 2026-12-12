@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/localization/locale_controller.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
+import '../../../core/motion/saic_route_transitions.dart';
+import '../../../core/motion/saic_vector_scene.dart';
 import '../../../core/network/api_error_helper.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/security/biometric_auth_service.dart';
 import '../../../core/storage/secure_token_storage.dart';
 import '../../../core/widgets/saic_brand_logo.dart';
-import '../../../core/widgets/saic_app_bar.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../app/theme/saic_tokens.dart';
 import '../application/auth_controller.dart';
@@ -144,13 +146,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final screenSize = MediaQuery.sizeOf(context);
     final isWide = screenSize.width >= 760;
     final isCompactHeight = screenSize.height < 700;
+    final canopyHeight = SaicCanopyHeight.loginHero(context);
 
     return Scaffold(
       body: Stack(
         children: [
           Positioned.fill(
             child: ColoredBox(
-              color: Theme.of(context).brightness == Brightness.dark
+              color: isDark
                   ? SaicSurfaceColors.darkPage
                   : SaicSurfaceColors.lightPage,
             ),
@@ -159,27 +162,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             top: 0,
             left: 0,
             right: 0,
-            height: 190,
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(34),
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ColoredBox(
-                    color: isDark
-                        ? SaicPalette.darkHeader
-                        : SaicPalette.brandGreenDark,
-                  ),
-                  CustomPaint(
-                painter: SaicHeaderVectorPainter(
-                      dark: isDark,
-                      surfaceColor: colorScheme.surface,
-                ),
-                ),
-                ],
-              ),
+            child: AnimatedContainer(
+              duration: SaicMotion.duration(context, SaicMotion.standard),
+              curve: SaicMotion.standardCurve,
+              height: canopyHeight,
+              child: const SaicVectorCanopy(pose: SaicVectorPose.loginHero),
             ),
           ),
           SafeArea(
@@ -201,55 +188,74 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Container(
-                                width: 48,
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(14),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: colorScheme.primary.withValues(
-                                        alpha: .20,
+                          SaicStaggeredEntrance(
+                            index: 0,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: colorScheme.primary.withValues(
+                                          alpha: .20,
+                                        ),
+                                        blurRadius: 20,
+                                        offset: const Offset(0, 8),
                                       ),
-                                      blurRadius: 20,
-                                      offset: const Offset(0, 8),
-                                    ),
-                                  ],
-                                ),
-                                child: const SaicBrandLogo(
-                                  size: 48,
-                                  borderRadius: 14,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    l10n.appTitle.toUpperCase(),
-                                    style: textTheme.titleSmall?.copyWith(
-                                      letterSpacing: 1.6,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white,
-                                    ),
+                                    ],
                                   ),
-                                  Text(
-                                    'Academic portal',
-                                    style: textTheme.bodySmall?.copyWith(
-                                      color: Colors.white.withValues(
-                                        alpha: .82,
+                                  child: const SaicBrandLogo(
+                                    size: 48,
+                                    borderRadius: 14,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Container(
+                                  width: 1.5,
+                                  height: 34,
+                                  color: Colors.white.withValues(alpha: .42),
+                                ),
+                                const SizedBox(width: 12),
+                                Flexible(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        l10n.appTitle.toUpperCase(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.titleMedium?.copyWith(
+                                          letterSpacing: 1.4,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                        ),
                                       ),
-                                    ),
+                                      Text(
+                                        l10n.portalTagline,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: textTheme.bodySmall?.copyWith(
+                                          color: Colors.white.withValues(
+                                            alpha: .86,
+                                          ),
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
-                            ],
+                                ),
+                              ],
+                            ),
                           ),
                           SizedBox(height: isCompactHeight ? 16 : 30),
-                          ClipRRect(
+                          SaicStaggeredEntrance(
+                            index: 1,
+                            child: ClipRRect(
                             borderRadius: BorderRadius.circular(28),
                             child: Container(
                                 padding: EdgeInsets.all(
@@ -424,18 +430,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       ],
                                     ),
                                     SizedBox(height: isCompactHeight ? 8 : 14),
-                                    FilledButton(
-                                      onPressed: authState.isBusy
-                                          ? null
-                                          : _submit,
-                                      child: authState.isBusy
-                                          ? const SizedBox.square(
-                                              dimension: 20,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                              ),
-                                            )
-                                          : Text(l10n.signInButton),
+                                    SaicPressable(
+                                      enabled: !authState.isBusy,
+                                      child: FilledButton(
+                                        onPressed: authState.isBusy
+                                            ? null
+                                            : _submit,
+                                        child: authState.isBusy
+                                            ? const SizedBox.square(
+                                                dimension: 20,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                    ),
+                                              )
+                                            : Text(l10n.signInButton),
+                                      ),
                                     ),
                                     const SizedBox(height: 8),
                                     OutlinedButton(
@@ -503,6 +513,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ],
                                 ),
                             ),
+                          ),
                           ),
                           SizedBox(height: isCompactHeight ? 10 : 20),
                           Wrap(

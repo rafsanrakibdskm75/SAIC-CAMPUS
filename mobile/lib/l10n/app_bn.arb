@@ -49,6 +49,8 @@
   "noticesTabLabel": "নোটিশ",
   "classesTabLabel": "আমার ক্লাস",
   "profileTabLabel": "প্রোফাইল",
+  "digitalIdDrawerLabel": "ডিজিটাল আইডি কার্ড",
+  "securityDrawerLabel": "নিরাপত্তা ও যাচাইকরণ",
   "notificationsTooltip": "বিজ্ঞপ্তি",
   "greetingMorning": "শুভ সকাল,",
   "greetingAfternoon": "শুভ দুপুর,",
@@ -176,5 +178,15 @@
   "categoryRoutine": "ক্লাস রুটিন",
   "categoryVerification": "অ্যাকাউন্ট যাচাইকরণ",
   "categorySystem": "সিস্টেম",
-  "preferencesSavedMessage": "বিজ্ঞপ্তি পছন্দসমূহ সংরক্ষিত হয়েছে।"
+  "preferencesSavedMessage": "বিজ্ঞপ্তি পছন্দসমূহ সংরক্ষিত হয়েছে।",
+  "portalTagline": "শিখুন • পরিচালনা করুন • এগিয়ে যান",
+  "teacherPortalTagline": "শিক্ষাদান • দিকনির্দেশনা • অনুপ্রেরণা",
+  "viewAllLabel": "সব দেখুন",
+  "quickRoutineSubtitle": "ক্লাস রুটিন দেখুন",
+  "quickAttendanceSubtitle": "উপস্থিতি দেখুন",
+  "quickAssignmentsSubtitle": "দেখুন ও জমা দিন",
+  "quickResultsSubtitle": "ফলাফল দেখুন",
+  "quickExamsSubtitle": "আসন্ন পরীক্ষা",
+  "quickTeachersSubtitle": "শিক্ষকদের খুঁজুন",
+  "verifiedFacultyBadge": "যাচাইকৃত শিক্ষক"
 }

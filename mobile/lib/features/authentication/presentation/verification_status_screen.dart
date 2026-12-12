@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/auth_controller.dart';
 import 'college_id_picker.dart';
+import '../../../app/theme/saic_tokens.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/widgets/saic_app_bar.dart';
+import '../../../core/widgets/saic_cards.dart';
 
 class VerificationStatusScreen extends ConsumerStatefulWidget {
   const VerificationStatusScreen({super.key});
@@ -95,6 +98,7 @@ class _VerificationStatusScreenState
         title: Text(l10n.appTitle),
         actions: [
           TextButton(
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
             onPressed: () => ref.read(authControllerProvider.notifier).logout(),
             child: Text(l10n.signOutButton),
           ),
@@ -107,24 +111,43 @@ class _VerificationStatusScreenState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
+              SaicStaggeredEntrance(
+                index: 0,
+                child: SaicSurfaceCard(
+                  padding: const EdgeInsets.all(20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        title,
-                        style: Theme.of(context).textTheme.headlineSmall,
+                      Row(
+                        children: [
+                          SaicIconBadge(
+                            icon: accountStatus == 'REJECTED'
+                                ? Icons.error_outline_rounded
+                                : Icons.verified_user_outlined,
+                            tone: accountStatus == 'REJECTED'
+                                ? SaicTone.danger
+                                : SaicTone.warning,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 12),
                       Text(body, style: Theme.of(context).textTheme.bodyMedium),
                       if (authState.verificationStatus?.studentIdNumber !=
                           null) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          '${l10n.studentIdLabel}: ${authState.verificationStatus!.studentIdNumber}',
-                          style: Theme.of(context).textTheme.bodySmall,
+                        const SizedBox(height: 12),
+                        SaicStatusChip(
+                          icon: Icons.badge_outlined,
+                          tone: SaicTone.info,
+                          label:
+                              '${l10n.studentIdLabel}: ${authState.verificationStatus!.studentIdNumber}',
                         ),
                       ],
                     ],

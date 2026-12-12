@@ -49,6 +49,8 @@
   "noticesTabLabel": "Notices",
   "classesTabLabel": "My Classes",
   "profileTabLabel": "Profile",
+  "digitalIdDrawerLabel": "Digital ID card",
+  "securityDrawerLabel": "Security & verification",
   "notificationsTooltip": "Notifications",
   "greetingMorning": "Good morning,",
   "greetingAfternoon": "Good afternoon,",
@@ -176,5 +178,15 @@
   "categoryRoutine": "Class Routine",
   "categoryVerification": "Account Verification",
   "categorySystem": "System",
-  "preferencesSavedMessage": "Notification preferences saved."
+  "preferencesSavedMessage": "Notification preferences saved.",
+  "portalTagline": "Learn • Manage • Grow",
+  "teacherPortalTagline": "Teach • Guide • Inspire",
+  "viewAllLabel": "View All",
+  "quickRoutineSubtitle": "View Class Routine",
+  "quickAttendanceSubtitle": "Check Your Attendance",
+  "quickAssignmentsSubtitle": "View & Submit",
+  "quickResultsSubtitle": "Check Your Results",
+  "quickExamsSubtitle": "Upcoming Exams",
+  "quickTeachersSubtitle": "Find Your Teachers",
+  "verifiedFacultyBadge": "Verified Faculty"
 }

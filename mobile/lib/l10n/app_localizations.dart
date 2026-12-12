@@ -392,6 +392,18 @@ abstract class AppLocalizations {
   /// **'Profile'**
   String get profileTabLabel;
 
+  /// No description provided for @digitalIdDrawerLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital ID card'**
+  String get digitalIdDrawerLabel;
+
+  /// No description provided for @securityDrawerLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Security & verification'**
+  String get securityDrawerLabel;
+
   /// No description provided for @notificationsTooltip.
   ///
   /// In en, this message translates to:
@@ -1159,6 +1171,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Notification preferences saved.'**
   String get preferencesSavedMessage;
+
+  /// No description provided for @portalTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Learn • Manage • Grow'**
+  String get portalTagline;
+
+  /// No description provided for @teacherPortalTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Teach • Guide • Inspire'**
+  String get teacherPortalTagline;
+
+  /// No description provided for @viewAllLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'View All'**
+  String get viewAllLabel;
+
+  /// No description provided for @quickRoutineSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'View Class Routine'**
+  String get quickRoutineSubtitle;
+
+  /// No description provided for @quickAttendanceSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check Your Attendance'**
+  String get quickAttendanceSubtitle;
+
+  /// No description provided for @quickAssignmentsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'View & Submit'**
+  String get quickAssignmentsSubtitle;
+
+  /// No description provided for @quickResultsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check Your Results'**
+  String get quickResultsSubtitle;
+
+  /// No description provided for @quickExamsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming Exams'**
+  String get quickExamsSubtitle;
+
+  /// No description provided for @quickTeachersSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Find Your Teachers'**
+  String get quickTeachersSubtitle;
+
+  /// No description provided for @verifiedFacultyBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified Faculty'**
+  String get verifiedFacultyBadge;
 }
 
 class _AppLocalizationsDelegate

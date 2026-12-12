@@ -53,7 +53,7 @@ abstract final class SaicTheme {
       cardTheme: CardThemeData(
         color: SaicSurfaceColors.lightContent,
         surfaceTintColor: Colors.transparent,
-        elevation: 1,
+        elevation: 2,
         shadowColor: SaicPalette.charcoal.withValues(alpha: .06),
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
@@ -105,20 +105,42 @@ abstract final class SaicTheme {
           ),
         ),
       ),
-      navigationBarTheme: const NavigationBarThemeData(
+      navigationBarTheme: NavigationBarThemeData(
         elevation: 0,
         backgroundColor: SaicSurfaceColors.lightContent,
-        indicatorColor: SaicPalette.brandGreenSoft,
+        indicatorColor: SaicPalette.brandGreenDark,
+        indicatorShape: const StadiumBorder(),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const IconThemeData(color: Colors.white, size: 22);
+          }
+          return const IconThemeData(color: SaicPalette.charcoal, size: 22);
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const TextStyle(
+              color: SaicPalette.brandGreenDark,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            );
+          }
+          return const TextStyle(
+            color: SaicPalette.charcoal,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          );
+        }),
       ),
       navigationRailTheme: const NavigationRailThemeData(
         backgroundColor: SaicSurfaceColors.lightPage,
-        indicatorColor: SaicPalette.brandGreenSoft,
-        selectedIconTheme: IconThemeData(color: SaicPalette.brandGreenDark),
+        indicatorColor: SaicPalette.brandGreenDark,
+        indicatorShape: StadiumBorder(),
+        selectedIconTheme: IconThemeData(color: Colors.white),
         unselectedIconTheme: IconThemeData(color: SaicPalette.neutralGray),
         selectedLabelTextStyle: TextStyle(
           color: SaicPalette.brandGreenDark,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
       ),
       dividerColor: SaicPalette.lightBorder,
@@ -219,6 +241,7 @@ abstract final class SaicTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, 50),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(SaicRadius.md),
           ),
@@ -236,12 +259,36 @@ abstract final class SaicTheme {
       navigationBarTheme: NavigationBarThemeData(
         elevation: 0,
         backgroundColor: SaicSurfaceColors.darkPage,
-        indicatorColor: colorScheme.primaryContainer,
+        indicatorColor: colorScheme.primary,
+        indicatorShape: const StadiumBorder(),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return IconThemeData(color: colorScheme.onPrimary, size: 22);
+          }
+          return IconThemeData(color: colorScheme.onSurfaceVariant, size: 22);
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return TextStyle(
+              color: colorScheme.primary,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            );
+          }
+          return TextStyle(
+            color: colorScheme.onSurfaceVariant,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+          );
+        }),
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: colorScheme.surface,
-        indicatorColor: colorScheme.primaryContainer,
+        indicatorColor: colorScheme.primary,
+        indicatorShape: const StadiumBorder(),
+        selectedIconTheme: IconThemeData(color: colorScheme.onPrimary),
+        unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
       ),
       dividerColor: colorScheme.outlineVariant,
       dialogTheme: DialogThemeData(

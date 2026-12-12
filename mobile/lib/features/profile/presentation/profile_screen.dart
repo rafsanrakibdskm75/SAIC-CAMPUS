@@ -6,6 +6,7 @@ import '../../../app/theme/saic_tokens.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/localization/locale_controller.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
@@ -307,49 +308,13 @@ class ProfileScreen extends ConsumerWidget {
           padding: const EdgeInsets.all(SaicSpacing.md),
           children: [
             // Identity Header
-            SaicSurfaceCard(
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 26,
-                    backgroundColor: scheme.primaryContainer,
-                    foregroundColor: scheme.onPrimaryContainer,
-                    child: Text(
-                      (user?.fullName.isNotEmpty ?? false)
-                          ? user!.fullName[0].toUpperCase()
-                          : 'S',
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  const SizedBox(width: SaicSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user?.fullName ?? '',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          user?.email ?? '',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: SaicSpacing.xs),
-                        SaicStatusChip(
-                          label: user?.accountStatus ?? '',
-                          tone: (user?.isVerified ?? false)
-                              ? SaicTone.success
-                              : SaicTone.warning,
-                          icon: Icons.verified_user_outlined,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+            SaicStaggeredEntrance(
+              index: 0,
+              child: SaicHeroIdentityCard(
+                greeting: user?.email ?? '',
+                fullName: user?.fullName ?? '',
+                badgeLabel: user?.accountStatus ?? '',
+                verified: user?.isVerified ?? false,
               ),
             ),
             const SizedBox(height: SaicSpacing.lg),

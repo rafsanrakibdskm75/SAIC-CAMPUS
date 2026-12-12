@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/permissions/app_role.dart';
 import '../../../core/widgets/saic_app_bar.dart';
@@ -81,54 +82,76 @@ class TeacherClassesScreen extends ConsumerWidget {
                     const SizedBox(height: SaicSpacing.xs),
                 itemBuilder: (context, index) {
                   final item = data.assignments[index];
-                  return SaicSurfaceCard(
-                    onTap: () => _openClassDetails(context, item),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${item.subjectCode} — ${item.subjectName}',
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            SaicStatusChip(
-                              label: item.termName,
-                              tone: SaicTone.info,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: SaicSpacing.xs),
-                        Text(
-                          [
-                            if (data.departmentName.isNotEmpty)
-                              data.departmentName,
-                            if (item.batchName.isNotEmpty) item.batchName,
-                            item.sectionName,
-                          ].where((s) => s.isNotEmpty).join(' • '),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                        ),
-                        const SizedBox(height: SaicSpacing.xs),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: Text(
-                            l10n.viewRosterLabel,
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(
-                                  color: Theme.of(context).colorScheme.primary,
-                                  fontWeight: FontWeight.w600,
+                  return SaicStaggeredEntrance(
+                    index: index,
+                    child: SaicSurfaceCard(
+                      onTap: () => _openClassDetails(context, item),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SaicIconBadge(icon: Icons.class_outlined),
+                          const SizedBox(width: SaicSpacing.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${item.subjectCode} — ${item.subjectName}',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: SaicSpacing.xs),
+                                    SaicStatusChip(
+                                      label: item.termName,
+                                      tone: SaicTone.info,
+                                    ),
+                                  ],
                                 ),
+                                const SizedBox(height: SaicSpacing.xs),
+                                Text(
+                                  [
+                                    if (data.departmentName.isNotEmpty)
+                                      data.departmentName,
+                                    if (item.batchName.isNotEmpty)
+                                      item.batchName,
+                                    item.sectionName,
+                                  ].where((s) => s.isNotEmpty).join(' • '),
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                ),
+                                const SizedBox(height: SaicSpacing.xs),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    l10n.viewRosterLabel,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .primary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   );
                 },

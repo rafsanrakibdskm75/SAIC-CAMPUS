@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/localization/locale_controller.dart';
+import '../core/motion/saic_vector_scene.dart';
 import '../core/network/dio_client.dart';
 import '../core/security/app_security_service.dart';
 import '../core/widgets/saic_app_bar.dart';
@@ -161,16 +162,10 @@ class _SecurityGateOverlay extends ConsumerWidget {
     final authUser = ref.watch(authControllerProvider.select((s) => s.user));
     final isAdminBypass = authUser != null && authUser.isAdmin;
     if (maintenance != null && maintenance.enabled && !isAdminBypass) {
-      final isDark = Theme.of(context).brightness == Brightness.dark;
-      final headerColor = isDark
-          ? SaicPalette.darkHeader
-          : SaicPalette.brandGreenDark;
       final scheme = Theme.of(context).colorScheme;
       return Scaffold(
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          color: headerColor,
+        body: SaicVectorCanopy(
+          pose: SaicVectorPose.splash,
           child: SafeArea(
             child: Center(
               child: Padding(

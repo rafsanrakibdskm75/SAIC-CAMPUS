@@ -58,366 +58,315 @@ class TeacherHomeScreen extends ConsumerWidget {
         false;
 
     return Scaffold(
-      appBar: SaicPortalAppBar(
-        title: l10n.teacherHomeTitle,
-        fullName: authState.user?.fullName,
-        unreadNotificationsCount: unreadCount,
-        onNotificationsPressed: () => context.push('/teacher/notifications'),
-        onProfilePressed: () => context.go('/teacher/profile'),
-      ),
-      body: SaicLayeredBody(
-        child: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(teacherAssignmentsProvider);
-            ref.invalidate(teacherRoutineProvider);
-            ref.invalidate(teacherNoticesProvider);
-            await ref.read(teacherAssignmentsProvider.future);
-          },
-          child: ListView(
-            padding: EdgeInsets.symmetric(
-              horizontal: horizontalPadding,
-              vertical: SaicSpacing.md,
-            ),
-            children: [
-              SaicEntrance(
-                child: SaicSurfaceCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _greeting(l10n),
-                        style: Theme.of(context).textTheme.bodyMedium
-                            ?.copyWith(color: scheme.onSurfaceVariant),
+      body: NestedScrollView(
+        headerSliverBuilder: (context, innerBoxIsScrolled) => [
+          SaicPortalSliverAppBar(
+            title: l10n.teacherHomeTitle,
+            tagline: l10n.teacherPortalTagline,
+            fullName: authState.user?.fullName,
+            unreadNotificationsCount: unreadCount,
+            onNotificationsPressed: () =>
+                context.push('/teacher/notifications'),
+            onProfilePressed: () => context.go('/teacher/profile'),
+          ),
+        ],
+        body: SaicLayeredBody(
+          child: SafeArea(
+            top: false,
+            child: RefreshIndicator(
+              onRefresh: () async {
+                ref.invalidate(teacherAssignmentsProvider);
+                ref.invalidate(teacherRoutineProvider);
+                ref.invalidate(teacherNoticesProvider);
+                await ref.read(teacherAssignmentsProvider.future);
+              },
+              child: ListView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalPadding,
+                  vertical: SaicSpacing.md,
+                ),
+                children: [
+                  SaicEntrance(
+                    index: 0,
+                    child: assignmentsAsync.when(
+                      data: (data) => SaicHeroIdentityCard(
+                        greeting: '${_greeting(l10n)},',
+                        fullName: authState.user?.fullName ?? '',
+                        badgeLabel: l10n.verifiedFacultyBadge,
+                        leftIcon: Icons.workspace_premium_outlined,
+                        leftValue: data.designation.isNotEmpty
+                            ? data.designation
+                            : l10n.teacherHomeTitle,
+                        rightIcon: Icons.account_balance_outlined,
+                        rightTitle: data.departmentName,
+                        onAvatarTap: () => context.go('/teacher/profile'),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        authState.user?.fullName ?? '',
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                      loading: () => SaicHeroIdentityCard(
+                        greeting: '${_greeting(l10n)},',
+                        fullName: authState.user?.fullName ?? '',
+                        badgeLabel: l10n.verifiedFacultyBadge,
+                        footerWidget: const LinearProgressIndicator(),
                       ),
-                      const SizedBox(height: SaicSpacing.sm),
-                      assignmentsAsync.when(
-                        data: (data) => Wrap(
-                          spacing: SaicSpacing.xs,
-                          runSpacing: SaicSpacing.xs,
-                          children: [
-                            if (data.designation.isNotEmpty)
-                              SaicStatusChip(
-                                label: data.designation,
-                                tone: SaicTone.info,
-                              ),
-                            if (data.departmentName.isNotEmpty)
-                              SaicStatusChip(label: data.departmentName),
-                          ],
-                        ),
-                        loading: () => const LinearProgressIndicator(),
-                        error: (err, st) => const SizedBox.shrink(),
+                      error: (err, st) => SaicHeroIdentityCard(
+                        greeting: '${_greeting(l10n)},',
+                        fullName: authState.user?.fullName ?? '',
+                        badgeLabel: l10n.verifiedFacultyBadge,
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: SaicSpacing.md),
+                  const SizedBox(height: SaicSpacing.lg),
 
-              assignmentsAsync.when(
-                data: (data) {
-                  final distinctSectionCount = data.assignments
-                      .map((a) => a.sectionId)
-                      .toSet()
-                      .length;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
+                  assignmentsAsync.when(
+                    data: (data) {
+                      final distinctSectionCount = data.assignments
+                          .map((a) => a.sectionId)
+                          .toSet()
+                          .length;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: SaicMetricTile(
-                              icon: Icons.class_outlined,
-                              label: l10n.assignedSectionsCountLabel,
-                              value: '$distinctSectionCount',
-                              onTap: () => context.go('/teacher/classes'),
-                            ),
-                          ),
-                          const SizedBox(width: SaicSpacing.xs),
-                          Expanded(
-                            child: SaicMetricTile(
-                              icon: Icons.book_outlined,
-                              label: l10n.assignedSubjectsCountLabel,
-                              value: '${data.assignments.length}',
-                              onTap: () => context.go('/teacher/classes'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (canGradeExams) ...[
-                        const SizedBox(height: SaicSpacing.xs),
-                        SaicSurfaceCard(
-                          onTap: () => context.push('/teacher/exams'),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.grading_outlined,
-                                color: scheme.primary,
-                              ),
-                              const SizedBox(width: SaicSpacing.sm),
-                              Expanded(
-                                child: Text(
-                                  l10n.enterMarksButton,
-                                  style: Theme.of(context).textTheme.titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w600),
+                          SaicEntrance(
+                            index: 1,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: SaicMetricTile(
+                                    icon: Icons.class_outlined,
+                                    label: l10n.assignedSectionsCountLabel,
+                                    value: '$distinctSectionCount',
+                                    onTap: () => context.go('/teacher/classes'),
+                                  ),
                                 ),
-                              ),
-                              const Icon(Icons.chevron_right),
-                            ],
-                          ),
-                        ),
-                      ],
-                      if (authState.user?.permissions.contains(
-                            'resource.manage',
-                          ) ??
-                          false) ...[
-                        const SizedBox(height: SaicSpacing.xs),
-                        SaicSurfaceCard(
-                          onTap: () => context.push('/teacher/materials'),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.menu_book_outlined,
-                                color: scheme.primary,
-                              ),
-                              const SizedBox(width: SaicSpacing.sm),
-                              Expanded(
-                                child: Text(
-                                  l10n.teacherMaterialsTitle,
-                                  style: Theme.of(context).textTheme.titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w600),
+                                const SizedBox(width: SaicSpacing.xs),
+                                Expanded(
+                                  child: SaicMetricTile(
+                                    icon: Icons.book_outlined,
+                                    label: l10n.assignedSubjectsCountLabel,
+                                    value: '${data.assignments.length}',
+                                    onTap: () => context.go('/teacher/classes'),
+                                  ),
                                 ),
-                              ),
-                              const Icon(Icons.chevron_right),
-                            ],
-                          ),
-                        ),
-                      ],
-                      if ((authState.user?.permissions.contains(
-                                'assignment.create',
-                              ) ??
-                              false) ||
-                          (authState.user?.permissions.contains(
-                                'assignment.grade',
-                              ) ??
-                              false)) ...[
-                        const SizedBox(height: SaicSpacing.xs),
-                        SaicSurfaceCard(
-                          onTap: () => context.push('/teacher/assignments'),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.assignment_outlined,
-                                color: scheme.primary,
-                              ),
-                              const SizedBox(width: SaicSpacing.sm),
-                              Expanded(
-                                child: Text(
-                                  l10n.teacherAssignmentsTitle,
-                                  style: Theme.of(context).textTheme.titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w600),
-                                ),
-                              ),
-                              const Icon(Icons.chevron_right),
-                            ],
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: SaicSpacing.xs),
-                      SaicSurfaceCard(
-                        onTap: () => context.push('/teacher/messages'),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.chat_bubble_outline,
-                              color: scheme.primary,
+                              ],
                             ),
-                            const SizedBox(width: SaicSpacing.sm),
-                            Expanded(
-                              child: Text(
-                                'Campus Messages',
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
+                          ),
+                          const SizedBox(height: SaicSpacing.md),
+                          SaicSectionHeader(title: l10n.quickActionsTitle),
+                          const SizedBox(height: SaicSpacing.xs),
+                          if (canGradeExams) ...[
+                            SaicQuickActionTile(
+                              icon: Icons.grading_outlined,
+                              label: l10n.enterMarksButton,
+                              onTap: () => context.push('/teacher/exams'),
                             ),
-                            const Icon(Icons.chevron_right),
+                            const SizedBox(height: SaicSpacing.xs),
                           ],
-                        ),
-                      ),
-                      const SizedBox(height: SaicSpacing.xs),
-                      SaicSurfaceCard(
-                        onTap: () => context.push('/teacher/guide-students'),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.person_add_alt_1_outlined,
-                              color: scheme.primary,
+                          if (authState.user?.permissions.contains(
+                                'resource.manage',
+                              ) ??
+                              false) ...[
+                            SaicQuickActionTile(
+                              icon: Icons.menu_book_outlined,
+                              label: l10n.teacherMaterialsTitle,
+                              onTap: () => context.push('/teacher/materials'),
                             ),
-                            const SizedBox(width: SaicSpacing.sm),
-                            Expanded(
-                              child: Text(
-                                'Guide Teacher: Students',
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            const Icon(Icons.chevron_right),
+                            const SizedBox(height: SaicSpacing.xs),
                           ],
-                        ),
-                      ),
-                      const SizedBox(height: SaicSpacing.lg),
-                      SaicSectionHeader(
-                        title: l10n.todayTeachingScheduleTitle,
-                        actionLabel: l10n.routineTabLabel,
-                        onAction: () => context.go('/teacher/routine'),
-                      ),
-                      const SizedBox(height: SaicSpacing.xs),
-                      routineAsync.when(
-                        data: (routineResult) {
-                          final entries = routineResult.data;
-                          return entries.isEmpty
-                              ? SaicSurfaceCard(
+                          if ((authState.user?.permissions.contains(
+                                    'assignment.create',
+                                  ) ??
+                                  false) ||
+                              (authState.user?.permissions.contains(
+                                    'assignment.grade',
+                                  ) ??
+                                  false)) ...[
+                            SaicQuickActionTile(
+                              icon: Icons.assignment_outlined,
+                              label: l10n.teacherAssignmentsTitle,
+                              onTap: () => context.push('/teacher/assignments'),
+                            ),
+                            const SizedBox(height: SaicSpacing.xs),
+                          ],
+                          SaicQuickActionTile(
+                            icon: Icons.chat_bubble_outline,
+                            label: 'Campus Messages',
+                            onTap: () => context.push('/teacher/messages'),
+                          ),
+                          const SizedBox(height: SaicSpacing.xs),
+                          SaicQuickActionTile(
+                            icon: Icons.person_add_alt_1_outlined,
+                            label: 'Guide Teacher: Students',
+                            onTap: () =>
+                                context.push('/teacher/guide-students'),
+                          ),
+                          const SizedBox(height: SaicSpacing.lg),
+                          SaicSectionHeader(
+                            title: l10n.todayTeachingScheduleTitle,
+                            actionLabel: l10n.viewAllLabel,
+                            pillAction: true,
+                            onAction: () => context.go('/teacher/routine'),
+                          ),
+                          const SizedBox(height: SaicSpacing.sm),
+                          routineAsync.when(
+                            data: (routineResult) {
+                              final entries = routineResult.data;
+                              if (entries.isEmpty) {
+                                return SaicSurfaceCard(
                                   onTap: () => context.go('/teacher/routine'),
-                                  child: Text(l10n.routineEmptyTitle),
-                                )
-                              : Column(
-                                  children: entries
-                                      .take(3)
-                                      .map(
-                                        (e) => Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: SaicSpacing.xs,
-                                          ),
-                                          child: SaicSurfaceCard(
-                                            onTap: () =>
-                                                context.go('/teacher/routine'),
-                                            child: Row(
-                                              children: [
-                                                SaicStatusChip(
-                                                  label:
-                                                      '${e.weekday} ${e.startTime}',
-                                                  tone: SaicTone.info,
-                                                ),
-                                                const SizedBox(
-                                                  width: SaicSpacing.sm,
-                                                ),
-                                                Expanded(
-                                                  child: Text(
-                                                    '${e.subjectCode} • ${e.room} (${e.sectionName})',
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
+                                  child: Row(
+                                    children: [
+                                      const SaicIconBadge(
+                                        icon: Icons.event_note_outlined,
+                                      ),
+                                      const SizedBox(width: SaicSpacing.sm),
+                                      Expanded(
+                                        child: Text(l10n.routineEmptyTitle),
+                                      ),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ],
+                                  ),
                                 );
-                        },
-                        loading: () => const LinearProgressIndicator(),
-                        error: (err, _) => SaicErrorState(
-                          message: err.toString(),
-                          retryLabel: l10n.retryButton,
-                          onRetry: () => ref.invalidate(teacherRoutineProvider),
-                        ),
-                      ),
-                      const SizedBox(height: SaicSpacing.xs),
-                      SaicSurfaceCard(
-                        onTap: () => context.push('/teacher/messages'),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.chat_bubble_outline,
-                              color: scheme.primary,
-                            ),
-                            const SizedBox(width: SaicSpacing.sm),
-                            Expanded(
-                              child: Text(
-                                'Campus Messages',
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            const Icon(Icons.chevron_right),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: SaicSpacing.xs),
-                      SaicSurfaceCard(
-                        onTap: () => context.push('/teacher/guide-students'),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.person_add_alt_1_outlined,
-                              color: scheme.primary,
-                            ),
-                            const SizedBox(width: SaicSpacing.sm),
-                            Expanded(
-                              child: Text(
-                                'Guide Teacher: Students',
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            const Icon(Icons.chevron_right),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: SaicSpacing.lg),
-                      SaicSectionHeader(
-                        title: l10n.assignedClassesTitle,
-                        actionLabel: l10n.classesTabLabel,
-                        onAction: () => context.go('/teacher/classes'),
-                      ),
-                      const SizedBox(height: SaicSpacing.xs),
-                      if (data.assignments.isEmpty)
-                        SaicSurfaceCard(child: Text(l10n.noClassesAssigned))
-                      else
-                        ...data.assignments.map(
-                          (item) => Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: SaicSpacing.xs,
-                            ),
-                            child: SaicSurfaceCard(
-                              onTap: () => context.go('/teacher/classes'),
-                              child: ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  '${item.subjectCode} — ${item.subjectName}',
-                                ),
-                                subtitle: Text(
-                                  [
-                                    if (item.batchName.isNotEmpty)
-                                      item.batchName,
-                                    item.sectionName,
-                                    item.termName,
-                                  ].where((s) => s.isNotEmpty).join(' • '),
-                                ),
-                                trailing: const Icon(Icons.chevron_right),
-                              ),
+                              }
+                              final first = entries.first;
+                              final rest = entries.skip(1).take(2).toList();
+                              return Column(
+                                children: [
+                                  SaicFeaturedScheduleCard(
+                                    timeLabel: first.startTime,
+                                    dayLabel: first.weekday,
+                                    title: first.subjectName.isEmpty
+                                        ? first.subjectCode
+                                        : first.subjectName,
+                                    roomLabel: first.room,
+                                    metaLabel:
+                                        '${first.sectionName} • ${first.startTime}–${first.endTime}',
+                                    onTap: () =>
+                                        context.go('/teacher/routine'),
+                                  ),
+                                  if (rest.isNotEmpty)
+                                    const SizedBox(height: SaicSpacing.xs),
+                                  ...rest.map(
+                                    (e) => Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: SaicSpacing.xs,
+                                      ),
+                                      child: SaicSurfaceCard(
+                                        onTap: () =>
+                                            context.go('/teacher/routine'),
+                                        child: Row(
+                                          children: [
+                                            SaicStatusChip(
+                                              label:
+                                                  '${e.weekday} ${e.startTime}',
+                                              tone: SaicTone.info,
+                                            ),
+                                            const SizedBox(
+                                              width: SaicSpacing.sm,
+                                            ),
+                                            Expanded(
+                                              child: Text(
+                                                '${e.subjectCode} • ${e.room} (${e.sectionName})',
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                            loading: () => const LinearProgressIndicator(),
+                            error: (err, _) => SaicErrorState(
+                              message: err.toString(),
+                              retryLabel: l10n.retryButton,
+                              onRetry: () =>
+                                  ref.invalidate(teacherRoutineProvider),
                             ),
                           ),
-                        ),
-                    ],
-                  );
-                },
-                loading: () => const SaicLoadingView(),
-                error: (err, _) => SaicErrorState(
-                  message: err.toString(),
-                  retryLabel: l10n.retryButton,
-                  onRetry: () => ref.invalidate(teacherAssignmentsProvider),
-                ),
+                          const SizedBox(height: SaicSpacing.lg),
+                          SaicSectionHeader(
+                            title: l10n.assignedClassesTitle,
+                            actionLabel: l10n.classesTabLabel,
+                            onAction: () => context.go('/teacher/classes'),
+                          ),
+                          const SizedBox(height: SaicSpacing.xs),
+                          if (data.assignments.isEmpty)
+                            SaicSurfaceCard(child: Text(l10n.noClassesAssigned))
+                          else
+                            ...data.assignments.map(
+                              (item) => Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: SaicSpacing.xs,
+                                ),
+                                child: SaicSurfaceCard(
+                                  onTap: () => context.go('/teacher/classes'),
+                                  child: Row(
+                                    children: [
+                                      const SaicIconBadge(
+                                        icon: Icons.class_outlined,
+                                      ),
+                                      const SizedBox(width: SaicSpacing.sm),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '${item.subjectCode} — ${item.subjectName}',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleSmall
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                            Text(
+                                              [
+                                                if (item.batchName.isNotEmpty)
+                                                  item.batchName,
+                                                item.sectionName,
+                                                item.termName,
+                                              ]
+                                                  .where((s) => s.isNotEmpty)
+                                                  .join(' • '),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(
+                                                    color: scheme
+                                                        .onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                    loading: () => const SaicLoadingView(),
+                    error: (err, _) => SaicErrorState(
+                      message: err.toString(),
+                      retryLabel: l10n.retryButton,
+                      onRetry: () => ref.invalidate(teacherAssignmentsProvider),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
-      )
       ),
     );
   }
