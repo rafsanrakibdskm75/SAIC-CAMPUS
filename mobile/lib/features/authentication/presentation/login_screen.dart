@@ -136,6 +136,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     while (!ok &&
         mounted &&
         ['MFA_REQUIRED', 'MFA_INVALID'].contains(ref.read(authControllerProvider).errorCode)) {
+      if (!mounted) return;
       final codeController = TextEditingController();
       final code = await showDialog<String>(
         context: context,

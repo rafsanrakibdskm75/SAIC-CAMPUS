@@ -35,6 +35,7 @@ class _Phase3TestAuthRepository implements AuthRepository {
   Future<UserSummaryDto> login({
     required String email,
     required String password,
+    String? totpCode,
   }) async {
     if (isTeacher) {
       return UserSummaryDto(

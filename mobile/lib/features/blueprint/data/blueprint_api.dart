@@ -45,7 +45,7 @@ final blueprintApiProvider = Provider<BlueprintApi>((ref) {
 });
 
 /// Extracts a list from common envelope shapes: a bare list, or a map
-/// holding items/data/<key>.
+/// holding items/data/`<key>`.
 List<Map<String, dynamic>> bpList(
   dynamic data, [
   List<String> keys = const [],

@@ -25,6 +25,7 @@ class _MockAuthRepository implements AuthRepository {
   Future<UserSummaryDto> login({
     required String email,
     required String password,
+    String? totpCode,
   }) async {
     switch (scenario) {
       case 'pending_student':

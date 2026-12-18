@@ -223,7 +223,7 @@ class _SecurityGateOverlay extends ConsumerWidget {
                     Text(
                       maintenance.title,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 24,
                         fontWeight: FontWeight.w800,

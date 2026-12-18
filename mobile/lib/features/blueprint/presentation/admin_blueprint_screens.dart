@@ -414,7 +414,7 @@ class _AdminLibraryScreenState extends ConsumerState<AdminLibraryScreen> {
               bpField('totalCopies', 'Total copies', number: true),
             ],
           );
-          if (values == null || !mounted) return;
+          if (values == null || !context.mounted) return;
           await _act(
             context,
             ref,
@@ -976,7 +976,7 @@ class _AdminMaintenanceScreenState
       type: FileType.custom,
       allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm'],
     );
-    if (picked == null || picked.isEmpty || !mounted) return;
+    if (picked.isEmpty || !mounted) return;
     final file = picked.first;
     final bytes = await file.readAsBytes();
     if (!mounted) return;

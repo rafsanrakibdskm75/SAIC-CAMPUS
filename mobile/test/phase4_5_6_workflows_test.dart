@@ -26,6 +26,7 @@ class _Phase456AuthRepository implements AuthRepository {
   Future<UserSummaryDto> login({
     required String email,
     required String password,
+    String? totpCode,
   }) async {
     if (isTeacher) {
       return const UserSummaryDto(
