@@ -13,6 +13,7 @@ import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../authentication/application/auth_controller.dart';
+import '../../blueprint/presentation/teacher_blueprint_screens.dart';
 import '../../authentication/data/auth_repository.dart';
 import '../../notifications/application/notifications_controller.dart';
 import '../../routine/presentation/routine_screen.dart';
@@ -114,6 +115,8 @@ class TeacherHomeScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(height: SaicSpacing.lg),
+                  const TeacherBlueprintSection(),
                   const SizedBox(height: SaicSpacing.lg),
 
                   assignmentsAsync.when(

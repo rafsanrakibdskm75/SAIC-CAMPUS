@@ -22,6 +22,14 @@ const SEED_PERMISSIONS = [
     'MESSAGE_SEND',
     'SETTINGS_MANAGE',
     'USER_IMPERSONATE',
+    'FEE_MANAGE',
+    'LIBRARY_MANAGE',
+    'TRANSPORT_MANAGE',
+    'LEAVE_MANAGE',
+    'REPORT_READ',
+    'CAMPUS_MANAGE',
+    'ROLE_MANAGE',
+    'BACKUP_MANAGE',
 ];
 
 const SEED_DEPARTMENTS = [
@@ -67,6 +75,11 @@ try {
         ['special_settings_enabled', 'true'],
         ['maintenance_mode', 'false'],
         ['maintenance_message', 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.'],
+        ['maintenance_title', 'Scheduled Maintenance'],
+        ['maintenance_eta', ''],
+        ['maintenance_animation', 'orbit'],
+        ['maintenance_media', ''],
+        ['maintenance_media_type', ''],
     ];
     foreach ($defaultSettings as [$k, $v]) {
         Db::execute('INSERT IGNORE INTO platform_settings (setting_key, setting_value) VALUES (?, ?)', [$k, $v]);
@@ -110,6 +123,9 @@ try {
         ['GUIDE_TEACHER', 'Guide Teacher'],
         ['ADMIN', 'Administrator'],
         ['SUPER_ADMIN', 'Super Administrator'],
+        ['ACCOUNTANT', 'Accountant'],
+        ['LIBRARIAN', 'Librarian'],
+        ['STAFF', 'Staff'],
     ] as [$code, $name]) {
         $row = Db::queryOne('SELECT id FROM roles WHERE code = ?', [$code]);
         if (!$row) {
@@ -136,13 +152,19 @@ try {
         );
     }
 
-    // 5. Super Admin account
+    // 5. Super Admin account. No default password: creating the account
+    // requires SEED_ADMIN_PASSWORD in .env (min 12 chars). Re-running the
+    // seed on an existing install does not need it and never resets it.
     $adminEmail = strtolower(Env::str('SEED_ADMIN_EMAIL', 'admin@saiccampus.edu.bd'));
-    $adminPassword = (string) Env::get('SEED_ADMIN_PASSWORD', 'ChangeMe12345!');
-    $passwordHash = password_hash($adminPassword, PASSWORD_BCRYPT, ['cost' => 10]);
-
     $adminUser = Db::queryOne('SELECT id FROM users WHERE email = ?', [$adminEmail]);
     if (!$adminUser) {
+        $adminPassword = (string) Env::get('SEED_ADMIN_PASSWORD', '');
+        if (strlen($adminPassword) < 12 || Env::isWeakSecretValue($adminPassword, 12)) {
+            throw new RuntimeException(
+                'Set SEED_ADMIN_PASSWORD (min 12 chars, not a placeholder) in .env before seeding the Super Admin account'
+            );
+        }
+        $passwordHash = password_hash($adminPassword, PASSWORD_BCRYPT, ['cost' => 10]);
         $id = Db::uuid();
         Db::execute(
             "INSERT INTO users (id, email, full_name, password_hash, account_status, email_verified_at, is_active)

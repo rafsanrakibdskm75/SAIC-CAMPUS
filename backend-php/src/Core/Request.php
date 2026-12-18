@@ -15,8 +15,20 @@ final class Request
     public array $params = [];
     public array $files = [];
     public string $ip = '';
+    public bool $trustedProxy = false;
     public ?array $user = null;
     public ?array $uploadedFile = null;
+
+    /** '' at domain root, '/Backend' when installed in a subfolder (XAMPP htdocs\\Backend). */
+    public static function basePath(): string
+    {
+        $scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
+        if (basename($scriptName) !== 'index.php') {
+            return '';
+        }
+        $dir = rtrim(dirname($scriptName), '/');
+        return ($dir === '' || $dir === '/' || $dir === '.') ? '' : $dir;
+    }
 
     public static function capture(): self
     {
@@ -26,11 +38,16 @@ final class Request
         $parsedPath = parse_url($req->originalUrl, PHP_URL_PATH);
         $path = is_string($parsedPath) && $parsedPath !== '' ? $parsedPath : '/';
 
-        // Strip subfolder prefix when deployed in a subdirectory on shared hosting
-        $scriptDir = str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/index.php')));
-        $scriptDir = rtrim($scriptDir, '/');
-        if ($scriptDir !== '' && $scriptDir !== '/' && str_starts_with($path, $scriptDir)) {
-            $path = substr($path, strlen($scriptDir)) ?: '/';
+        // Strip subfolder prefix when deployed in a subdirectory on shared
+        // hosting. Only when the front controller actually ran: under the
+        // PHP built-in server SCRIPT_NAME is the requested path itself, and
+        // stripping its directory would eat /assets, /api, and so on.
+        $scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
+        if (basename($scriptName) === 'index.php') {
+            $scriptDir = rtrim(dirname($scriptName), '/');
+            if ($scriptDir !== '' && $scriptDir !== '/' && str_starts_with($path, $scriptDir . '/')) {
+                $path = substr($path, strlen($scriptDir)) ?: '/';
+            }
         }
 
         $req->path = $path === '/' ? '/' : rtrim($path, '/');
@@ -68,16 +85,23 @@ final class Request
         }
         $req->headers = $headers;
 
-        // Client IP (trust proxy)
-        $xff = $req->header('x-forwarded-for');
-        if ($xff !== '') {
-            $parts = explode(',', $xff);
-            $req->ip = trim($parts[0]);
-        } else {
-            $req->ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
-        }
+        // Client IP. Forwarded headers are only honoured when the direct
+        // peer is a trusted proxy (loopback/private, or listed in
+        // TRUSTED_PROXIES). Otherwise any visitor could spoof
+        // X-Forwarded-For and walk around IP rate limits and lockouts.
+        $remoteAddr = trim((string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'));
+        $req->trustedProxy = self::isTrustedProxy($remoteAddr, Env::str('TRUSTED_PROXIES', ''));
+        $req->ip = self::resolveClientIp($remoteAddr, $req->header('x-forwarded-for'), $req->trustedProxy);
 
-        // Parse request body
+        // Parse request body (capped: JSON/form payloads here are small;
+        // file uploads arrive via $_FILES and are size-checked there)
+        $contentLength = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+        if ($contentLength > 1024 * 1024 && empty($_FILES)) {
+            http_response_code(413);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => false, 'error' => ['code' => 'PAYLOAD_TOO_LARGE', 'message' => 'Request body too large']]);
+            exit;
+        }
         $contentType = strtolower($req->header('content-type'));
         if (str_contains($contentType, 'application/json')) {
             $raw = file_get_contents('php://input');
@@ -116,9 +140,11 @@ final class Request
 
     public function isSecure(): bool
     {
-        $proto = strtolower(trim(explode(',', $this->header('x-forwarded-proto'))[0] ?? ''));
-        if ($proto === 'https') {
-            return true;
+        if ($this->trustedProxy) {
+            $proto = strtolower(trim(explode(',', $this->header('x-forwarded-proto'))[0] ?? ''));
+            if ($proto === 'https') {
+                return true;
+            }
         }
         return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
             || ((int) ($_SERVER['SERVER_PORT'] ?? 80) === 443);
@@ -127,7 +153,73 @@ final class Request
     public function origin(): string
     {
         $proto = $this->isSecure() ? 'https' : 'http';
-        $host = $this->header('x-forwarded-host') ?: ($this->header('host') ?: 'localhost:3001');
+        $host = ($this->trustedProxy ? $this->header('x-forwarded-host') : '')
+            ?: ($this->header('host') ?: 'localhost:3001');
+        $host = strtolower(trim(explode(',', $host)[0]));
+        if (preg_match('/^[a-z0-9.-]+(:\d{1,5})?$/', $host) !== 1) {
+            $host = 'localhost:3001';
+        }
         return "{$proto}://{$host}";
+    }
+
+    public static function resolveClientIp(string $remoteAddr, string $forwardedFor, bool $trustedProxy): string
+    {
+        if ($trustedProxy && trim($forwardedFor) !== '') {
+            $first = trim(explode(',', $forwardedFor)[0]);
+            if (filter_var($first, FILTER_VALIDATE_IP) !== false) {
+                return $first;
+            }
+        }
+        return $remoteAddr !== '' ? $remoteAddr : '127.0.0.1';
+    }
+
+    /**
+     * @param string $trustedList Comma-separated IPs or CIDRs from TRUSTED_PROXIES.
+     */
+    public static function isTrustedProxy(string $remoteAddr, string $trustedList): bool
+    {
+        if (filter_var($remoteAddr, FILTER_VALIDATE_IP) === false) {
+            return false;
+        }
+        foreach (array_filter(array_map('trim', explode(',', $trustedList))) as $entry) {
+            if ($entry === $remoteAddr || self::ipInCidr($remoteAddr, $entry)) {
+                return true;
+            }
+        }
+        // A loopback/private peer means a local reverse proxy in front of
+        // PHP (typical VPS / Docker setup), not a direct visitor.
+        return filter_var(
+            $remoteAddr,
+            FILTER_VALIDATE_IP,
+            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+        ) === false;
+    }
+
+    public static function ipInCidr(string $ip, string $cidr): bool
+    {
+        if (!str_contains($cidr, '/')) {
+            return false;
+        }
+        [$subnet, $bitsRaw] = explode('/', $cidr, 2);
+        $ipBin = @inet_pton($ip);
+        $subnetBin = @inet_pton(trim($subnet));
+        if ($ipBin === false || $subnetBin === false || strlen($ipBin) !== strlen($subnetBin)) {
+            return false;
+        }
+        $bits = (int) $bitsRaw;
+        $maxBits = strlen($ipBin) * 8;
+        if ($bits < 0 || $bits > $maxBits) {
+            return false;
+        }
+        $fullBytes = intdiv($bits, 8);
+        if ($fullBytes > 0 && substr($ipBin, 0, $fullBytes) !== substr($subnetBin, 0, $fullBytes)) {
+            return false;
+        }
+        $remaining = $bits % 8;
+        if ($remaining === 0) {
+            return true;
+        }
+        $mask = (0xFF << (8 - $remaining)) & 0xFF;
+        return (ord($ipBin[$fullBytes]) & $mask) === (ord($subnetBin[$fullBytes]) & $mask);
     }
 }

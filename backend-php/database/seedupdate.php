@@ -227,9 +227,14 @@ try {
 
     // 7. Super Admin
     $adminEmail = strtolower(Env::str('SEED_ADMIN_EMAIL', 'admin@saiccampus.edu.bd'));
-    $adminPassword = (string) Env::get('SEED_ADMIN_PASSWORD', 'ChangeMe12345!');
     $adminUser = Db::queryOne('SELECT id FROM users WHERE email = ?', [$adminEmail]);
     if (!$adminUser) {
+        $adminPassword = (string) Env::get('SEED_ADMIN_PASSWORD', '');
+        if (strlen($adminPassword) < 12 || Env::isWeakSecretValue($adminPassword, 12)) {
+            throw new RuntimeException(
+                'Set SEED_ADMIN_PASSWORD (min 12 chars, not a placeholder) in .env before seeding the Super Admin account'
+            );
+        }
         $id = Db::uuid();
         $hash = password_hash($adminPassword, PASSWORD_BCRYPT, ['cost' => 10]);
         Db::execute(
@@ -333,7 +338,16 @@ try {
         }
     }
 
-    // 12. Sample accounts
+    // 12. Sample accounts — OFF unless SEED_SAMPLE_ACCOUNTS=true.
+    // Passwords come from SEED_SAMPLE_PASSWORD, or a random one is
+    // generated per account and printed once here. Nothing hardcoded.
+    $samplePassword = static function (): string {
+        $fromEnv = (string) Env::get('SEED_SAMPLE_PASSWORD', '');
+        if (strlen($fromEnv) >= 12 && !Env::isWeakSecretValue($fromEnv, 12)) {
+            return $fromEnv;
+        }
+        return bin2hex(random_bytes(9)) . 'A1!';
+    };
     $ensureUser = static function (string $email, string $fullName, string $password, array $roles, array $perms) use ($roleIds, $permIds): string {
         $norm = strtolower(trim($email));
         $u = Db::queryOne('SELECT id FROM users WHERE email = ?', [$norm]);
@@ -346,7 +360,7 @@ try {
                 [$id, $norm, $fullName, $hash]
             );
             $u = ['id' => $id];
-            echo "[seedupdate] Created user: {$norm}\n";
+            echo "[seedupdate] Created user: {$norm} (password: {$password})\n";
         }
         foreach ($roles as $rCode) {
             if (isset($roleIds[$rCode])) {
@@ -361,10 +375,13 @@ try {
         return (string) $u['id'];
     };
 
+    if (!Env::bool('SEED_SAMPLE_ACCOUNTS', false)) {
+        echo "[seedupdate] Sample accounts skipped (set SEED_SAMPLE_ACCOUNTS=true to create them).\n";
+    } else {
     $ensureUser(
         'campus.admin@saiccampus.edu.bd',
         'SIMT Campus Admin',
-        'Admin12345!',
+        $samplePassword(),
         ['ADMIN'],
         [
             'ACADEMIC_STRUCTURE_MANAGE', 'STUDENT_VERIFY', 'STUDENT_MANAGE', 'TEACHER_MANAGE',
@@ -388,7 +405,7 @@ try {
     $guideTeacherUserId = $ensureUser(
         'guide.teacher@saiccampus.edu.bd',
         'Md. Mahmudul Hasan (Guide Teacher)',
-        'Teacher12345!',
+        $samplePassword(),
         ['TEACHER', 'GUIDE_TEACHER'],
         ['STUDENT_MANAGE', 'ATTENDANCE_MANAGE', 'MATERIAL_MANAGE', 'ASSIGNMENT_MANAGE', 'RESULT_MANAGE', 'MESSAGE_SEND']
     );
@@ -403,7 +420,7 @@ try {
     $teacherUserId = $ensureUser(
         'teacher@saiccampus.edu.bd',
         'Farhana Akter (Lecturer)',
-        'Teacher12345!',
+        $samplePassword(),
         ['TEACHER'],
         ['ATTENDANCE_MANAGE', 'MATERIAL_MANAGE', 'ASSIGNMENT_MANAGE', 'MESSAGE_SEND']
     );
@@ -418,7 +435,7 @@ try {
     $studentUserId = $ensureUser(
         'student@saiccampus.edu.bd',
         'Tanvir Ahmed',
-        'Student12345!',
+        $samplePassword(),
         ['STUDENT'],
         ['MESSAGE_SEND']
     );
@@ -438,7 +455,8 @@ try {
         );
     }
 
-    echo "[seedupdate] Done! Super Admin ({$adminEmail}), Campus Admin, Guide Teacher, Teacher, Student, user_roles, user_permissions, and academic records are ready.\n";
+    }
+    echo "[seedupdate] Done. Super Admin ({$adminEmail}), roles, permissions and academic records are ready.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "[seedupdate] Failed: " . $e->getMessage() . "\n");
     exit(1);

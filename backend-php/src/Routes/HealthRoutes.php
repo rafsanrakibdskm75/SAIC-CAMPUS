@@ -40,21 +40,14 @@ final class HealthRoutes
                 }
             }
 
-            $startTime = (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true));
+            // Public payload stays minimal: no database/SMTP/storage detail
+            // for unauthenticated visitors. Admin system health lives behind
+            // /api/v1/superadmin/system/health.
             $payload = [
                 'status' => $db['ok'] ? 'ok' : 'degraded',
-                'service' => 'saic-campus-backend-php',
                 'timestampUtc' => Db::isoUtc(),
-                'database' => $db['ok'] ? 'connected' : 'disconnected',
-                'databaseOk' => (bool) $db['ok'],
                 'maintenanceMode' => $maintenanceMode,
                 'maintenanceMessage' => $maintenanceMessage,
-                'smtp' => [
-                    'configured' => (bool) $smtp['configured'],
-                    'driver' => (string) $smtp['driver'],
-                ],
-                'storageDriver' => 'local',
-                'uptimeSeconds' => max(0, (int) floor(microtime(true) - $startTime)),
             ];
 
             if (!$db['ok']) {
@@ -74,11 +67,7 @@ final class HealthRoutes
 
             Response::ok([
                 'status' => 'ok',
-                'service' => 'saic-campus-backend-php',
-                'host' => self::sanitizeHostHeader($host),
                 'protocol' => $protocol,
-                'tlsTerminated' => $protocol === 'https',
-                'dohRecommended' => ['cloudflare', 'google'],
                 'timestampUtc' => Db::isoUtc(),
             ]);
         };

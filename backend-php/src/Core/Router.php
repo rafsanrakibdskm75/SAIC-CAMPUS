@@ -57,18 +57,22 @@ final class Router
     private function compilePattern(string $pattern): array
     {
         $paramNames = [];
-        $escaped = preg_replace_callback(
-            '#(:([a-zA-Z_][a-zA-Z0-9_]*))|\*#',
-            static function (array $m) use (&$paramNames): string {
-                if ($m[0] === '*') {
-                    return '.*';
+        $regex = '';
+        $offset = 0;
+        if (preg_match_all('#:([a-zA-Z_][a-zA-Z0-9_]*)|\*#', $pattern, $matches, PREG_OFFSET_CAPTURE) > 0) {
+            foreach ($matches[0] as $i => [$token, $pos]) {
+                $regex .= preg_quote(substr($pattern, $offset, $pos - $offset), '#');
+                if ($token === '*') {
+                    $regex .= '.*';
+                } else {
+                    $paramNames[] = $matches[1][$i][0];
+                    $regex .= '([^/]+)';
                 }
-                $paramNames[] = $m[2];
-                return '([^/]+)';
-            },
-            $pattern
-        );
-        return ['#^' . $escaped . '$#', $paramNames];
+                $offset = $pos + strlen($token);
+            }
+        }
+        $regex .= preg_quote(substr($pattern, $offset), '#');
+        return ['#^' . $regex . '$#', $paramNames];
     }
 
     public function dispatch(Request $req): bool

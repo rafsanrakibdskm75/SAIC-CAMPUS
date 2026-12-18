@@ -18,15 +18,17 @@ class AuthState {
     this.verificationStatus,
     this.isBusy = false,
     this.errorMessage,
+    this.errorCode,
   });
 
   const AuthState.initializing()
     : this(status: AuthSessionStatus.initializing);
 
-  const AuthState.unauthenticated({String? errorMessage, bool isBusy = false})
+  const AuthState.unauthenticated({String? errorMessage, String? errorCode, bool isBusy = false})
     : this(
         status: AuthSessionStatus.unauthenticated,
         errorMessage: errorMessage,
+        errorCode: errorCode,
         isBusy: isBusy,
       );
 
@@ -48,6 +50,7 @@ class AuthState {
   final VerificationStatusDto? verificationStatus;
   final bool isBusy;
   final String? errorMessage;
+  final String? errorCode;
 
   AuthState copyWith({
     AuthSessionStatus? status,
@@ -55,6 +58,7 @@ class AuthState {
     VerificationStatusDto? verificationStatus,
     bool? isBusy,
     String? errorMessage,
+    String? errorCode,
   }) {
     return AuthState(
       status: status ?? this.status,
@@ -62,6 +66,7 @@ class AuthState {
       verificationStatus: verificationStatus ?? this.verificationStatus,
       isBusy: isBusy ?? this.isBusy,
       errorMessage: errorMessage,
+      errorCode: errorCode,
     );
   }
 }
@@ -134,10 +139,10 @@ class AuthController extends Notifier<AuthState> {
     state = AuthState.authenticated(user: user, verificationStatus: verStatus);
   }
 
-  Future<bool> login({required String email, required String password}) async {
+  Future<bool> login({required String email, required String password, String? totpCode}) async {
     state = state.copyWith(isBusy: true, errorMessage: null);
     try {
-      final user = await _repo.login(email: email, password: password);
+      final user = await _repo.login(email: email, password: password, totpCode: totpCode);
       VerificationStatusDto? verStatus;
       if (user.isStudent) {
         try {
@@ -152,7 +157,7 @@ class AuthController extends Notifier<AuthState> {
       );
       return true;
     } on AuthFailure catch (failure) {
-      state = AuthState.unauthenticated(errorMessage: failure.message);
+      state = AuthState.unauthenticated(errorMessage: failure.message, errorCode: failure.code);
       return false;
     } catch (_) {
       state = const AuthState.unauthenticated(

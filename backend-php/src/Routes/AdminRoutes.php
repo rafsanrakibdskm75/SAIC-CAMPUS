@@ -8,6 +8,7 @@ use SaicCampus\Core\Db;
 use SaicCampus\Core\Request;
 use SaicCampus\Core\Response;
 use SaicCampus\Core\Router;
+use SaicCampus\Core\SecretBox;
 use SaicCampus\Core\Validator;
 use SaicCampus\Middleware\AuthMiddleware;
 use SaicCampus\Services\AuditService;
@@ -26,6 +27,11 @@ final class AdminRoutes
         'special_settings_enabled' => 'true',
         'maintenance_mode' => 'false',
         'maintenance_message' => 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.',
+        'maintenance_title' => 'Scheduled Maintenance',
+        'maintenance_eta' => '',
+        'maintenance_animation' => 'orbit',
+        'maintenance_media' => '',
+        'maintenance_media_type' => '',
     ];
 
     /**
@@ -39,7 +45,15 @@ final class AdminRoutes
         }
         $map = self::DEFAULT_SETTINGS;
         try {
-            $rows = Db::query('SELECT setting_key, setting_value FROM platform_settings');
+            // Allowlist only. platform_settings also holds smtp_* rows
+            // (including the SMTP password); those must never ride along
+            // into the settings response or the settings cache file.
+            $keys = array_keys(self::DEFAULT_SETTINGS);
+            $placeholders = implode(',', array_fill(0, count($keys), '?'));
+            $rows = Db::query(
+                "SELECT setting_key, setting_value FROM platform_settings WHERE setting_key IN ({$placeholders})",
+                $keys
+            );
             foreach ($rows as $r) {
                 $map[(string) $r['setting_key']] = (string) $r['setting_value'];
             }
@@ -64,6 +78,11 @@ final class AdminRoutes
                 'specialSettingsEnabled' => ($s['special_settings_enabled'] ?? 'true') !== 'false',
                 'maintenanceMode' => strtolower((string) ($s['maintenance_mode'] ?? 'false')) === 'true',
                 'maintenanceMessage' => (string) ($s['maintenance_message'] ?? 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.'),
+                'maintenanceTitle' => (string) ($s['maintenance_title'] ?? 'Scheduled Maintenance'),
+                'maintenanceEta' => (string) ($s['maintenance_eta'] ?? ''),
+                'maintenanceAnimation' => (string) ($s['maintenance_animation'] ?? 'orbit'),
+                'maintenanceMedia' => (string) ($s['maintenance_media'] ?? ''),
+                'maintenanceMediaType' => (string) ($s['maintenance_media_type'] ?? ''),
             ]);
         });
 
@@ -119,7 +138,7 @@ final class AdminRoutes
                 if ($raw === '') {
                     Response::ok(['students' => [], 'preRegistered' => [], 'teachers' => []]);
                 }
-                $like = "%{$raw}%";
+                $like = Validator::likeContains($raw);
 
                 $students = Db::query(
                     'SELECT sp.id, sp.student_id_number, sp.verified_student_id_number,
@@ -202,6 +221,10 @@ final class AdminRoutes
                         'departments' => (int) ($departments['total'] ?? 0),
                         'publishedNotices' => (int) ($notices['total'] ?? 0),
                     ],
+                    'system' => [
+                        'database' => 'connected',
+                        'smtp' => \SaicCampus\Services\SmtpService::getStatus(),
+                    ],
                     'recentAudit' => $recentAudit,
                     'recentNotices' => $recentNotices,
                 ]);
@@ -258,7 +281,9 @@ final class AdminRoutes
                     'smtp_from_name' => trim((string) ($b['fromName'] ?? 'SAIC CAMPUS')),
                 ];
                 if (isset($b['pass']) && (string) $b['pass'] !== '') {
-                    $pairs['smtp_pass'] = (string) $b['pass'];
+                    // Encrypted at rest; a database leak alone no longer
+                    // hands over the mailbox password.
+                    $pairs['smtp_pass'] = SecretBox::encrypt((string) $b['pass'], SmtpService::encryptionKey());
                 }
                 foreach ($pairs as $k => $v) {
                     Db::execute(
@@ -539,6 +564,16 @@ final class AdminRoutes
                             'requireStudentCollegeId' => $settings['require_student_college_id'] !== 'false',
                             'maintenanceMode' => strtolower((string) ($settings['maintenance_mode'] ?? 'false')) === 'true',
                             'maintenanceMessage' => (string) ($settings['maintenance_message'] ?? 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.'),
+                            'maintenanceTitle' => (string) ($settings['maintenance_title'] ?? 'Scheduled Maintenance'),
+                            'maintenanceEta' => (string) ($settings['maintenance_eta'] ?? ''),
+                            'maintenanceAnimation' => (string) ($settings['maintenance_animation'] ?? 'orbit'),
+                            'maintenanceMedia' => (string) ($settings['maintenance_media'] ?? ''),
+                            'maintenanceMediaType' => (string) ($settings['maintenance_media_type'] ?? ''),
+                            'maintenanceTitle' => (string) ($settings['maintenance_title'] ?? 'Scheduled Maintenance'),
+                            'maintenanceEta' => (string) ($settings['maintenance_eta'] ?? ''),
+                            'maintenanceAnimation' => (string) ($settings['maintenance_animation'] ?? 'orbit'),
+                            'maintenanceMedia' => (string) ($settings['maintenance_media'] ?? ''),
+                            'maintenanceMediaType' => (string) ($settings['maintenance_media_type'] ?? ''),
                             'assignedStudentLinksCount' => (int) ($tsaCount['total'] ?? 0),
                             'capabilities' => [
                                 'Assign / Reassign Students to Specific Teachers',
@@ -651,6 +686,20 @@ final class AdminRoutes
                 if ($message === '') {
                     $message = 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.';
                 }
+                $title = mb_substr(trim((string) ($req->body['title'] ?? '')), 0, 120) ?: 'Scheduled Maintenance';
+                $eta = mb_substr(trim((string) ($req->body['eta'] ?? '')), 0, 120);
+                $animation = (string) ($req->body['animation'] ?? 'orbit');
+                if (!in_array($animation, ['orbit', 'pulse', 'wave', 'none'], true)) {
+                    $animation = 'orbit';
+                }
+                foreach (['maintenance_title' => $title, 'maintenance_eta' => $eta, 'maintenance_animation' => $animation] as $k => $v) {
+                    Db::execute(
+                        "INSERT INTO platform_settings (setting_key, setting_value, updated_by_user_id)
+                         VALUES (?, ?, ?)
+                         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by_user_id = VALUES(updated_by_user_id)",
+                        [$k, $v, $req->user['id']]
+                    );
+                }
                 Db::execute(
                     "INSERT INTO platform_settings (setting_key, setting_value, updated_by_user_id)
                      VALUES ('maintenance_mode', ?, ?)
@@ -671,7 +720,83 @@ final class AdminRoutes
                     null,
                     ['maintenance_mode' => $enabled, 'maintenance_message' => $message]
                 );
-                Response::ok(['maintenanceMode' => $enabled, 'maintenanceMessage' => $message]);
+                Response::ok(['maintenanceMode' => $enabled, 'maintenanceMessage' => $message, 'maintenanceTitle' => $title, 'maintenanceEta' => $eta, 'maintenanceAnimation' => $animation]);
+            }
+        );
+
+        // Admin & Super Admin: upload animation/image/video shown on the
+        // maintenance screen (website + mobile read it from public settings).
+        $router->post(
+            '/api/v1/admin/maintenance/media',
+            AuthMiddleware::requireAuth(),
+            AuthMiddleware::requireAdminOrSuperAdmin(),
+            static function (Request $req): void {
+                $file = $_FILES['media'] ?? null;
+                if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || empty($file['tmp_name'])) {
+                    Response::fail(400, 'NO_FILE', 'Choose an image, GIF or video file first');
+                }
+                if ((int) $file['size'] > 10 * 1024 * 1024) {
+                    Response::fail(400, 'FILE_TOO_LARGE', 'Maintenance media must be 10 MB or smaller');
+                }
+                $mime = (string) (mime_content_type((string) $file['tmp_name']) ?: '');
+                $allowed = [
+                    'image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp',
+                    'image/gif' => 'gif', 'video/mp4' => 'mp4', 'video/webm' => 'webm',
+                ];
+                if (!isset($allowed[$mime]) || !\SaicCampus\Services\StorageService::verifyUploadedFileMagicBytes((string) $file['tmp_name'], $mime)) {
+                    Response::fail(400, 'INVALID_FILE', 'Only PNG, JPG, WebP, GIF, MP4 or WebM files are allowed');
+                }
+                $dir = \SaicCampus\Core\Env::publicDir() . '/assets/maintenance';
+                if (!is_dir($dir)) {
+                    mkdir($dir, 0775, true);
+                }
+                $settings = self::loadPlatformSettings();
+                $old = (string) ($settings['maintenance_media'] ?? '');
+                $name = 'maint-' . bin2hex(random_bytes(8)) . '.' . $allowed[$mime];
+                if (!move_uploaded_file((string) $file['tmp_name'], $dir . '/' . $name)) {
+                    Response::fail(500, 'UPLOAD_FAILED', 'Could not save the maintenance media');
+                }
+                @chmod($dir . '/' . $name, 0644);
+                $mediaPath = '/assets/maintenance/' . $name;
+                $mediaType = str_starts_with($mime, 'video/') ? 'video' : 'image';
+                foreach (['maintenance_media' => $mediaPath, 'maintenance_media_type' => $mediaType] as $k => $v) {
+                    Db::execute(
+                        "INSERT INTO platform_settings (setting_key, setting_value, updated_by_user_id)
+                         VALUES (?, ?, ?)
+                         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by_user_id = VALUES(updated_by_user_id)",
+                        [$k, $v, $req->user['id']]
+                    );
+                }
+                if ($old !== '' && str_starts_with($old, '/assets/maintenance/')) {
+                    @unlink(\SaicCampus\Core\Env::publicDir() . $old);
+                }
+                Cache::deleteByPrefix('platform:');
+                AuditService::record($req->user['id'], 'MAINTENANCE_MEDIA_UPLOADED', 'platform_settings', null, ['media' => $mediaPath, 'type' => $mediaType]);
+                Response::ok(['maintenanceMedia' => $mediaPath, 'maintenanceMediaType' => $mediaType], 201);
+            }
+        );
+
+        $router->delete(
+            '/api/v1/admin/maintenance/media',
+            AuthMiddleware::requireAuth(),
+            AuthMiddleware::requireAdminOrSuperAdmin(),
+            static function (Request $req): void {
+                $settings = self::loadPlatformSettings();
+                $old = (string) ($settings['maintenance_media'] ?? '');
+                if ($old !== '' && str_starts_with($old, '/assets/maintenance/')) {
+                    @unlink(\SaicCampus\Core\Env::publicDir() . $old);
+                }
+                foreach (['maintenance_media', 'maintenance_media_type'] as $k) {
+                    Db::execute(
+                        "INSERT INTO platform_settings (setting_key, setting_value, updated_by_user_id)
+                         VALUES (?, '', ?)
+                         ON DUPLICATE KEY UPDATE setting_value = '', updated_by_user_id = VALUES(updated_by_user_id)",
+                        [$k, $req->user['id']]
+                    );
+                }
+                Cache::deleteByPrefix('platform:');
+                AuditService::record($req->user['id'], 'MAINTENANCE_MEDIA_REMOVED', 'platform_settings', null, []);
+                Response::ok(['maintenanceMedia' => '', 'maintenanceMediaType' => '']);
             }
         );
 

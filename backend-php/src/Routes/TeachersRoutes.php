@@ -29,7 +29,7 @@ final class TeachersRoutes
                 $whereSql = 'WHERE 1=1';
 
                 if ($search !== '') {
-                    $like = "%{$search}%";
+                    $like = Validator::likeContains($search);
                     $whereSql .= ' AND (tp.employee_code = ? OR tp.employee_code LIKE ? OR u.full_name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)';
                     array_push($params, $search, $like, $like, $like, $like);
                 }

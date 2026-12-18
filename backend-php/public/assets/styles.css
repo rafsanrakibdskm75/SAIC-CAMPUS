@@ -178,7 +178,8 @@ img { max-width: 100%; display: block; }
     radial-gradient(520px circle at 8% 85%, rgba(94, 115, 55, 0.12), transparent 60%);
 }
 .hero {
-  padding: 68px 0 58px;
+  padding-top: 68px;
+  padding-bottom: 58px;
   display: grid;
   grid-template-columns: 1.12fr 0.88fr;
   gap: 44px;
@@ -264,7 +265,7 @@ img { max-width: 100%; display: block; }
 .stat-lbl { font-size: 13px; color: var(--saic-muted); margin: 3px 0 0; font-weight: 500; }
 
 /* ── Sections & Cards ── */
-.section { padding: 68px 0; }
+.section { padding-top: 68px; padding-bottom: 68px; }
 .section-alt { background: var(--saic-surface-alt); }
 .section-title { font-size: clamp(1.65rem, 3vw, 2.3rem); margin: 10px 0 12px; letter-spacing: -0.03em; line-height: 1.15; }
 .section-sub { color: var(--saic-muted); max-width: 640px; margin: 0 0 30px; font-size: 15px; }
@@ -806,3 +807,183 @@ body.layout-compact table th,
 body.layout-compact table td { padding: 7px 10px; font-size: 12.5px; }
 body.layout-compact .quick-tile { padding: 10px 12px; }
 body.hide-quick-cards .quick-grid { display: none !important; }
+
+/* Numbers line up in columns; motion respects the visitor's setting. */
+.stat-val { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* ==========================================================================
+   Design pass — workshop ledger
+   Direction: grounded, workshop-warm, exact. Olive + marigold on cream
+   paper, mono labels like a roll sheet, one hard marigold offset shadow
+   as the signature. Chrome stays quiet, the photo carries the colour.
+   ========================================================================== */
+
+/* Buttons: squared, no glow, no pill */
+.btn { border-radius: 12px; box-shadow: none; }
+.btn-primary, .btn-primary:hover:not(:disabled) { box-shadow: 0 1px 2px rgba(54, 46, 39, 0.18); }
+.btn-accent { box-shadow: 0 1px 2px rgba(54, 46, 39, 0.18); }
+.btn-sm { border-radius: 9px; }
+
+/* Topbar: sentence case on deep olive */
+.topbar {
+  background: var(--saic-primary-dark);
+  color: #eef2e2;
+  font-size: 12.5px;
+  letter-spacing: 0;
+  padding: 8px 16px;
+}
+.topbar a { color: var(--saic-accent); }
+
+/* Navbar: solid paper, hairline */
+.navbar { background: rgba(251, 248, 237, 0.96); border-bottom: 1px solid var(--saic-border-strong); }
+.nav-links a { padding: 6px 2px; border-bottom: 2px solid transparent; }
+.nav-links a:hover { border-bottom-color: var(--saic-accent); }
+
+/* Hero: faint ruled ledger lines instead of colour washes */
+.hero-wrap {
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 31px, rgba(94, 115, 55, 0.055) 31px 32px),
+    var(--saic-bg);
+  border-bottom: 1px solid var(--saic-border);
+}
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--saic-primary-dark);
+}
+.eyebrow::before { width: 32px; height: 3px; background: var(--saic-accent); border-radius: 0; }
+.hero h1 { font-size: clamp(2.7rem, 5.6vw, 4.4rem); line-height: 1.02; }
+.hero h1 span {
+  text-decoration: underline;
+  text-decoration-color: var(--saic-accent);
+  text-decoration-thickness: 5px;
+  text-underline-offset: 8px;
+}
+.hero p { font-size: 17px; line-height: 1.65; }
+.hero-actions { gap: 12px; align-items: center; }
+.hero-signup-links { font-size: 13.5px; color: var(--saic-muted); }
+.hero-signup-links a { color: var(--saic-primary-dark); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--saic-accent); }
+.hero-meta {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--saic-ink-soft);
+  border-top: 1px solid var(--saic-border-strong);
+  border-bottom: 1px solid var(--saic-border-strong);
+  padding: 10px 0;
+  gap: 10px 22px;
+  margin-top: 30px;
+}
+
+/* Hero photo card: the one loud moment, hard marigold offset */
+.hero-card {
+  border-radius: 18px;
+  border: 1px solid rgba(54, 46, 39, 0.16);
+  box-shadow: 12px 12px 0 var(--saic-accent);
+}
+.status-pill { border-radius: 6px; font-family: var(--font-mono); font-size: 11.5px; font-weight: 500; }
+.pulse-dot { box-shadow: none; }
+
+/* Stats: deep olive ledger strip */
+.stats-strip { background: var(--saic-primary-dark); border: 0; padding: 30px 0; }
+.stats-strip .grid-4 > div { border-left: 1px solid rgba(254, 200, 104, 0.35); padding-left: 18px; }
+.stat-val { color: #fff; font-family: var(--font-mono); font-weight: 700; font-size: 32px; }
+.stat-lbl { color: rgba(238, 242, 226, 0.75); font-size: 12.5px; }
+
+/* Quick tiles: notice-board rows, marigold edge on hover */
+.quick-tile { border-radius: 12px; box-shadow: none; border-left: 3px solid var(--saic-border-strong); padding: 16px 18px; }
+.quick-tile:hover { transform: none; border-color: var(--saic-border-strong); border-left-color: var(--saic-accent); box-shadow: var(--saic-shadow-sm); }
+.quick-tile-title { font-size: 15px; }
+
+/* Sections and cards */
+.section-title { font-weight: 800; }
+.card { border-radius: 14px; box-shadow: none; }
+.card-hover:hover { transform: none; border-color: rgba(94, 115, 55, 0.55); box-shadow: 6px 6px 0 var(--saic-primary-soft); }
+.dept-code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--saic-primary-dark);
+  background: var(--saic-primary-soft);
+  border-radius: 5px;
+  padding: 2px 7px;
+  display: inline-block;
+  margin-bottom: 8px;
+}
+.icon-box {
+  width: auto; height: auto; border-radius: 0; background: none;
+  font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+  letter-spacing: 0.06em; color: var(--saic-primary);
+  border-bottom: 3px solid var(--saic-accent);
+  padding-bottom: 4px; margin-bottom: 16px;
+  display: inline-block;
+}
+.icon-box-accent, .icon-box-dark { background: none; color: var(--saic-primary); }
+
+/* CTA: solid ink-olive, marigold rule on top, no gradient */
+.cta-banner {
+  background: #2e3a1e;
+  border-top: 4px solid var(--saic-accent);
+  border-radius: 18px;
+  box-shadow: none;
+}
+
+/* Auth: split card with campus panel on desktop */
+.auth-page {
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 31px, rgba(94, 115, 55, 0.05) 31px 32px),
+    var(--saic-bg);
+}
+.auth-shell {
+  width: 100%;
+  max-width: 920px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--saic-surface);
+  border: 1px solid rgba(54, 46, 39, 0.16);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 12px 12px 0 var(--saic-accent);
+}
+.auth-shell .auth-card { max-width: none; border: 0; border-radius: 0; box-shadow: none; }
+.auth-panel {
+  background: var(--saic-primary-dark);
+  color: #eef2e2;
+  padding: 36px 34px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+}
+.auth-panel img { border-radius: 12px; aspect-ratio: 4 / 3; object-fit: cover; width: 100%; }
+.auth-panel h2 { margin: 0 0 8px; font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; color: #fff; }
+.auth-panel h2 span { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 500; color: var(--saic-accent); }
+.auth-panel p { margin: 0; font-size: 14px; color: rgba(238, 242, 226, 0.82); line-height: 1.65; }
+.auth-panel .auth-panel-meta { font-family: var(--font-mono); font-size: 12px; color: rgba(238, 242, 226, 0.7); border-top: 1px solid rgba(254, 200, 104, 0.4); padding-top: 14px; }
+@media (max-width: 820px) {
+  .auth-shell { grid-template-columns: 1fr; max-width: 440px; box-shadow: 8px 8px 0 var(--saic-accent); }
+  .auth-panel { display: none; }
+  .hero-card { box-shadow: 8px 8px 0 var(--saic-accent); }
+  .stats-strip .grid-4 { grid-template-columns: 1fr 1fr; gap: 22px 14px; }
+}
+
+/* Frontend sweep — every page, same ledger hand (2026-12-17) */
+::selection { background: var(--saic-accent); color: #2e3a1e; }
+:focus-visible { outline: 3px solid var(--saic-accent); outline-offset: 2px; border-radius: 4px; }
+.auth-card, .auth-card-wide { border-radius: 18px; box-shadow: 10px 10px 0 var(--saic-accent); }
+.auth-shell .auth-card { box-shadow: none; }
+input, select, textarea { min-height: 44px; }
+.btn, button, .nav-item { min-height: 40px; }
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px; }
+  .auth-card, .auth-card-wide { box-shadow: 6px 6px 0 var(--saic-accent); }
+  .btn, button { min-height: 44px; }
+}
+table { font-variant-numeric: tabular-nums; }
+img { max-width: 100%; }

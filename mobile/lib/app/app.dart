@@ -84,10 +84,23 @@ class SaicCampusApp extends ConsumerWidget {
 }
 
 class MaintenanceStatus {
-  const MaintenanceStatus({required this.enabled, required this.message});
+  const MaintenanceStatus({
+    required this.enabled,
+    required this.message,
+    this.title = 'Scheduled Maintenance',
+    this.eta = '',
+    this.animation = 'orbit',
+    this.media = '',
+    this.mediaType = '',
+  });
 
   final bool enabled;
   final String message;
+  final String title;
+  final String eta;
+  final String animation;
+  final String media;
+  final String mediaType;
 
   static const MaintenanceStatus inactive = MaintenanceStatus(
     enabled: false,
@@ -106,6 +119,11 @@ final maintenanceStatusProvider = FutureProvider<MaintenanceStatus>((
       return MaintenanceStatus(
         enabled: true,
         message: (data['maintenanceMessage'] as String?) ?? 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.',
+        title: (data['maintenanceTitle'] as String?) ?? 'Scheduled Maintenance',
+        eta: (data['maintenanceEta'] as String?) ?? '',
+        animation: (data['maintenanceAnimation'] as String?) ?? 'orbit',
+        media: (data['maintenanceMedia'] as String?) ?? '',
+        mediaType: (data['maintenanceMediaType'] as String?) ?? '',
       );
     }
   } catch (_) {
@@ -173,18 +191,23 @@ class _SecurityGateOverlay extends ConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 80,
-                      height: 80,
-                      decoration: BoxDecoration(
-                        color: scheme.secondary.withValues(alpha: .16),
-                        borderRadius: BorderRadius.circular(22),
+                    if (maintenance.media.isNotEmpty &&
+                        maintenance.mediaType == 'image')
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: Image.network(
+                          'https://server.mytsbd.top${maintenance.media}',
+                          height: 200,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stack) =>
+                              const SizedBox.shrink(),
+                        ),
                       ),
-                      child: Icon(
-                        Icons.construction_rounded,
-                        size: 42,
-                        color: scheme.secondary,
-                      ),
+                    const SizedBox(height: 20),
+                    _MaintenanceAnimation(
+                      type: maintenance.animation,
+                      color: scheme.secondary,
                     ),
                     const SizedBox(height: 20),
                     Text(
@@ -197,8 +220,8 @@ class _SecurityGateOverlay extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'Scheduled Maintenance',
+                    Text(
+                      maintenance.title,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Colors.white,
@@ -216,6 +239,14 @@ class _SecurityGateOverlay extends ConsumerWidget {
                         height: 1.5,
                       ),
                     ),
+                    if (maintenance.eta.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Chip(
+                        label: Text('Back by ${maintenance.eta}'),
+                        backgroundColor: scheme.secondary.withValues(alpha: .2),
+                        labelStyle: const TextStyle(color: Colors.white),
+                      ),
+                    ],
                     const SizedBox(height: 28),
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
@@ -244,5 +275,100 @@ class _SecurityGateOverlay extends ConsumerWidget {
     }
 
     return child;
+  }
+}
+
+
+/// Built-in maintenance animation: orbit rings, pulse dot, or wave bars.
+class _MaintenanceAnimation extends StatefulWidget {
+  const _MaintenanceAnimation({required this.type, required this.color});
+
+  final String type;
+  final Color color;
+
+  @override
+  State<_MaintenanceAnimation> createState() => _MaintenanceAnimationState();
+}
+
+class _MaintenanceAnimationState extends State<_MaintenanceAnimation>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.type == 'none') return const SizedBox.shrink();
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = _controller.value;
+        switch (widget.type) {
+          case 'pulse':
+            final scale = 1 + 0.7 * (t < 0.5 ? t * 2 : (1 - t) * 2);
+            return SizedBox(
+              height: 56,
+              child: Center(
+                child: Transform.scale(
+                  scale: scale,
+                  child: Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: widget.color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          case 'wave':
+            return SizedBox(
+              height: 56,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < 5; i++)
+                    Container(
+                      width: 8,
+                      height: 14 + 30 * ((t + i * 0.15) % 1),
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        color: i.isOdd ? widget.color : Colors.white,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          default: // orbit
+            return SizedBox(
+              height: 64,
+              child: Center(
+                child: Transform.rotate(
+                  angle: t * 6.28318,
+                  child: SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 4,
+                      color: widget.color,
+                      backgroundColor: Colors.white.withValues(alpha: .2),
+                    ),
+                  ),
+                ),
+              ),
+            );
+        }
+      },
+    );
   }
 }

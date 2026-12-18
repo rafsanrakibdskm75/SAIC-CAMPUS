@@ -1,7 +1,7 @@
-const token = localStorage.getItem('saic_access_token');
-if (!token) {
-  window.location.href = '/login';
-}
+// Session is an HttpOnly cookie; the server already gated this page.
+// Wipe any tokens an older version left in localStorage.
+localStorage.removeItem('saic_access_token');
+localStorage.removeItem('saic_refresh_token');
 
 const navEl = document.getElementById('portal-nav');
 const content = document.getElementById('content');
@@ -304,7 +304,7 @@ const views = {
             </div>
           </form>
           <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--saic-border);display:flex;gap:8px;flex-wrap:wrap;">
-            <a href="/security" class="btn btn-outline btn-sm">Security &amp; Sessions →</a>
+            <a href="${SaicCore.basePath}/security" class="btn btn-outline btn-sm">Security &amp; Sessions →</a>
             <button type="button" class="btn btn-outline btn-sm" onclick="loadTab('profile')">Profile &amp; ID Card</button>
           </div>
         </div>
@@ -641,7 +641,7 @@ const views = {
               <option value="2016">Reg 2016</option>
               <option value="2010">Reg 2010</option>
             </select>
-            <a href="/board-results" class="btn btn-outline btn-sm">Full Lookup ↗</a>
+            <a href="${SaicCore.basePath}/board-results" class="btn btn-outline btn-sm">Full Lookup ↗</a>
           </div>
         </div>
         ${
@@ -759,7 +759,7 @@ const views = {
           </label>
           <div id="gt-acc-fields" class="form-row" style="display:none;">
             <input name="email" type="email" placeholder="Student Gmail / Email" />
-            <input name="password" type="password" minlength="8" placeholder="Initial Password (min 8 chars)" />
+            <input name="password" type="password" minlength="10" placeholder="Initial Password (min 10 chars)" />
           </div>
           <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
             <button type="submit" class="btn btn-primary btn-sm">Save Student</button>
@@ -1065,6 +1065,7 @@ const views = {
 
             <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px;">
               <button type="button" class="btn btn-primary btn-sm" id="download-id-card-btn">Download ID Card (PNG)</button>
+              <a class="btn btn-outline btn-sm" href="${SaicCore.basePath}/api/v1/auth/me/id-card/download">Download ID Card (PDF, print)</a>
               ${
                 !u.idCardLocked
                   ? `<button type="button" class="btn btn-accent btn-sm" id="lock-id-card-btn">Save Permanently</button>`
@@ -1077,7 +1078,7 @@ const views = {
             <h3>Change Password</h3>
             <form id="change-pw-form" style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
               <input name="currentPassword" type="password" required placeholder="Current Password" />
-              <input name="newPassword" type="password" required minlength="8" placeholder="New Password (min 8 chars, letters + numbers)" />
+              <input name="newPassword" type="password" required minlength="10" placeholder="New Password (min 10 chars, letters + numbers)" />
               <button type="submit" class="btn btn-primary btn-sm">Change Password</button>
             </form>
           </div>
@@ -1143,7 +1144,7 @@ const views = {
       await api('auth/me/change-password', { method: 'POST', body: JSON.stringify(body) });
       alert('Password changed! Please sign in again.');
       SaicCore.clearSession();
-      window.location.href = '/login';
+      window.location.href = SaicCore.basePath + '/login';
     };
   },
 };
@@ -1581,7 +1582,7 @@ window.gtCreateAccount = async (studentIdNumber, fullName) => {
         </div>
         <div>
           <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Initial Password</label>
-          <input type="password" name="password" minlength="8" required placeholder="Min 8 characters" />
+          <input type="password" name="password" minlength="10" required placeholder="Min 10 characters" />
         </div>
       </form>`,
     footerHtml: `
@@ -1705,15 +1706,13 @@ async function loadTab(tab, updateUrl = true) {
 }
 
 document.getElementById('logout-btn').addEventListener('click', async () => {
-  await fetch('/api/v1/auth/logout', {
+  await SaicCore.apiFetch('auth/logout', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken: localStorage.getItem('saic_refresh_token') }),
+    body: JSON.stringify({}),
+    redirectOn401: false,
   }).catch(() => {});
-  localStorage.removeItem('saic_access_token');
-  localStorage.removeItem('saic_refresh_token');
-  localStorage.removeItem('saic_user');
-  window.location.href = '/login';
+  SaicCore.clearSession();
+  window.location.href = SaicCore.basePath + '/login';
 });
 
 (async function init() {
@@ -1734,10 +1733,10 @@ document.getElementById('logout-btn').addEventListener('click', async () => {
       const adminBox = document.createElement('div');
       adminBox.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,0.12);';
       adminBox.innerHTML = `
-        <a href="/admin" class="btn btn-accent btn-sm" style="width:100%;">← Admin Dashboard</a>
+        <a href="${SaicCore.basePath}/admin" class="btn btn-accent btn-sm" style="width:100%;">← Admin Dashboard</a>
         <div style="display:flex;gap:6px;">
-          <a href="/portal?as=student" class="btn btn-sm ${!isTeacher ? 'btn-primary' : 'btn-outline'}" style="flex:1;font-size:11.5px;padding:5px 8px;">As Student</a>
-          <a href="/portal?as=teacher" class="btn btn-sm ${isTeacher ? 'btn-primary' : 'btn-outline'}" style="flex:1;font-size:11.5px;padding:5px 8px;">As Teacher</a>
+          <a href="${SaicCore.basePath}/portal?as=student" class="btn btn-sm ${!isTeacher ? 'btn-primary' : 'btn-outline'}" style="flex:1;font-size:11.5px;padding:5px 8px;">As Student</a>
+          <a href="${SaicCore.basePath}/portal?as=teacher" class="btn btn-sm ${isTeacher ? 'btn-primary' : 'btn-outline'}" style="flex:1;font-size:11.5px;padding:5px 8px;">As Teacher</a>
         </div>`;
       navEl.parentElement?.insertBefore(adminBox, navEl);
     }

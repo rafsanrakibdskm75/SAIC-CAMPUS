@@ -10,6 +10,9 @@ use RuntimeException;
  */
 final class Jwt
 {
+    public const ISSUER = 'saic-campus';
+    public const AUDIENCE = 'saic-campus-users';
+
     public static function base64UrlEncode(string $data): string
     {
         return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
@@ -52,7 +55,10 @@ final class Jwt
         $now = time();
         $header = ['alg' => 'HS256', 'typ' => 'JWT'];
         $claims = array_merge($payload, [
+            'iss' => self::ISSUER,
+            'aud' => self::AUDIENCE,
             'iat' => $now,
+            'nbf' => $now,
             'exp' => $now + self::parseTtlSeconds($expiresIn),
         ]);
 
@@ -91,7 +97,13 @@ final class Jwt
             throw new RuntimeException('Invalid JWT payload');
         }
 
-        if (isset($payload['exp']) && time() > (int) $payload['exp']) {
+        if (($payload['iss'] ?? '') !== self::ISSUER || ($payload['aud'] ?? '') !== self::AUDIENCE) {
+            throw new RuntimeException('Invalid JWT issuer or audience');
+        }
+        if (isset($payload['nbf']) && time() < (int) $payload['nbf']) {
+            throw new RuntimeException('JWT not yet valid');
+        }
+        if (!isset($payload['exp']) || time() > (int) $payload['exp']) {
             throw new RuntimeException('JWT expired');
         }
 

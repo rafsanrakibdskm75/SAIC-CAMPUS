@@ -76,6 +76,7 @@ abstract interface class AuthRepository {
   Future<UserSummaryDto> login({
     required String email,
     required String password,
+    String? totpCode,
   });
   Future<void> logout();
   Future<AcademicCatalogDto> fetchAcademicCatalog();
@@ -127,11 +128,16 @@ class ApiAuthRepository implements AuthRepository {
   Future<UserSummaryDto> login({
     required String email,
     required String password,
+    String? totpCode,
   }) async {
     try {
       final res = await _dio.post<Map<String, dynamic>>(
         '/auth/login',
-        data: <String, dynamic>{'email': email.trim(), 'password': password},
+        data: <String, dynamic>{
+          'email': email.trim(),
+          'password': password,
+          if (totpCode != null && totpCode.isNotEmpty) 'totpCode': totpCode,
+        },
       );
       final data = res.data?['data'] as Map<String, dynamic>;
       final parsed = AuthLoginResponseDto.fromJson(data);

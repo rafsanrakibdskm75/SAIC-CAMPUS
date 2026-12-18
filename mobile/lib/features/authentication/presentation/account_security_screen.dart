@@ -21,6 +21,8 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
   bool _loading = true;
   bool _busy = false;
   bool _bioEnrolled = false;
+  bool _mfaEnabled = false;
+  String? _mfaSecret;
   String? _statusMessage;
 
   @override
@@ -28,6 +30,7 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
     super.initState();
     _loadSessions();
     _loadBiometricState();
+    _loadMfaState();
   }
 
   Future<void> _loadBiometricState() async {
@@ -201,6 +204,132 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
     }
   }
 
+
+  Future<void> _loadMfaState() async {
+    try {
+      final res = await ref
+          .read(dioProvider)
+          .get<Map<String, dynamic>>('/auth/mfa/status');
+      final data = res.data?['data'] as Map<String, dynamic>?;
+      if (!mounted) return;
+      setState(() => _mfaEnabled = data?['enabled'] == true);
+    } catch (_) {}
+  }
+
+  Future<void> _enrollMfa() async {
+    setState(() => _busy = true);
+    try {
+      final res = await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>('/auth/mfa/enroll');
+      final data = res.data?['data'] as Map<String, dynamic>?;
+      if (!mounted) return;
+      setState(() {
+        _mfaSecret = data?['secret'] as String?;
+        _statusMessage =
+            'Add this secret to your authenticator app, then enter the 6-digit code below to confirm.';
+      });
+    } catch (e) {
+      if (mounted) setState(() => _statusMessage = 'MFA setup failed.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _confirmMfa() async {
+    final controller = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Confirm Authenticator'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          decoration: const InputDecoration(
+            labelText: '6-digit code',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (code == null || code.isEmpty || !mounted) return;
+    try {
+      await ref.read(dioProvider).post<Map<String, dynamic>>(
+        '/auth/mfa/confirm',
+        data: {'code': code},
+      );
+      if (!mounted) return;
+      setState(() {
+        _mfaEnabled = true;
+        _mfaSecret = null;
+        _statusMessage = 'Two-factor authentication is on.';
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _statusMessage = 'Wrong code. Try again.');
+      }
+    }
+  }
+
+  Future<void> _disableMfa() async {
+    final controller = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Turn Off Two-Factor'),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          decoration: const InputDecoration(
+            labelText: 'Your password',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text),
+            child: const Text('Turn Off'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (password == null || password.isEmpty || !mounted) return;
+    try {
+      await ref.read(dioProvider).post<Map<String, dynamic>>(
+        '/auth/mfa/disable',
+        data: {'password': password},
+      );
+      if (!mounted) return;
+      setState(() {
+        _mfaEnabled = false;
+        _statusMessage = 'Two-factor authentication is off.';
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _statusMessage = 'Could not turn off MFA.');
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final email = ref.watch(authControllerProvider).user?.email ?? '';
@@ -246,6 +375,65 @@ class _AccountSecurityScreenState extends ConsumerState<AccountSecurityScreen> {
                       onPressed: _busy ? null : _disableFingerprint,
                       icon: const Icon(Icons.delete_outline),
                       label: const Text('Disable Fingerprint Login'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.phonelink_lock_outlined, size: 28),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Authenticator App (MFA)',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _mfaEnabled
+                        ? 'Two-factor authentication is on. Login asks for a 6-digit code.'
+                        : 'Add a 6-digit authenticator code on top of your password.',
+                  ),
+                  if (_mfaSecret != null) ...[
+                    const SizedBox(height: 10),
+                    SelectableText(
+                      _mfaSecret!,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  if (!_mfaEnabled && _mfaSecret == null)
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _enrollMfa,
+                      icon: const Icon(Icons.qr_code_2_outlined),
+                      label: const Text('Set Up Authenticator'),
+                    )
+                  else if (!_mfaEnabled)
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _confirmMfa,
+                      icon: const Icon(Icons.verified_outlined),
+                      label: const Text('Enter Code to Confirm'),
+                    )
+                  else
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _disableMfa,
+                      icon: const Icon(Icons.lock_open_outlined),
+                      label: const Text('Turn Off MFA'),
                     ),
                 ],
               ),

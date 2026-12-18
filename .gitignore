@@ -11,6 +11,8 @@ Thumbs.db
 !.env.example
 backend-php/config.php
 backend-php/env.php
+backend-php/storage/.cache/
+backend-php/storage/uploads/
 *.pem
 *.key
 *.p12
@@ -19,6 +21,8 @@ backend-php/env.php
 mobile/android/key.properties
 *.zip
 *.md
+!README.md
+!backend-php/README.md
 google-services.json
 GoogleService-Info.plist
 
@@ -52,8 +56,10 @@ graphify-out/.graphify_*
 graphify-out/cache/
 
 # Local storage & logs
+.audit/
 logs/
 *.log
 /uploads/
 /storage/
 tmp/
+backend-php/public/assets/maintenance/

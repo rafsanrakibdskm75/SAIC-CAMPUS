@@ -17,6 +17,8 @@ import '../../features/authentication/presentation/student_registration_screen.d
 import '../../features/authentication/presentation/teacher_pending_screen.dart';
 import '../../features/authentication/presentation/teacher_registration_screen.dart';
 import '../../features/authentication/presentation/verification_status_screen.dart';
+import '../../features/blueprint/presentation/admin_blueprint_screens.dart';
+import '../../features/blueprint/presentation/teacher_blueprint_screens.dart';
 import '../../features/dashboard/presentation/student_home_screen.dart';
 import '../../features/messages/presentation/messages_screen.dart';
 import '../../features/notices/presentation/notices_screen.dart';
@@ -91,6 +93,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // INCOMPLETE/unverified teacher is never sent to the student-only
       // /verification-status screen (which calls GET /verification/status and
       // returns 404 for accounts with no student profile).
+      if (user.isAdmin) {
+        return location.startsWith('/admin') ? null : '/admin';
+      }
+
       if (user.isTeacher) {
         if (!user.isVerified) {
           return location == '/teacher-pending' ? null : '/teacher-pending';
@@ -415,6 +421,30 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                         ),
                   ),
                   GoRoute(
+                    path: 'attendance',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const TeacherAttendanceScreen(),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'marks',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const TeacherMarksScreen(),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'leave',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const TeacherLeaveScreen(),
+                        ),
+                  ),
+                  GoRoute(
                     path: 'messages',
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
@@ -494,6 +524,68 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     const ProfileScreen(isTeacher: true),
               ),
             ],
+          ),
+        ],
+      ),
+
+      GoRoute(
+        path: '/admin',
+        builder: (context, state) => const AdminHomeScreen(),
+        routes: [
+          GoRoute(
+            path: 'verifications',
+            builder: (context, state) => const AdminVerificationsScreen(),
+          ),
+          GoRoute(
+            path: 'fees',
+            builder: (context, state) => const AdminFeesScreen(),
+          ),
+          GoRoute(
+            path: 'library',
+            builder: (context, state) => const AdminLibraryScreen(),
+            routes: [
+              GoRoute(
+                path: 'issues',
+                builder: (context, state) =>
+                    const AdminLibraryIssuesScreen(),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: 'transport',
+            builder: (context, state) => const AdminTransportScreen(),
+          ),
+          GoRoute(
+            path: 'leave',
+            builder: (context, state) => const AdminLeaveScreen(),
+          ),
+          GoRoute(
+            path: 'corrections',
+            builder: (context, state) => const AdminCorrectionsScreen(),
+          ),
+          GoRoute(
+            path: 'reports',
+            builder: (context, state) => const AdminReportsScreen(),
+          ),
+          GoRoute(
+            path: 'maintenance',
+            builder: (context, state) => const AdminMaintenanceScreen(),
+          ),
+          GoRoute(
+            path: 'campuses',
+            builder: (context, state) => const SuperCampusesScreen(),
+          ),
+          GoRoute(
+            path: 'users',
+            builder: (context, state) => const SuperUsersScreen(),
+          ),
+          GoRoute(
+            path: 'roles',
+            builder: (context, state) => const SuperRolesScreen(),
+          ),
+          GoRoute(
+            path: 'system',
+            builder: (context, state) => const SuperSystemScreen(),
           ),
         ],
       ),

@@ -11,6 +11,20 @@ use SaicCampus\Core\Response;
 
 final class StorageService
 {
+    /** Stored extension always comes from the validated MIME type, never
+     *  from the uploader's filename (a .php name must stay impossible). */
+    private const MIME_EXTENSIONS = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        'application/pdf' => 'pdf',
+        'application/msword' => 'doc',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+        'application/vnd.ms-powerpoint' => 'ppt',
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation' => 'pptx',
+        'text/plain' => 'txt',
+    ];
+
     private const ALLOWED_MIME = [
         'image/jpeg',
         'image/png',
@@ -73,15 +87,17 @@ final class StorageService
             if (!in_array($mime, self::ALLOWED_MIME, true)) {
                 Response::fail(400, 'UNSUPPORTED_FILE_TYPE', "Unsupported file type: {$mime}");
             }
+            if (!is_file($tmpPath) || !self::verifyUploadedFileMagicBytes($tmpPath, $mime)) {
+                Response::fail(400, 'UNSUPPORTED_FILE_TYPE', 'File contents do not match the declared type');
+            }
 
             $destDir = self::root() . DIRECTORY_SEPARATOR . $folder;
             if (!is_dir($destDir)) {
                 @mkdir($destDir, 0775, true);
             }
 
-            $ext = strtolower((string) pathinfo($originalName, PATHINFO_EXTENSION));
-            $ext = preg_replace('/[^a-z0-9]/', '', substr($ext, 0, 10)) ?: '';
-            $filename = (string) (int) (microtime(true) * 1000) . '-' . Db::uuid() . ($ext !== '' ? ".{$ext}" : '');
+            $ext = self::extensionForMime($mime);
+            $filename = (string) (int) (microtime(true) * 1000) . '-' . Db::uuid() . ".{$ext}";
             $destPath = $destDir . DIRECTORY_SEPARATOR . $filename;
 
             $moved = is_uploaded_file($tmpPath) ? @move_uploaded_file($tmpPath, $destPath) : @rename($tmpPath, $destPath);
@@ -96,6 +112,11 @@ final class StorageService
                 'size' => $size,
             ];
         };
+    }
+
+    public static function extensionForMime(string $mimeType): string
+    {
+        return self::MIME_EXTENSIONS[$mimeType] ?? 'bin';
     }
 
     public static function verifyUploadedFileMagicBytes(string $absPath, string $mimeType): bool
@@ -124,6 +145,15 @@ final class StorageService
         if ($mimeType === 'image/webp') {
             return strlen($buf) >= 12 && substr($buf, 0, 4) === 'RIFF' && substr($buf, 8, 4) === 'WEBP';
         }
+        if ($mimeType === 'image/gif') {
+            return substr($buf, 0, 6) === 'GIF87a' || substr($buf, 0, 6) === 'GIF89a';
+        }
+        if ($mimeType === 'video/mp4') {
+            return strlen($buf) >= 8 && substr($buf, 4, 4) === 'ftyp';
+        }
+        if ($mimeType === 'video/webm') {
+            return $b0 === 0x1a && $b1 === 0x45 && $b2 === 0xdf && $b3 === 0xa3;
+        }
         if ($mimeType === 'application/pdf') {
             return substr($buf, 0, 4) === '%PDF';
         }
@@ -133,12 +163,13 @@ final class StorageService
         ) {
             return $b0 === 0x50 && $b1 === 0x4b && ($b2 === 0x03 || $b2 === 0x05);
         }
-        if (
-            $mimeType === 'text/plain' ||
-            $mimeType === 'application/msword' ||
-            $mimeType === 'application/vnd.ms-powerpoint'
-        ) {
-            return true;
+        if ($mimeType === 'application/msword' || $mimeType === 'application/vnd.ms-powerpoint') {
+            // Legacy Office OLE2 compound file signature D0 CF 11 E0.
+            return $b0 === 0xd0 && $b1 === 0xcf && $b2 === 0x11 && $b3 === 0xe0;
+        }
+        if ($mimeType === 'text/plain') {
+            $head = strtolower((string) @file_get_contents($absPath, false, null, 0, 65536));
+            return !str_contains($head, '<?php') && !str_contains($head, '<script');
         }
         return false;
     }
@@ -175,7 +206,7 @@ final class StorageService
     public static function createSignedDownloadUrl(string $storageKey, string $fileName = ''): string
     {
         $ttl = Env::int('STORAGE_SIGNED_URL_TTL_SECONDS', 300);
-        $secret = Env::str('STORAGE_SIGNING_SECRET', 'dev-only-saic-storage-signing-secret-32-chars');
+        $secret = Env::requireSecret('STORAGE_SIGNING_SECRET');
         $exp = time() + $ttl;
         $sig = hash_hmac('sha256', "{$storageKey}|{$exp}", $secret);
 
@@ -199,7 +230,7 @@ final class StorageService
         if (time() > $expNum) {
             return false;
         }
-        $secret = Env::str('STORAGE_SIGNING_SECRET', 'dev-only-saic-storage-signing-secret-32-chars');
+        $secret = Env::requireSecret('STORAGE_SIGNING_SECRET');
         $expected = hash_hmac('sha256', "{$storageKey}|{$expNum}", $secret);
         return hash_equals($expected, (string) ($sig ?? ''));
     }

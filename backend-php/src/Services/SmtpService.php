@@ -5,6 +5,7 @@ namespace SaicCampus\Services;
 
 use RuntimeException;
 use SaicCampus\Core\Env;
+use SaicCampus\Core\SecretBox;
 use Throwable;
 
 /**
@@ -51,6 +52,25 @@ final class SmtpService
 HTML;
     }
 
+    public static function encryptionKey(): string
+    {
+        $dedicated = Env::str('SMTP_ENCRYPTION_KEY', '');
+        return $dedicated !== '' ? $dedicated : Env::requireSecret('JWT_ACCESS_SECRET');
+    }
+
+    private static function smtpPassword(array $db): string
+    {
+        $stored = (string) ($db['smtp_pass'] ?? Env::get('SMTP_PASS', ''));
+        if ($stored === '' || !SecretBox::isEncrypted($stored)) {
+            return $stored;
+        }
+        try {
+            return SecretBox::decrypt($stored, self::encryptionKey());
+        } catch (Throwable) {
+            return '';
+        }
+    }
+
     private static function loadDbOverrides(): array
     {
         try {
@@ -86,7 +106,7 @@ HTML;
         $secureRaw = $db['smtp_secure'] ?? (Env::bool('SMTP_SECURE', false) ? 'true' : 'false');
         $secure = in_array(strtolower(trim((string) $secureRaw)), ['true', '1', 'yes'], true) || $port === 465;
         $user = trim($db['smtp_user'] ?? Env::str('SMTP_USER', ''));
-        $pass = (string) ($db['smtp_pass'] ?? Env::get('SMTP_PASS', ''));
+        $pass = self::smtpPassword($db);
         $hasAuth = $user !== '' && $pass !== '';
         $from = trim($db['smtp_from'] ?? Env::str('SMTP_FROM', 'noreply@saiccampus.edu.bd'));
         $fromName = trim($db['smtp_from_name'] ?? Env::str('SMTP_FROM_NAME', 'SAIC CAMPUS'));
@@ -299,11 +319,15 @@ HTML;
         $port = (int) $status['port'];
         $transport = $status['secure'] ? "ssl://{$host}:{$port}" : "tcp://{$host}:{$port}";
 
+        // Verify the mail server certificate. SMTP_TLS_VERIFY=false is an
+        // explicit opt-out for a local/self-signed relay only.
+        $verifyTls = Env::bool('SMTP_TLS_VERIFY', true);
         $context = stream_context_create([
             'ssl' => [
-                'verify_peer' => false,
-                'verify_peer_name' => false,
-                'allow_self_signed' => true,
+                'verify_peer' => $verifyTls,
+                'verify_peer_name' => $verifyTls,
+                'allow_self_signed' => !$verifyTls,
+                'peer_name' => $host,
             ],
         ]);
 
@@ -328,7 +352,7 @@ HTML;
         if ($status['hasAuth']) {
             $db = self::loadDbOverrides();
             $user = trim($db['smtp_user'] ?? Env::str('SMTP_USER', ''));
-            $pass = (string) ($db['smtp_pass'] ?? Env::get('SMTP_PASS', ''));
+            $pass = self::smtpPassword($db);
             self::smtpCommand($sock, 'AUTH LOGIN', [334]);
             self::smtpCommand($sock, base64_encode($user), [334]);
             self::smtpCommand($sock, base64_encode($pass), [235]);

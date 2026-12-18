@@ -7,21 +7,31 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/assets/styles.css?v=4" />
+  <link rel="stylesheet" href="/assets/styles.css?v=9" />
 </head>
 <body class="auth-page">
+  <div class="auth-shell">
+    <aside class="auth-panel" aria-hidden="true">
+      <div>
+        <div class="eyebrow" style="color:#fec868;">SIMT · Mirpur-14, Dhaka</div>
+        <h2 style="margin-top:14px;">Learn by doing.<br /><span>Lead by making.</span></h2>
+        <p style="margin-top:12px;">One sign-in for your routine, attendance, materials, assignments and results.</p>
+      </div>
+      <img src="https://simt.edu.bd/wp-content/uploads/2026/09/student-hero-image-.webp" onerror="this.onerror=null;this.src='/assets/images/departments/computer.jpg';" alt="" />
+      <div class="auth-panel-meta">Est. 2002 · Diploma and B.Sc. programs</div>
+    </aside>
   <div class="auth-card">
     <a href="/" class="brand" style="margin-bottom:22px;">
       <img src="/assets/images/web-logo.svg" alt="SAIC CAMPUS" class="brand-logo" />
       <span>
         <span style="display:block;font-size:15px;letter-spacing:.08em;">SAIC CAMPUS</span>
-        <span style="display:block;font-size:11.5px;color:var(--saic-muted);font-weight:500;">Student, Teacher &amp; Admin Sign In</span>
+        <span style="display:block;font-size:11.5px;color:var(--saic-muted);font-weight:500;">Students, teachers and admin</span>
       </span>
     </a>
 
-    <h1 style="margin:0 0 6px;font-size:22px;letter-spacing:-.02em;">Welcome back</h1>
+    <h1 style="margin:0 0 6px;font-size:22px;letter-spacing:-.02em;">Sign in</h1>
     <p id="login-subtitle" style="margin:0 0 20px;font-size:13.5px;color:var(--saic-muted);">
-      Sign in with your SAIC CAMPUS email and password to access your portal.
+      Use the email and password you registered with.
     </p>
 
     <form id="login-form" style="display:flex;flex-direction:column;gap:14px;">
@@ -46,13 +56,13 @@
 
       <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--saic-ink-soft);cursor:pointer;">
         <input type="checkbox" id="remember-me" checked style="width:auto;" />
-        Remember me on this device (keep signed in for 30 days)
+        Keep me signed in on this device for 30 days
       </label>
 
       <div id="err-box" class="alert alert-err" style="display:none;margin:0;"></div>
 
       <button type="submit" class="btn btn-primary" id="submit-btn" style="width:100%;border-radius:10px;padding:12px;">
-        Sign In to SAIC CAMPUS
+        Sign in
       </button>
       <button type="button" class="btn btn-outline" id="bio-login-btn" style="display:none;width:100%;border-radius:10px;padding:11px;">
         Sign In with Fingerprint
@@ -78,7 +88,7 @@
       <a href="/terms">Security &amp; Terms</a>
     </div>
   </div>
-
+  </div>
   <script>
     const nextParam = new URLSearchParams(window.location.search).get('next') || '';
     if (nextParam.startsWith('/portal')) {
@@ -113,8 +123,8 @@
 
     const bioBtn = document.getElementById('bio-login-btn');
     const savedBioEmail = localStorage.getItem('saic_bio_email');
-    const savedBioToken = localStorage.getItem('saic_bio_token');
-    if (savedBioEmail && savedBioToken) {
+    localStorage.removeItem('saic_bio_token');
+    if (savedBioEmail) {
       bioBtn.style.display = 'inline-flex';
       bioBtn.textContent = `Sign In with Fingerprint (${savedBioEmail})`;
       bioBtn.addEventListener('click', async () => {
@@ -141,14 +151,15 @@
           const res = await fetch('/api/v1/auth/biometric/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: savedBioEmail, biometricToken: savedBioToken }),
+            body: JSON.stringify({ email: savedBioEmail }),
           });
           const json = await res.json();
           if (!res.ok || !json.success) {
             throw new Error(json?.error?.message || 'Fingerprint sign in failed');
           }
-          localStorage.setItem('saic_access_token', json.data.accessToken);
-          localStorage.setItem('saic_refresh_token', json.data.refreshToken);
+        localStorage.removeItem('saic_access_token');
+        localStorage.removeItem('saic_refresh_token');
+        localStorage.removeItem('saic_refresh_token');
           localStorage.setItem('saic_user', JSON.stringify(json.data.user));
           const roles = json.data.user?.roles || [];
           const isAdmin = roles.includes('SUPER_ADMIN') || roles.includes('ADMIN');
@@ -182,8 +193,20 @@
             rememberMe,
           }),
         });
-        const json = await res.json();
-        if (!res.ok || !json.success) {
+        let json = await res.json();
+        if (!res.ok && json?.error?.code === 'MFA_REQUIRED') {
+          const code = window.prompt('Enter the 6-digit code from your authenticator app');
+          if (!code) throw new Error('Authenticator code is required');
+          const res2 = await fetch('/api/v1/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: emailVal, password: pwInput.value, rememberMe, totpCode: code.trim() }),
+          });
+          json = await res2.json();
+          if (!res2.ok || !json.success) {
+            throw new Error(json?.error?.message || 'Sign in failed');
+          }
+        } else if (!res.ok || !json.success) {
           throw new Error(json?.error?.message || 'Sign in failed');
         }
         if (rememberMe) {
@@ -191,8 +214,9 @@
         } else {
           localStorage.removeItem('saic_remembered_email');
         }
-        localStorage.setItem('saic_access_token', json.data.accessToken);
-        localStorage.setItem('saic_refresh_token', json.data.refreshToken);
+        localStorage.removeItem('saic_access_token');
+        localStorage.removeItem('saic_refresh_token');
+        localStorage.removeItem('saic_refresh_token');
         localStorage.setItem('saic_user', JSON.stringify(json.data.user));
         const roles = json.data.user?.roles || [];
         const isAdmin = roles.includes('SUPER_ADMIN') || roles.includes('ADMIN');
@@ -203,7 +227,7 @@
         errBox.style.display = 'block';
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Sign In to SAIC CAMPUS';
+        btn.textContent = 'Sign in';
       }
     });
   </script>

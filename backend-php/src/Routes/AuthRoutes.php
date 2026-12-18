@@ -14,12 +14,46 @@ use SaicCampus\Middleware\AuthMiddleware;
 use SaicCampus\Middleware\SecurityMiddleware;
 use SaicCampus\Services\AuditService;
 use SaicCampus\Services\MailTemplatesService;
+use SaicCampus\Core\SecretBox;
+use SaicCampus\Services\IdCardPdfService;
 use SaicCampus\Services\StorageService;
+use SaicCampus\Services\TotpService;
 use Throwable;
 
 final class AuthRoutes
 {
     private const VALID_BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
+    private const BIO_COOKIE = 'saic_bio_token';
+    // Precomputed bcrypt hash used only to spend the same time on unknown
+    // accounts as on a wrong password, so login timing does not reveal
+    // whether an email is registered.
+    private const DUMMY_PASSWORD_HASH = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
+
+    private static function recordLoginAttempt(string $email, Request $req, bool $success): void
+    {
+        try {
+            Db::execute(
+                'INSERT INTO login_attempts (id, email, ip_address, success) VALUES (?, ?, ?, ?)',
+                [Db::uuid(), $email, $req->ip, $success ? 1 : 0]
+            );
+        } catch (Throwable) {
+            // Logging must never break login (e.g. migration not run yet).
+        }
+    }
+
+    private static function setBiometricCookie(string $rawToken): void
+    {
+        $secure = Env::isProd() ? '; Secure' : '';
+        header('Set-Cookie: ' . self::BIO_COOKIE . '=' . rawurlencode($rawToken)
+            . '; Max-Age=' . (180 * 24 * 3600) . '; Path=/api/v1/auth; HttpOnly; SameSite=Lax' . $secure, false);
+    }
+
+    private static function clearBiometricCookie(): void
+    {
+        $secure = Env::isProd() ? '; Secure' : '';
+        header('Set-Cookie: ' . self::BIO_COOKIE . '=; Max-Age=0; Path=/api/v1/auth; HttpOnly; SameSite=Lax' . $secure, false);
+    }
 
     private static function hashToken(string $raw): string
     {
@@ -37,37 +71,21 @@ final class AuthRoutes
         return hash('sha256', $normalized);
     }
 
+    public static function maskPhone(string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        if (strlen($digits) < 7) {
+            return $digits === '' ? '' : '***';
+        }
+        return substr($digits, 0, 2) . '*****' . substr($digits, -3);
+    }
+
     /**
-     * @return array{accessToken:string,refreshToken:string}
+     * @return array{accessToken:string,refreshToken:string,expiresInSeconds:int}
      */
     private static function issueTokenPair(array $user, Request $req, ?string $familyId = null, ?int $ttlDays = null): array
     {
-        $accessToken = AuthMiddleware::signAccessToken($user);
-        $rawRefresh = Jwt::base64UrlEncode(random_bytes(48));
-        $tokenHash = self::hashToken($rawRefresh);
-        $days = $ttlDays ?? Env::int('JWT_REFRESH_TTL_DAYS', 14);
-        $expiresAt = gmdate('Y-m-d H:i:s.000', time() + $days * 86400);
-
-        Db::execute(
-            'INSERT INTO refresh_sessions (id, user_id, family_id, token_hash, user_agent, ip_address, expires_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)',
-            [
-                Db::uuid(),
-                $user['id'],
-                $familyId ?? Db::uuid(),
-                $tokenHash,
-                substr($req->header('user-agent'), 0, 250),
-                substr($req->ip, 0, 60),
-                $expiresAt,
-            ]
-        );
-
-        $accessTtlSeconds = Jwt::parseTtlSeconds(Env::str('JWT_ACCESS_TTL', '15m'));
-        return [
-            'accessToken' => $accessToken,
-            'refreshToken' => $rawRefresh,
-            'expiresInSeconds' => $accessTtlSeconds,
-        ];
+        return AuthMiddleware::issueTokenPair($user, $req, $familyId, $ttlDays);
     }
 
     public static function register(Router $router): void
@@ -102,15 +120,36 @@ final class AuthRoutes
                     [$email]
                 );
                 if (!$user || empty($user['is_active'])) {
+                    password_verify($password, self::DUMMY_PASSWORD_HASH);
                     SecurityMiddleware::recordFailedLogin($email);
+                    self::recordLoginAttempt($email, $req, false);
                     Response::fail(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
                 }
                 if (!password_verify($password, (string) $user['password_hash'])) {
+                    self::recordLoginAttempt($email, $req, false);
                     $lockState = SecurityMiddleware::recordFailedLogin($email);
                     if ($lockState['justLocked']) {
                         MailTemplatesService::sendAccountLockoutAlert((string) $user['email'], (string) $user['full_name'], $req->ip);
                     }
                     Response::fail(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
+                }
+
+                try {
+                    $mfa = Db::queryOne('SELECT secret_enc, enabled FROM user_mfa WHERE user_id = ?', [$user['id']]);
+                } catch (Throwable) {
+                    $mfa = null;
+                }
+                if ($mfa && !empty($mfa['enabled'])) {
+                    $totpCode = (string) ($req->body['totpCode'] ?? '');
+                    if ($totpCode === '') {
+                        Response::fail(401, 'MFA_REQUIRED', 'Enter the 6-digit code from your authenticator app');
+                    }
+                    $secret = SecretBox::decrypt((string) $mfa['secret_enc'], Env::requireSecret('JWT_ACCESS_SECRET'));
+                    if (!TotpService::verify($secret, $totpCode)) {
+                        self::recordLoginAttempt($email, $req, false);
+                        SecurityMiddleware::recordFailedLogin($email);
+                        Response::fail(401, 'MFA_INVALID', 'That authenticator code is not correct');
+                    }
                 }
 
                 SecurityMiddleware::clearFailedLogins($email);
@@ -131,13 +170,63 @@ final class AuthRoutes
                 } catch (Throwable) {
                 }
                 Db::execute('UPDATE users SET last_login_at = NOW(3) WHERE id = ?', [$user['id']]);
+                self::recordLoginAttempt($email, $req, true);
                 $refreshDays = $rememberMe ? max(Env::int('JWT_REFRESH_TTL_DAYS', 14), 30) : 1;
                 $tokens = self::issueTokenPair($user, $req, Db::uuid(), $refreshDays);
-                AuthMiddleware::setWebSessionCookie($tokens['accessToken']);
+                AuthMiddleware::setWebSessionCookie($tokens['accessToken'], $tokens['refreshToken']);
 
                 Response::ok(array_merge($tokens, ['user' => $authUser, 'rememberMe' => $rememberMe]));
             }
         );
+
+        // ───────────────────── MFA (TOTP, opt-in) ─────────────────────
+        $router->get('/api/v1/auth/mfa/status', AuthMiddleware::requireAuth(), static function (Request $req): void {
+            try {
+                $row = Db::queryOne('SELECT enabled FROM user_mfa WHERE user_id = ?', [$req->user['id']]);
+            } catch (Throwable) {
+                $row = null;
+            }
+            Response::ok(['enabled' => !empty($row['enabled'])]);
+        });
+
+        $router->post('/api/v1/auth/mfa/enroll', AuthMiddleware::requireAuth(), static function (Request $req): void {
+            $secret = TotpService::generateSecret();
+            $enc = SecretBox::encrypt($secret, Env::requireSecret('JWT_ACCESS_SECRET'));
+            Db::execute(
+                'INSERT INTO user_mfa (user_id, secret_enc, enabled) VALUES (?, ?, 0)
+                 ON DUPLICATE KEY UPDATE secret_enc = VALUES(secret_enc), enabled = 0',
+                [$req->user['id'], $enc]
+            );
+            AuditService::record($req->user['id'], 'MFA_ENROLL_STARTED', 'user', $req->user['id']);
+            Response::ok([
+                'secret' => $secret,
+                'otpauthUrl' => TotpService::otpauthUrl($secret, (string) $req->user['email']),
+            ], 201);
+        });
+
+        $router->post('/api/v1/auth/mfa/confirm', AuthMiddleware::requireAuth(), static function (Request $req): void {
+            $row = Db::queryOne('SELECT secret_enc FROM user_mfa WHERE user_id = ?', [$req->user['id']]);
+            if (!$row) {
+                Response::fail(400, 'MFA_NOT_STARTED', 'Start MFA setup first');
+            }
+            $secret = SecretBox::decrypt((string) $row['secret_enc'], Env::requireSecret('JWT_ACCESS_SECRET'));
+            if (!TotpService::verify($secret, (string) ($req->body['code'] ?? ''))) {
+                Response::fail(401, 'MFA_INVALID', 'That authenticator code is not correct');
+            }
+            Db::execute('UPDATE user_mfa SET enabled = 1 WHERE user_id = ?', [$req->user['id']]);
+            AuditService::record($req->user['id'], 'MFA_ENABLED', 'user', $req->user['id']);
+            Response::ok(['enabled' => true]);
+        });
+
+        $router->post('/api/v1/auth/mfa/disable', AuthMiddleware::requireAuth(), static function (Request $req): void {
+            $me = Db::queryOne('SELECT password_hash FROM users WHERE id = ?', [$req->user['id']]);
+            if (!$me || !password_verify((string) ($req->body['password'] ?? ''), (string) $me['password_hash'])) {
+                Response::fail(403, 'REAUTH_REQUIRED', 'Enter your password to turn off MFA');
+            }
+            Db::execute('DELETE FROM user_mfa WHERE user_id = ?', [$req->user['id']]);
+            AuditService::record($req->user['id'], 'MFA_DISABLED', 'user', $req->user['id']);
+            Response::ok(['enabled' => false]);
+        });
 
         // ───────────────────── BIOMETRIC LOGIN ─────────────────────
         $router->get(
@@ -155,7 +244,7 @@ final class AuthRoutes
                 } catch (Throwable) {
                     $devices = [];
                 }
-                Response::ok(['enabled' => count($devices) > 0, 'count' => count($devices), 'devices' => $devices]);
+                Response::ok(['enabled' => count($devices) > 0, 'count' => count($devices), 'devices' => $devices, 'thisBrowser' => !empty($req->cookies[self::BIO_COOKIE])]);
             }
         );
 
@@ -173,6 +262,9 @@ final class AuthRoutes
                     [$id, $req->user['id'], $deviceLabel, $credHash]
                 );
                 AuditService::record($req->user['id'], 'BIOMETRIC_ENROLLED', 'biometric_credential', $id, ['deviceLabel' => $deviceLabel]);
+                // Web keeps the token in an HttpOnly cookie, never localStorage.
+                // The body copy stays for the mobile app's secure storage.
+                self::setBiometricCookie($rawToken);
 
                 Response::ok([
                     'credentialId' => $id,
@@ -189,6 +281,7 @@ final class AuthRoutes
             static function (Request $req): void {
                 Db::execute('UPDATE biometric_credentials SET revoked_at = NOW(3) WHERE user_id = ? AND revoked_at IS NULL', [$req->user['id']]);
                 AuditService::record($req->user['id'], 'BIOMETRIC_DISABLED', 'user', $req->user['id']);
+                self::clearBiometricCookie();
                 Response::ok(['disabled' => true]);
             }
         );
@@ -198,7 +291,8 @@ final class AuthRoutes
             SecurityMiddleware::authLoginLimiter(),
             static function (Request $req): void {
                 $emailRaw = (string) ($req->body['email'] ?? '');
-                $biometricToken = (string) ($req->body['biometricToken'] ?? '');
+                $biometricToken = (string) ($req->body['biometricToken'] ?? '')
+                    ?: (string) ($req->cookies[self::BIO_COOKIE] ?? '');
                 if (!Validator::isEmail($emailRaw) || strlen($biometricToken) < 20) {
                     Response::fail(400, 'VALIDATION_ERROR', 'Valid email and biometric token are required');
                 }
@@ -231,7 +325,7 @@ final class AuthRoutes
                 Db::execute('UPDATE users SET last_login_at = NOW(3) WHERE id = ?', [$user['id']]);
                 $tokens = self::issueTokenPair($user, $req, Db::uuid(), max(Env::int('JWT_REFRESH_TTL_DAYS', 14), 30));
                 $authUser = AuthMiddleware::loadAuthUser((string) $user['id'], (int) $user['token_version']);
-                AuthMiddleware::setWebSessionCookie($tokens['accessToken']);
+                AuthMiddleware::setWebSessionCookie($tokens['accessToken'], $tokens['refreshToken']);
                 AuditService::record((string) $user['id'], 'BIOMETRIC_LOGIN_SUCCESS', 'biometric_credential', (string) $cred['id']);
 
                 Response::ok(array_merge($tokens, ['user' => $authUser, 'biometric' => true]));
@@ -240,33 +334,22 @@ final class AuthRoutes
 
         // ───────────────────── REFRESH & LOGOUT ─────────────────────
         $router->post('/api/v1/auth/refresh', static function (Request $req): void {
-            $rawRefresh = trim((string) ($req->body['refreshToken'] ?? ''));
+            $rawRefresh = trim((string) ($req->body['refreshToken'] ?? ''))
+                ?: trim((string) ($req->cookies[AuthMiddleware::WEB_REFRESH_COOKIE] ?? ''));
             if ($rawRefresh === '') {
                 Response::fail(400, 'VALIDATION_ERROR', 'refreshToken is required');
             }
-            $session = Db::queryOne('SELECT * FROM refresh_sessions WHERE token_hash = ?', [self::hashToken($rawRefresh)]);
-            if (!$session) {
-                Response::fail(401, 'INVALID_REFRESH_TOKEN', 'Refresh session not found');
-            }
-            $expired = strtotime((string) $session['expires_at'] . ' UTC') < time();
-            if (!empty($session['revoked_at']) || $expired) {
-                Db::execute('UPDATE refresh_sessions SET revoked_at = NOW(3) WHERE family_id = ? AND revoked_at IS NULL', [$session['family_id']]);
+            $rotated = AuthMiddleware::rotateRefreshSession($rawRefresh, $req);
+            if (!$rotated) {
+                AuthMiddleware::clearWebSessionCookie();
                 Response::fail(401, 'TOKEN_REVOKED', 'Refresh token expired or revoked');
             }
-
-            $user = Db::queryOne('SELECT id, token_version, is_active, account_status FROM users WHERE id = ?', [$session['user_id']]);
-            if (!$user || empty($user['is_active']) || $user['account_status'] === 'SUSPENDED' || $user['account_status'] === 'DEACTIVATED') {
-                Response::fail(401, 'UNAUTHORIZED', 'Account is no longer active');
-            }
-
-            Db::execute('UPDATE refresh_sessions SET revoked_at = NOW(3) WHERE id = ?', [$session['id']]);
-            $tokens = self::issueTokenPair($user, $req, (string) $session['family_id']);
-            AuthMiddleware::setWebSessionCookie($tokens['accessToken']);
-            Response::ok($tokens);
+            Response::ok($rotated['tokens']);
         });
 
         $router->post('/api/v1/auth/logout', static function (Request $req): void {
-            $rawRefresh = trim((string) ($req->body['refreshToken'] ?? ''));
+            $rawRefresh = trim((string) ($req->body['refreshToken'] ?? ''))
+                ?: trim((string) ($req->cookies[AuthMiddleware::WEB_REFRESH_COOKIE] ?? ''));
             if ($rawRefresh !== '') {
                 Db::execute('UPDATE refresh_sessions SET revoked_at = NOW(3) WHERE token_hash = ?', [self::hashToken($rawRefresh)]);
             }
@@ -389,6 +472,62 @@ final class AuthRoutes
             Response::ok(['user' => $updated, 'locked' => true]);
         });
 
+        // Downloadable ID card (print-ready PDF). Own card for any signed-in
+        // user; admin/super-admin can download any user's card.
+        $sendIdCard = static function (array $u): void {
+            $roles = $u['roles'] ?? [];
+            $isTeacher = in_array('TEACHER', $roles, true) || in_array('GUIDE_TEACHER', $roles, true);
+            $avatarPath = null;
+            $row = Db::queryOne('SELECT avatar_storage_key FROM users WHERE id = ?', [$u['id']]);
+            if (!empty($row['avatar_storage_key'])) {
+                try {
+                    $avatarPath = StorageService::resolveStoragePath((string) $row['avatar_storage_key']);
+                } catch (Throwable) {
+                    $avatarPath = null;
+                }
+            }
+            $idNo = (string) ($u['uniqueId'] ?? $u['studentIdNumber'] ?? $u['employeeCode'] ?? '');
+            $pdf = IdCardPdfService::render([
+                'name' => (string) ($u['fullName'] ?? ''),
+                'idNo' => $idNo !== '' ? $idNo : 'Pending',
+                'dept' => (string) ($u['departmentName'] ?? $u['departmentCode'] ?? 'SAIC CAMPUS'),
+                'detailLabel' => $isTeacher ? 'Designation' : 'Session',
+                'detail' => $isTeacher
+                    ? (string) ($u['designation'] ?? 'Faculty')
+                    : trim((string) (($u['sessionName'] ?? $u['sessionCode'] ?? '') . ' ' . ($u['batchCode'] ?? ''))),
+                'blood' => (string) ($u['bloodGroup'] ?? ''),
+                'branch' => (string) ($u['branchName'] ?? 'Mirpur-14'),
+                'type' => $isTeacher ? 'FACULTY ID CARD' : 'STUDENT ID CARD',
+                'verified' => !empty($u['idCardLocked']),
+                'avatarPath' => $avatarPath,
+            ]);
+            $safe = preg_replace('/[^A-Za-z0-9_-]/', '', $idNo) ?: 'card';
+            Response::setHeader('Content-Disposition', 'attachment; filename="SAIC-ID-Card-' . $safe . '.pdf"');
+            Response::setHeader('Cache-Control', 'no-store');
+            Response::text($pdf, 200, 'application/pdf');
+        };
+
+        $router->get('/api/v1/auth/me/id-card/download', AuthMiddleware::requireAuth(), static function (Request $req) use ($sendIdCard): void {
+            $sendIdCard($req->user);
+        });
+
+        $router->get('/api/v1/admin/users/:userId/id-card/download', AuthMiddleware::requireAuth(), static function (Request $req) use ($sendIdCard): void {
+            $roles = $req->user['roles'] ?? [];
+            if (!in_array('SUPER_ADMIN', $roles, true) && !in_array('ADMIN', $roles, true)) {
+                Response::fail(403, 'FORBIDDEN', 'Only Admin or Super Admin can download another user ID card');
+            }
+            $target = Db::queryOne('SELECT id, token_version FROM users WHERE id = ?', [(string) $req->params['userId']]);
+            if (!$target) {
+                Response::fail(404, 'USER_NOT_FOUND', 'User not found');
+            }
+            $u = AuthMiddleware::loadAuthUser((string) $target['id'], (int) $target['token_version']);
+            if (!$u || !empty($u['revoked'])) {
+                Response::fail(404, 'USER_NOT_FOUND', 'User not found');
+            }
+            AuditService::record($req->user['id'], 'ID_CARD_DOWNLOADED', 'user', (string) $target['id']);
+            $sendIdCard($u);
+        });
+
         $router->patch('/api/v1/admin/users/:userId/id-card', AuthMiddleware::requireAuth(), static function (Request $req): void {
             $roles = $req->user['roles'] ?? [];
             if (!in_array('SUPER_ADMIN', $roles, true) && !in_array('ADMIN', $roles, true)) {
@@ -505,8 +644,10 @@ final class AuthRoutes
                     'id' => $pre['id'],
                     'studentIdNumber' => $pre['student_id_number'],
                     'fullName' => $pre['full_name'],
-                    'phone' => $pre['phone'] ?? '',
-                    'guardianPhone' => $pre['guardian_phone'] ?? '',
+                    // Public endpoint: never hand out full phone numbers
+                    // for an unclaimed student record.
+                    'phoneMasked' => self::maskPhone((string) ($pre['phone'] ?? '')),
+                    'guardianPhoneMasked' => self::maskPhone((string) ($pre['guardian_phone'] ?? '')),
                     'programId' => $pre['program_id'],
                     'programCode' => $pre['program_code'],
                     'programName' => $pre['program_name'],
@@ -544,9 +685,9 @@ final class AuthRoutes
                 if ($preReg) {
                     $emailRaw = (string) ($req->body['email'] ?? '');
                     $password = (string) ($req->body['password'] ?? '');
-                    if (!Validator::isEmail($emailRaw) || strlen($password) < 8) {
+                    if (!Validator::isEmail($emailRaw) || SecurityMiddleware::validatePasswordStrength($password) !== null) {
                         StorageService::removeFile($req->uploadedFile);
-                        Response::fail(400, 'VALIDATION_ERROR', 'Valid email and password (min 8 chars) are required to activate your student account');
+                        Response::fail(400, 'VALIDATION_ERROR', 'Valid email and password (min 10 chars, letter + number) are required to activate your student account');
                     }
                     if ($req->uploadedFile && !StorageService::verifyUploadedFileMagicBytes((string) $req->uploadedFile['path'], (string) $req->uploadedFile['mimetype'])) {
                         StorageService::removeFile($req->uploadedFile);
@@ -605,7 +746,7 @@ final class AuthRoutes
 
                     $tokens = self::issueTokenPair(['id' => $created['userId'], 'token_version' => 1], $req);
                     $authUser = AuthMiddleware::loadAuthUser($created['userId'], 1);
-                    AuthMiddleware::setWebSessionCookie($tokens['accessToken']);
+                    AuthMiddleware::setWebSessionCookie($tokens['accessToken'], $tokens['refreshToken']);
                     Response::ok(array_merge($tokens, ['user' => $authUser, 'autoVerified' => true]), 201);
                 }
 
@@ -621,7 +762,7 @@ final class AuthRoutes
                 $sectionId = (string) ($b['sectionId'] ?? '');
 
                 if (
-                    mb_strlen($fullName) < 2 || !Validator::isEmail($emailRaw) || strlen($password) < 8 ||
+                    mb_strlen($fullName) < 2 || !Validator::isEmail($emailRaw) || SecurityMiddleware::validatePasswordStrength($password) !== null ||
                     strlen($rawStudentId) < 2 || !Validator::isUuid($programId) || !Validator::isUuid($departmentId) ||
                     !Validator::isUuid($sessionId) || !Validator::isUuid($batchId) || !Validator::isUuid($sectionId)
                 ) {
@@ -720,7 +861,7 @@ final class AuthRoutes
 
                 $tokens = self::issueTokenPair(['id' => $created['userId'], 'token_version' => 1], $req);
                 $authUser = AuthMiddleware::loadAuthUser($created['userId'], 1);
-                AuthMiddleware::setWebSessionCookie($tokens['accessToken']);
+                AuthMiddleware::setWebSessionCookie($tokens['accessToken'], $tokens['refreshToken']);
                 Response::ok(array_merge($tokens, ['user' => $authUser, 'verificationRequestId' => $created['verifId']]), 201);
             }
         );
@@ -741,7 +882,7 @@ final class AuthRoutes
             $qualification = !empty($b['qualification']) ? trim((string) $b['qualification']) : null;
             $phone = !empty($b['phone']) ? trim((string) $b['phone']) : null;
 
-            if (mb_strlen($fullName) < 2 || !Validator::isEmail($emailRaw) || strlen($password) < 8 || !Validator::isUuid($departmentId)) {
+            if (mb_strlen($fullName) < 2 || !Validator::isEmail($emailRaw) || SecurityMiddleware::validatePasswordStrength($password) !== null || !Validator::isUuid($departmentId)) {
                 Response::fail(400, 'VALIDATION_ERROR', 'Please check all required teacher registration fields');
             }
 
@@ -857,7 +998,7 @@ final class AuthRoutes
 
             $tokens = self::issueTokenPair(['id' => $created['userId'], 'token_version' => 1], $req);
             $authUser = AuthMiddleware::loadAuthUser($created['userId'], 1);
-            AuthMiddleware::setWebSessionCookie($tokens['accessToken']);
+            AuthMiddleware::setWebSessionCookie($tokens['accessToken'], $tokens['refreshToken']);
             Response::ok(array_merge($tokens, [
                 'user' => $authUser,
                 'teacherId' => $created['teacherId'],
@@ -1101,7 +1242,7 @@ final class AuthRoutes
                 }
                 $tokens = self::issueTokenPair($target, $req);
                 $authUser = AuthMiddleware::loadAuthUser((string) $target['id'], (int) $target['token_version']);
-                AuthMiddleware::setWebSessionCookie($tokens['accessToken']);
+                AuthMiddleware::setWebSessionCookie($tokens['accessToken'], $tokens['refreshToken']);
 
                 AuditService::record($req->user['id'], 'SUPER_ADMIN_AUTO_LOGIN', 'user', (string) $target['id'], [
                     'targetEmail' => $target['email'],

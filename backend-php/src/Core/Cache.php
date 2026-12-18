@@ -69,6 +69,33 @@ final class Cache
         }
     }
 
+    /**
+     * Atomically read-modify-write a cache entry under an exclusive file
+     * lock, so concurrent requests cannot lose increments (rate limits,
+     * lockout counters). $fn receives the current value (or null) and
+     * returns [newValue, ttlMs].
+     */
+    public static function mutate(string $key, callable $fn): mixed
+    {
+        $path = self::filePath($key);
+        $lockPath = $path . '.lock';
+        $lock = @fopen($lockPath, 'c');
+        if ($lock === false) {
+            [$value, $ttlMs] = $fn(self::get($key));
+            self::set($key, $value, (int) $ttlMs);
+            return $value;
+        }
+        try {
+            flock($lock, LOCK_EX);
+            [$value, $ttlMs] = $fn(self::get($key));
+            self::set($key, $value, (int) $ttlMs);
+            return $value;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
     public static function delete(string $key): void
     {
         $path = self::filePath($key);

@@ -112,25 +112,26 @@ final class Env
     }
 
     /**
-     * Non-sensitive diagnostics to help debug missing .env / config.php on shared hosting.
-     *
-     * @return array<string, mixed>
+     * Fail closed: a missing, short or placeholder secret is a deployment
+     * error, never a reason to fall back to a value shipped in the repo.
      */
-    public static function diagnostics(): array
+    public static function requireSecret(string $key, int $minLength = 32): string
     {
-        self::load();
-        $root = self::rootDir();
-        $files = [];
-        foreach (['config.php', 'env.php', '.env', '.env.production', '.env.local', '.env.txt'] as $name) {
-            $p = $root . DIRECTORY_SEPARATOR . $name;
-            $files[$name] = is_file($p) ? (is_readable($p) ? 'FOUND_READABLE' : 'FOUND_NOT_READABLE') : 'MISSING';
+        $value = self::str($key, '');
+        if (self::isWeakSecretValue($value, $minLength)) {
+            throw new \RuntimeException(
+                "{$key} must be set to a random secret of at least {$minLength} characters in .env or config.php"
+            );
         }
-        return [
-            'rootDir' => $root,
-            'files' => $files,
-            'loadedKeyCount' => count(self::$values),
-            'hasInstallSecret' => array_key_exists('INSTALL_SECRET', self::$values) || getenv('INSTALL_SECRET') !== false || array_key_exists('INSTALL_SECRET', $_ENV),
-        ];
+        return $value;
+    }
+
+    public static function isWeakSecretValue(string $value, int $minLength = 32): bool
+    {
+        if (strlen($value) < $minLength) {
+            return true;
+        }
+        return preg_match('/(dev[-_ ]?only|change[-_ ]?me|example|placeholder|replace[-_ ]?me|your[-_ ])/i', $value) === 1;
     }
 
     public static function str(string $key, string $default = ''): string

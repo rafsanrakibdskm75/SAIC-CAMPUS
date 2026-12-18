@@ -127,12 +127,58 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     unawaited(
       bio.saveRememberedEmail(_rememberMe ? _emailController.text : null),
     );
-    await ref
-        .read(authControllerProvider.notifier)
-        .login(
-          email: _emailController.text,
-          password: _passwordController.text,
-        );
+    final controller = ref.read(authControllerProvider.notifier);
+    var ok = await controller.login(
+      email: _emailController.text,
+      password: _passwordController.text,
+    );
+    // Two-factor: server asks for the authenticator code, then retry.
+    while (!ok &&
+        mounted &&
+        ['MFA_REQUIRED', 'MFA_INVALID'].contains(ref.read(authControllerProvider).errorCode)) {
+      final codeController = TextEditingController();
+      final code = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Two-Factor Authentication'),
+          content: TextField(
+            controller: codeController,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: '6-digit code',
+              hintText: 'From your authenticator app',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(codeController.text.trim()),
+              child: const Text('Verify'),
+            ),
+          ],
+        ),
+      );
+      codeController.dispose();
+      if (code == null || code.isEmpty || !mounted) break;
+      ok = await controller.login(
+        email: _emailController.text,
+        password: _passwordController.text,
+        totpCode: code,
+      );
+      if (!ok &&
+          ref.read(authControllerProvider).errorCode == 'MFA_INVALID') {
+        // Wrong code: ask again.
+        continue;
+      }
+      break;
+    }
   }
 
   @override

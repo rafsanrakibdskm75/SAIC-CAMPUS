@@ -13,6 +13,7 @@ use SaicCampus\Routes\AcademicsRoutes;
 use SaicCampus\Routes\AdminRoutes;
 use SaicCampus\Routes\AuthRoutes;
 use SaicCampus\Routes\BoardResultsRoutes;
+use SaicCampus\Routes\BlueprintRoutes;
 use SaicCampus\Routes\CampusRoutes;
 use SaicCampus\Routes\HealthRoutes;
 use SaicCampus\Routes\MessagesRoutes;
@@ -86,6 +87,7 @@ try {
     NotificationsRoutes::register($router);
     AdminRoutes::register($router);
     BoardResultsRoutes::register($router);
+    BlueprintRoutes::register($router);
 
     // Favicons
     $sendCachedPublicFile = static function (string $filename) use ($publicDir, $isProd): callable {
@@ -165,41 +167,75 @@ try {
                     try {
                         $ps = AdminRoutes::loadPlatformSettings();
                         if (strtolower((string) ($ps['maintenance_mode'] ?? 'false')) === 'true') {
-                            $msg = htmlspecialchars(
-                                (string) ($ps['maintenance_message'] ?? 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.'),
-                                ENT_QUOTES | ENT_SUBSTITUTE,
-                                'UTF-8'
-                            );
+                            $esc = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                            $msg = $esc((string) ($ps['maintenance_message'] ?? 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.'));
+                            $title = $esc((string) ($ps['maintenance_title'] ?? 'Scheduled Maintenance'));
+                            $eta = $esc((string) ($ps['maintenance_eta'] ?? ''));
+                            $anim = (string) ($ps['maintenance_animation'] ?? 'orbit');
+                            if (!in_array($anim, ['orbit', 'pulse', 'wave', 'none'], true)) {
+                                $anim = 'orbit';
+                            }
+                            $media = (string) ($ps['maintenance_media'] ?? '');
+                            $mediaType = (string) ($ps['maintenance_media_type'] ?? '');
+                            $mediaHtml = '';
+                            if ($media !== '' && str_starts_with($media, '/assets/maintenance/')) {
+                                $mediaHtml = $mediaType === 'video'
+                                    ? '<video class="media" src="' . $esc($media) . '" autoplay muted loop playsinline></video>'
+                                    : '<img class="media" src="' . $esc($media) . '" alt="" />';
+                            }
+                            $etaHtml = $eta !== '' ? '<p class="eta">Back by ' . $eta . '</p>' : '';
+                            $nonce = SecurityMiddleware::cspNonce();
                             $html = <<<HTML
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Scheduled Maintenance — SAIC CAMPUS</title>
+  <title>{$title} — SAIC CAMPUS</title>
   <style>
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(135deg,#2f3c1a 0%,#465728 52%,#1f2912 100%);color:#fff}
-    .card{max-width:480px;width:100%;background:rgba(255,255,255,.09);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:34px 28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35)}
-    .icon{width:70px;height:70px;margin:0 auto 18px;border-radius:18px;background:rgba(254,200,104,.18);display:flex;align-items:center;justify-content:center;font-size:34px}
-    .brand{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#fec868;font-weight:700;margin-bottom:8px}
-    h1{margin:0 0 12px;font-size:24px;font-weight:800;line-height:1.25}
-    p{margin:0 0 24px;font-size:14.5px;line-height:1.6;color:rgba(255,255,255,.88)}
-    .actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-    .btn{border-radius:10px;padding:10px 20px;font-weight:700;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block}
-    .btn-primary{background:#fec868;color:#1f2912;border:none}
-    .btn-outline{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f1e6;background-image:repeating-linear-gradient(transparent,transparent 31px,rgba(94,115,55,.09) 32px);color:#2e3a1e}
+    .card{max-width:520px;width:100%;background:#fffdf6;border:1px solid rgba(94,115,55,.25);border-radius:18px;padding:36px 30px;text-align:center;box-shadow:12px 12px 0 #fec868}
+    .brand{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#5e7337;font-weight:700;margin-bottom:14px}
+    .media{width:100%;max-height:300px;object-fit:cover;border-radius:12px;margin-bottom:20px;display:block}
+    h1{margin:0 0 12px;font-size:28px;font-weight:800;line-height:1.2;letter-spacing:-.02em}
+    p{margin:0 0 14px;font-size:15px;line-height:1.65;color:#55604a}
+    .eta{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:#2e3a1e;background:#eef2e2;border-radius:8px;padding:8px 12px;display:inline-block}
+    .stage{height:74px;display:flex;align-items:center;justify-content:center;margin:6px 0 16px}
+    .orbit{position:relative;width:58px;height:58px}
+    .orbit::before,.orbit::after{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid rgba(94,115,55,.25);border-top-color:#5e7337;animation:spin 1.6s linear infinite}
+    .orbit::after{inset:11px;border-top-color:#fec868;animation-duration:1.1s;animation-direction:reverse}
+    .pulse{width:20px;height:20px;border-radius:50%;background:#5e7337;animation:pulse 1.6s ease-in-out infinite}
+    .wave{display:flex;gap:6px;align-items:flex-end;height:44px}
+    .wave span{width:8px;border-radius:4px;background:#5e7337;animation:wave 1.2s ease-in-out infinite}
+    .wave span:nth-child(2){animation-delay:.15s;background:#fec868}.wave span:nth-child(3){animation-delay:.3s}.wave span:nth-child(4){animation-delay:.45s;background:#fec868}.wave span:nth-child(5){animation-delay:.6s}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.7);opacity:.45}}
+    @keyframes wave{0%,100%{height:14px}50%{height:44px}}
+    @media (prefers-reduced-motion:reduce){.orbit::before,.orbit::after,.pulse,.wave span{animation:none}}
+    .btn{border-radius:12px;padding:12px 22px;font-weight:700;font-size:14px;cursor:pointer;border:0;background:#465728;color:#fff;min-height:44px}
+    .hint{margin-top:14px;font-size:12.5px;color:#8a927d}
   </style>
 </head>
 <body>
   <div class="card">
-    <div class="icon">&#128736;&#65039;</div>
-    <div class="brand">SAIC CAMPUS</div>
-    <h1>Scheduled Maintenance</h1>
+    <div class="brand">SAIC Campus</div>
+    {$mediaHtml}
+    <div class="stage" data-anim="{$anim}"></div>
+    <h1>{$title}</h1>
     <p>{$msg}</p>
-    <div class="actions">
-      <button type="button" class="btn btn-primary" onclick="window.location.reload()">Check Again</button>
-    </div>
+    {$etaHtml}
+    <div><button type="button" class="btn" id="retry">Check again</button></div>
+    <p class="hint">This page checks by itself every 30 seconds.</p>
   </div>
+  <script nonce="{$nonce}">
+    var stage=document.querySelector('.stage');var anim=stage.getAttribute('data-anim');
+    if(anim==='orbit')stage.innerHTML='<div class="orbit"></div>';
+    else if(anim==='pulse')stage.innerHTML='<div class="pulse"></div>';
+    else if(anim==='wave')stage.innerHTML='<div class="wave"><span></span><span></span><span></span><span></span><span></span></div>';
+    else stage.style.display='none';
+    document.getElementById('retry').addEventListener('click',function(){window.location.reload();});
+    setInterval(function(){fetch('/api/v1/settings/public').then(function(r){return r.json();}).then(function(j){if(j&&j.data&&j.data.maintenanceMode===false)window.location.reload();}).catch(function(){});},30000);
+  </script>
 </body>
 </html>
 HTML;
@@ -211,7 +247,26 @@ HTML;
                     }
                 }
             }
-            Response::sendFile($publicDir . DIRECTORY_SEPARATOR . $filename, 'text/html; charset=utf-8');
+            $htmlPath = $publicDir . DIRECTORY_SEPARATOR . $filename;
+            $html = is_file($htmlPath) ? file_get_contents($htmlPath) : false;
+            if ($html === false) {
+                Response::fail(404, 'FILE_NOT_FOUND', 'Requested file not found');
+            }
+            $nonce = \SaicCampus\Middleware\SecurityMiddleware::cspNonce();
+            $html = preg_replace('/<script(?![^>]*\bsrc=)(?![^>]*\bnonce=)/i', '<script nonce="' . $nonce . '"', $html) ?? $html;
+            // Subfolder install (XAMPP htdocs\\Backend): keep every link,
+            // asset and API call inside the folder instead of jumping to root.
+            $base = Request::basePath();
+            if ($base !== '') {
+                $html = preg_replace('/(href|src|action)="\/(?!\/)/', '$1="' . $base . '/', $html) ?? $html;
+                $html = str_replace(
+                    ["fetch('/", 'fetch("/', "location.href = '/", "location.href='/", 'location.href = "/'],
+                    ["fetch('" . $base . '/', 'fetch("' . $base . '/', "location.href = '" . $base . '/', "location.href='" . $base . '/', 'location.href = "' . $base . '/'],
+                    $html
+                );
+            }
+            Response::setHeader('Cache-Control', 'no-store');
+            Response::text($html, 200, 'text/html; charset=utf-8');
         };
     };
 

@@ -15,7 +15,7 @@ final class MessagesRoutes
 {
     public static function register(Router $router): void
     {
-        $router->get('/api/v1/docs', static function (Request $req): void {
+        $router->get('/api/v1/docs', AuthMiddleware::requireAuth(), static function (Request $req): void {
             Response::ok([
                 'name' => 'SAIC CAMPUS Unified REST API (PHP + MySQL)',
                 'version' => 'v1',
@@ -91,7 +91,7 @@ final class MessagesRoutes
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
                 $q = trim((string) ($req->query['q'] ?? ''));
-                $like = "%{$q}%";
+                $like = Validator::likeContains($q);
                 $roles = $req->user['roles'] ?? [];
                 $isStudentOnly = in_array('STUDENT', $roles, true)
                     && !in_array('TEACHER', $roles, true)

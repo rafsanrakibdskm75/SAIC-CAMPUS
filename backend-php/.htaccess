@@ -14,18 +14,16 @@ Options -Indexes
 
     # Block direct web access to sensitive files and internal directories
     RewriteRule ^(\.env|config\.php|env\.php|composer\.json|router\.php) - [F,L,NC]
-    RewriteRule ^(src|database|storage)/ - [F,L,NC]
+    RewriteRule ^(src|database|storage|tests)/ - [F,L,NC]
 
     # Allow install.php to run when present (delete install.php after setup!)
     RewriteRule ^install\.php$ - [L]
 
     # Route all requests to the PHP front controller
+    # (LiteSpeed needs the explicit capture + RewriteBase above)
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^ index.php [QSA,L]
-
-    # Also route root / to index.php cleanly
-    RewriteRule ^$ index.php [QSA,L]
+    RewriteRule ^(.*)$ index.php [QSA,L]
 </IfModule>
 
 <FilesMatch "^\.">

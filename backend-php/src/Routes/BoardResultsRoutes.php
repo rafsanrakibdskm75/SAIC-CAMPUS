@@ -129,6 +129,7 @@ final class BoardResultsRoutes
         });
 
         $router->get('/api/v1/board-results/lookup', static function (Request $req): void {
+            \SaicCampus\Middleware\SecurityMiddleware::rateLimit($req, 'board_lookup', 60, 15 * 60 * 1000, 'RATE_LIMITED', 'Too many result lookups. Please wait a few minutes.');
             $roll = trim((string) ($req->query['roll'] ?? ''));
             $curriculum = trim((string) ($req->query['curriculum'] ?? 'diploma_in_engineering')) ?: 'diploma_in_engineering';
             $regulation = trim((string) ($req->query['regulation'] ?? '2022')) ?: '2022';

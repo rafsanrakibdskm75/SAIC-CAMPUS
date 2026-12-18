@@ -15,10 +15,14 @@ use Throwable;
 final class AuthMiddleware
 {
     public const WEB_SESSION_COOKIE = 'saic_web_token';
+    public const WEB_REFRESH_COOKIE = 'saic_refresh_token';
+    public const CSRF_COOKIE = 'saic_csrf';
 
     public static function accessSecret(): string
     {
-        return Env::str('JWT_ACCESS_SECRET', 'dev-only-saic-jwt-access-secret-32-chars-minimum');
+        // Fail closed. A missing .env must never sign tokens with a
+        // secret that ships in this public repository.
+        return Env::requireSecret('JWT_ACCESS_SECRET');
     }
 
     public static function signAccessToken(array $user): string
@@ -31,27 +35,141 @@ final class AuthMiddleware
         );
     }
 
-    public static function setWebSessionCookie(string $accessToken): void
+    /**
+     * Web session cookies. Access + refresh tokens are HttpOnly so page
+     * scripts (and any XSS) cannot read them; the CSRF cookie is readable
+     * on purpose for the double-submit check on cookie-authenticated
+     * mutating requests. Mobile clients keep using Bearer tokens.
+     */
+    public static function setWebSessionCookie(string $accessToken, ?string $refreshToken = null, ?int $refreshDays = null): void
     {
-        $parts = [
-            self::WEB_SESSION_COOKIE . '=' . rawurlencode($accessToken),
-            'Path=/',
-            'HttpOnly',
-            'SameSite=Lax',
-            'Max-Age=86400',
-        ];
-        if (Env::isProd()) {
-            $parts[] = 'Secure';
+        $secure = Env::isProd() ? '; Secure' : '';
+        $accessMaxAge = Jwt::parseTtlSeconds(Env::str('JWT_ACCESS_TTL', '15m'));
+        Response::setHeader(
+            'Set-Cookie',
+            self::WEB_SESSION_COOKIE . '=' . rawurlencode($accessToken)
+                . "; Path=/; HttpOnly; SameSite=Lax; Max-Age={$accessMaxAge}{$secure}",
+            false
+        );
+        if ($refreshToken !== null && $refreshToken !== '') {
+            $days = $refreshDays ?? Env::int('JWT_REFRESH_TTL_DAYS', 14);
+            $maxAge = max(1, $days) * 86400;
+            Response::setHeader(
+                'Set-Cookie',
+                self::WEB_REFRESH_COOKIE . '=' . rawurlencode($refreshToken)
+                    . "; Path=/api/v1/auth; HttpOnly; SameSite=Lax; Max-Age={$maxAge}{$secure}",
+                false
+            );
         }
-        Response::setHeader('Set-Cookie', implode('; ', $parts));
+        self::issueCsrfCookie();
+    }
+
+    public static function issueCsrfCookie(): void
+    {
+        $secure = Env::isProd() ? '; Secure' : '';
+        Response::setHeader(
+            'Set-Cookie',
+            self::CSRF_COOKIE . '=' . bin2hex(random_bytes(32))
+                . "; Path=/; SameSite=Lax; Max-Age=86400{$secure}",
+            false
+        );
     }
 
     public static function clearWebSessionCookie(): void
     {
-        Response::setHeader(
-            'Set-Cookie',
-            self::WEB_SESSION_COOKIE . '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'
+        $secure = Env::isProd() ? '; Secure' : '';
+        Response::setHeader('Set-Cookie', self::WEB_SESSION_COOKIE . "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{$secure}", false);
+        Response::setHeader('Set-Cookie', self::WEB_REFRESH_COOKIE . "=; Path=/api/v1/auth; HttpOnly; SameSite=Lax; Max-Age=0{$secure}", false);
+        Response::setHeader('Set-Cookie', self::CSRF_COOKIE . "=; Path=/; SameSite=Lax; Max-Age=0{$secure}", false);
+    }
+
+    public static function csrfTokenMatches(Request $req): bool
+    {
+        $cookie = (string) ($req->cookies[self::CSRF_COOKIE] ?? '');
+        $header = trim($req->header('x-csrf-token'));
+        return $cookie !== '' && $header !== '' && hash_equals($cookie, $header);
+    }
+
+    /**
+     * Issue an access/refresh pair and persist the refresh session.
+     *
+     * @return array{accessToken:string,refreshToken:string,expiresInSeconds:int}
+     */
+    public static function issueTokenPair(array $user, Request $req, ?string $familyId = null, ?int $ttlDays = null): array
+    {
+        $accessToken = self::signAccessToken($user);
+        $rawRefresh = Jwt::base64UrlEncode(random_bytes(48));
+        $days = $ttlDays ?? Env::int('JWT_REFRESH_TTL_DAYS', 14);
+        Db::execute(
+            'INSERT INTO refresh_sessions (id, user_id, family_id, token_hash, user_agent, ip_address, expires_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [
+                Db::uuid(),
+                $user['id'],
+                $familyId ?? Db::uuid(),
+                hash('sha256', $rawRefresh),
+                substr($req->header('user-agent'), 0, 250),
+                substr($req->ip, 0, 60),
+                gmdate('Y-m-d H:i:s.000', time() + $days * 86400),
+            ]
         );
+        return [
+            'accessToken' => $accessToken,
+            'refreshToken' => $rawRefresh,
+            'expiresInSeconds' => Jwt::parseTtlSeconds(Env::str('JWT_ACCESS_TTL', '15m')),
+        ];
+    }
+
+    /**
+     * Rotate a refresh token. Reuse of a revoked/expired token revokes the
+     * whole family. Returns tokens + the raw user row, or null.
+     *
+     * @return array{tokens:array,user:array}|null
+     */
+    public static function rotateRefreshSession(string $rawRefresh, Request $req): ?array
+    {
+        if (trim($rawRefresh) === '') {
+            return null;
+        }
+        $session = Db::queryOne('SELECT * FROM refresh_sessions WHERE token_hash = ?', [hash('sha256', trim($rawRefresh))]);
+        if (!$session) {
+            return null;
+        }
+        $expired = strtotime((string) $session['expires_at'] . ' UTC') < time();
+        if (!empty($session['revoked_at']) || $expired) {
+            Db::execute('UPDATE refresh_sessions SET revoked_at = NOW(3) WHERE family_id = ? AND revoked_at IS NULL', [$session['family_id']]);
+            return null;
+        }
+        $user = Db::queryOne('SELECT id, token_version, is_active, account_status FROM users WHERE id = ?', [$session['user_id']]);
+        if (!$user || empty($user['is_active']) || $user['account_status'] === 'SUSPENDED' || $user['account_status'] === 'DEACTIVATED') {
+            return null;
+        }
+        Db::execute('UPDATE refresh_sessions SET revoked_at = NOW(3) WHERE id = ?', [$session['id']]);
+        $tokens = self::issueTokenPair($user, $req, (string) $session['family_id']);
+        self::setWebSessionCookie($tokens['accessToken'], $tokens['refreshToken']);
+        return ['tokens' => $tokens, 'user' => $user];
+    }
+
+    /** Silent web refresh for page gates when the access cookie expired. */
+    public static function resolveWebUserWithRefresh(Request $req): ?array
+    {
+        $user = self::resolveWebUser($req);
+        if ($user) {
+            return $user;
+        }
+        $rawRefresh = (string) ($req->cookies[self::WEB_REFRESH_COOKIE] ?? '');
+        if ($rawRefresh === '') {
+            return null;
+        }
+        try {
+            $rotated = self::rotateRefreshSession($rawRefresh, $req);
+        } catch (Throwable) {
+            return null;
+        }
+        if (!$rotated) {
+            return null;
+        }
+        return self::loadAuthUser((string) $rotated['user']['id'], (int) $rotated['user']['token_version']);
     }
 
     public static function resolveWebUser(Request $req): ?array
@@ -107,7 +225,7 @@ final class AuthMiddleware
     public static function requireWebAuth(): callable
     {
         return static function (Request $req): void {
-            $user = self::resolveWebUser($req);
+            $user = self::resolveWebUserWithRefresh($req);
             if (!$user) {
                 self::clearWebSessionCookie();
                 $nextUrl = rawurlencode($req->originalUrl ?: '/portal');
@@ -120,7 +238,7 @@ final class AuthMiddleware
     public static function requireWebAdmin(): callable
     {
         return static function (Request $req): void {
-            $user = self::resolveWebUser($req);
+            $user = self::resolveWebUserWithRefresh($req);
             if (!$user) {
                 self::clearWebSessionCookie();
                 $nextUrl = rawurlencode($req->originalUrl ?: '/admin');
@@ -138,7 +256,7 @@ final class AuthMiddleware
     public static function redirectIfAuthenticated(): callable
     {
         return static function (Request $req): void {
-            $user = self::resolveWebUser($req);
+            $user = self::resolveWebUserWithRefresh($req);
             if ($user) {
                 $roles = $user['roles'] ?? [];
                 $isAdmin = in_array('SUPER_ADMIN', $roles, true) || in_array('ADMIN', $roles, true);
@@ -282,10 +400,18 @@ final class AuthMiddleware
     {
         return static function (Request $req): void {
             $header = $req->header('authorization');
-            if (!str_starts_with($header, 'Bearer ')) {
-                Response::fail(401, 'UNAUTHORIZED', 'Bearer access token is required');
+            $isBearer = str_starts_with($header, 'Bearer ');
+            $token = $isBearer ? trim(substr($header, 7)) : trim((string) ($req->cookies[self::WEB_SESSION_COOKIE] ?? ''));
+            if ($token === '') {
+                Response::fail(401, 'UNAUTHORIZED', 'Authentication is required');
             }
-            $token = trim(substr($header, 7));
+            // Cookie-authenticated mutations need the CSRF double-submit
+            // header. Bearer requests are not ambient credentials, so
+            // they do not need it.
+            if (!$isBearer && in_array($req->method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)
+                && !self::csrfTokenMatches($req)) {
+                Response::fail(403, 'CSRF_TOKEN_INVALID', 'Missing or invalid CSRF token');
+            }
             try {
                 $payload = Jwt::verify($token, self::accessSecret());
                 $user = self::loadAuthUser((string) ($payload['sub'] ?? ''), (int) ($payload['tv'] ?? 0));
@@ -303,7 +429,17 @@ final class AuthMiddleware
                     );
                 }
                 $req->user = $user;
-            } catch (Throwable) {
+                // Sessions from before the CSRF cookie existed get one
+                // issued on their next authenticated request.
+                if (!$isBearer && trim((string) ($req->cookies[self::CSRF_COOKIE] ?? '')) === '') {
+                    self::issueCsrfCookie();
+                }
+            } catch (Throwable $e) {
+                // A missing/weak JWT secret is a server misconfiguration,
+                // not a bad token. Surface it as 500 so it gets fixed.
+                if (str_contains($e->getMessage(), 'JWT_ACCESS_SECRET')) {
+                    throw $e;
+                }
                 Response::fail(401, 'UNAUTHORIZED', 'Invalid or expired access token');
             }
         };

@@ -1,7 +1,7 @@
 # SAIC CAMPUS — Project Documentation
 
 > Central project reference for developers and AI coding assistants (Codex / Antigravity).
-> Last updated: 11 December 2026
+> Last updated: 17 December 2026
 
 ## 1. Project Overview
 
@@ -10,10 +10,11 @@
 The repository currently contains:
 
 - `mobile/` — Flutter mobile application.
-- `backend/` — backend application.
-- `backend-php/` — PHP backend-related application or implementation.
+- `backend-php/` — the backend: PHP 8.1+ and MySQL, REST API plus the web
+  pages and portals. See `backend-php/README.md` for setup and tests.
 
-The exact responsibilities, runtime commands, database design, and deployment setup of the two backend directories must be confirmed by inspecting the current repository. Do not assume they are interchangeable or modify either one during mobile-only tasks.
+The old Node `backend/` directory was deleted on 17 December 2026.
+`backend-php/` is the only backend now.
 
 ### Active repository
 
@@ -43,7 +44,6 @@ Known root structure:
 
 ```text
 SAIC-CAMPUS/
-├── backend/
 ├── backend-php/
 ├── mobile/
 └── GEMINI.md

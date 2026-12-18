@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/assets/styles.css?v=4" />
+  <link rel="stylesheet" href="/assets/styles.css?v=9" />
 </head>
 <body class="auth-page">
   <div class="auth-card-wide">
@@ -110,8 +110,8 @@
             <input name="qualification" placeholder="e.g. B.Sc. in CSE, M.Sc." />
           </div>
           <div>
-            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Password (at least 8 characters)</label>
-            <input name="password" type="password" required minlength="8" placeholder="Create a password" />
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Password (at least 10 characters)</label>
+            <input name="password" type="password" required minlength="10" placeholder="Create a password" />
           </div>
         </div>
 
@@ -164,8 +164,9 @@
         if (!res.ok || !json.success) {
           throw new Error(json?.error?.message || 'Registration failed');
         }
-        localStorage.setItem('saic_access_token', json.data.accessToken);
-        localStorage.setItem('saic_refresh_token', json.data.refreshToken);
+        localStorage.removeItem('saic_access_token');
+        localStorage.removeItem('saic_refresh_token');
+        localStorage.removeItem('saic_refresh_token');
         localStorage.setItem('saic_user', JSON.stringify(json.data.user));
         if (json.data.pendingApproval) {
           document.getElementById('assigned-tid').textContent = json.data.employeeCode || 'Assigned';

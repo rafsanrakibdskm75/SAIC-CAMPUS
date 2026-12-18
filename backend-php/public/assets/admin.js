@@ -1,7 +1,7 @@
-const token = localStorage.getItem('saic_access_token');
-if (!token) {
-  window.location.href = '/login';
-}
+// Session is an HttpOnly cookie; the server already gated this page.
+// Wipe any tokens an older version left in localStorage.
+localStorage.removeItem('saic_access_token');
+localStorage.removeItem('saic_refresh_token');
 
 const content = document.getElementById('content');
 const titleEl = document.getElementById('page-title');
@@ -16,13 +16,9 @@ const views = {
     titleEl.textContent = 'Dashboard Overview';
     const [dash, health] = await Promise.all([api('admin/dashboard'), api('health')]);
     const k = dash.kpis;
-    const dbOk =
-      health.database === 'connected' ||
-      health.databaseOk === true ||
-      health.database?.ok === true;
-    const smtpDriver = String(
-      health.smtp?.driver || (health.smtp?.configured ? 'configured' : 'disabled'),
-    ).toUpperCase();
+    const dbOk = dash.system?.database === 'connected' || health.status === 'ok';
+    const smtp = dash.system?.smtp || {};
+    const smtpDriver = String(smtp.driver || (smtp.configured ? 'configured' : 'disabled')).toUpperCase();
     content.innerHTML = `
       <div class="quick-grid">
         <button type="button" class="quick-tile" onclick="loadTab('verifications')">
@@ -52,7 +48,7 @@ const views = {
         <h3>System Health (MySQL &amp; SMTP)</h3>
         <p style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">
           <span class="badge ${dbOk ? 'badge-ok' : 'badge-err'}">MySQL: ${dbOk ? 'Connected' : 'Error'}</span>
-          <span class="badge ${health.smtp?.configured ? 'badge-ok' : 'badge-warn'}">SMTP: ${esc(smtpDriver)}</span>
+          <span class="badge ${smtp.configured ? 'badge-ok' : 'badge-warn'}">SMTP: ${esc(smtpDriver)}</span>
           <span class="badge">UTC: ${esc(health.timestampUtc)}</span>
         </p>
       </div>
@@ -90,8 +86,11 @@ const views = {
                 <td><a href="${esc(v.collegeIdDownloadUrl)}" target="_blank" class="btn btn-sm btn-outline">View ID</a></td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button class="btn btn-sm btn-outline" onclick="viewVerificationDetails('${v.id}')">Details</button>
-                  <button class="btn btn-sm btn-primary" onclick="decideVerif('${v.id}','approve')">Approve</button>
-                  <button class="btn btn-sm btn-danger" onclick="decideVerif('${v.id}','reject')">Reject</button>
+                  ${['VERIFIED','REJECTED'].includes(v.status)
+                    ? `<button class="btn btn-sm btn-primary" disabled style="opacity:.45;cursor:not-allowed;">Approve</button>
+                       <button class="btn btn-sm btn-danger" disabled style="opacity:.45;cursor:not-allowed;">Reject</button>`
+                    : `<button class="btn btn-sm btn-primary" onclick="decideVerif('${v.id}','approve')">Approve</button>
+                       <button class="btn btn-sm btn-danger" onclick="decideVerif('${v.id}','reject')">Reject</button>`}
                 </td>
               </tr>`).join('') || '<tr><td colspan="6">No verification requests</td></tr>'}
           </tbody>
@@ -133,7 +132,7 @@ const views = {
           </label>
           <div id="st-acc-fields" class="form-row" style="display:none;">
             <input name="email" type="email" placeholder="Student Gmail / Email" />
-            <input name="password" type="password" minlength="8" placeholder="Initial Password (min 8 chars)" />
+            <input name="password" type="password" minlength="10" placeholder="Initial Password (min 10 chars)" />
           </div>
           <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
             <button type="submit" class="btn btn-primary btn-sm">Save Student</button>
@@ -181,6 +180,7 @@ const views = {
                   <button class="btn btn-sm btn-outline" onclick="viewStudentDetails('${s.user_id}')">Details</button>
                   <button class="btn btn-sm btn-outline" onclick="adminChangeUserPassword('${s.user_id}','${esc(s.full_name)}')">Change PW</button>
                   <button class="btn btn-sm btn-outline" onclick="adminEditIdCard('${s.user_id}','${esc(s.full_name)}','${esc(s.student_id_number)}')">Edit ID Card</button>
+                  <a class="btn btn-sm btn-outline" href="${SaicCore.basePath}/api/v1/admin/users/${s.user_id}/id-card/download">ID Card PDF</a>
                   ${isSuperAdminUser() ? `<button class="btn btn-sm btn-primary" onclick="superAdminAutoLogin('${s.user_id}','${esc(s.full_name)}')">Auto-Login</button>` : ''}
                 </td>
               </tr>`).join('') || '<tr><td colspan="7">No students registered yet</td></tr>'}
@@ -290,7 +290,7 @@ const views = {
           <div class="form-row">
             <input name="fullName" placeholder="Full Name *" required />
             <input name="email" type="email" placeholder="Email *" required />
-            <input name="password" type="password" placeholder="Initial Password (min 8) *" required />
+            <input name="password" type="password" placeholder="Initial Password (min 10) *" required />
             <input name="employeeCode" placeholder="Unique Teacher ID (optional)" />
             <input name="designation" placeholder="Designation (e.g. Lecturer)" value="Lecturer" />
           </div>
@@ -928,9 +928,26 @@ const views = {
             ${d.maintenanceMode ? 'Deactivate Maintenance Mode' : 'Activate Maintenance Mode'}
           </button>
         </div>
-        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
-          <input id="special-maintenance-message" value="${esc(d.maintenanceMessage || 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.')}" placeholder="Maintenance screen message" style="flex:1;min-width:240px;" />
-          <button type="button" class="btn btn-outline btn-sm" onclick="toggleMaintenanceMode(${d.maintenanceMode ? 'true' : 'false'})">Save Message</button>
+        <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="special-maintenance-title" value="${esc(d.maintenanceTitle || 'Scheduled Maintenance')}" placeholder="Title" style="flex:1;min-width:200px;" />
+            <input id="special-maintenance-eta" value="${esc(d.maintenanceEta || '')}" placeholder="Back by, e.g. tonight 10 PM" style="flex:1;min-width:200px;" />
+            <select id="special-maintenance-animation" style="min-width:150px;">
+              ${['orbit','pulse','wave','none'].map((a) => `<option value="${a}" ${d.maintenanceAnimation === a ? 'selected' : ''}>Animation: ${a}</option>`).join('')}
+            </select>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="special-maintenance-message" value="${esc(d.maintenanceMessage || 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.')}" placeholder="Maintenance screen message" style="flex:1;min-width:240px;" />
+            <button type="button" class="btn btn-outline btn-sm" onclick="toggleMaintenanceMode(${d.maintenanceMode ? 'true' : 'false'})">Save Screen</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input type="file" id="special-maintenance-media" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" style="flex:1;min-width:240px;" />
+            <button type="button" class="btn btn-outline btn-sm" onclick="uploadMaintenanceMedia()">Upload Animation / Image / Video</button>
+            ${d.maintenanceMedia ? `<button type="button" class="btn btn-outline btn-sm" onclick="removeMaintenanceMedia()">Remove Media</button>` : ''}
+          </div>
+          ${d.maintenanceMedia ? (d.maintenanceMediaType === 'video'
+            ? `<video src="${esc(d.maintenanceMedia)}" autoplay muted loop playsinline style="max-width:420px;width:100%;border-radius:12px;"></video>`
+            : `<img src="${esc(d.maintenanceMedia)}" alt="Maintenance media preview" style="max-width:420px;width:100%;border-radius:12px;" />`) : '<p style="font-size:12.5px;color:var(--saic-muted);margin:0;">No media uploaded. The animation above shows on the maintenance screen. Upload a GIF, image or short video to show that instead, on website and mobile.</p>'}
         </div>
       </div>
 
@@ -1021,8 +1038,8 @@ const views = {
             <tr><th>Require College ID Photo</th><td><span class="badge">${st.require_student_college_id !== 'false' ? 'Required' : 'Optional'}</span></td></tr>
           </tbody></table>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
-            <a href="/portal?as=student" class="btn btn-outline btn-sm">Preview Portal as Student →</a>
-            <a href="/portal?as=teacher" class="btn btn-outline btn-sm">Preview Portal as Teacher →</a>
+            <a href="${SaicCore.basePath}/portal?as=student" class="btn btn-outline btn-sm">Preview Portal as Student →</a>
+            <a href="${SaicCore.basePath}/portal?as=teacher" class="btn btn-outline btn-sm">Preview Portal as Teacher →</a>
           </div>
         </div>`;
       return;
@@ -1231,8 +1248,8 @@ const views = {
         <h3>Signed-In Administrator &amp; Portal Preview</h3>
         <p style="margin-bottom:12px;"><strong>${esc(me.user.fullName)}</strong> (${esc(me.user.email)}) · Roles: ${esc(me.user.roles.join(', '))}</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <a href="/portal?as=student" class="btn btn-outline btn-sm">Preview Portal as Student →</a>
-          <a href="/portal?as=teacher" class="btn btn-outline btn-sm">Preview Portal as Teacher →</a>
+          <a href="${SaicCore.basePath}/portal?as=student" class="btn btn-outline btn-sm">Preview Portal as Student →</a>
+          <a href="${SaicCore.basePath}/portal?as=teacher" class="btn btn-outline btn-sm">Preview Portal as Teacher →</a>
         </div>
       </div>`;
 
@@ -1402,11 +1419,11 @@ window.adminChangeUserPassword = async (userId, fullName) => {
       <form id="adm-pw-form" style="display:grid;gap:12px;">
         <div>
           <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">New Password</label>
-          <input type="password" name="newPassword" minlength="8" required placeholder="Min 8 chars, letters & numbers" />
+          <input type="password" name="newPassword" minlength="10" required placeholder="Min 10 chars, letters & numbers" />
         </div>
         <div>
           <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Confirm Password</label>
-          <input type="password" name="confirmPassword" minlength="8" required placeholder="Re-enter password" />
+          <input type="password" name="confirmPassword" minlength="10" required placeholder="Re-enter password" />
         </div>
       </form>`,
     footerHtml: `
@@ -1663,7 +1680,9 @@ window.viewVerificationDetails = (id) => {
     subtitle: `Submitted ID: ${v.submitted_student_id} · Status: ${v.status}`,
     backLabel: 'Back to Verifications',
     onBack: () => loadTab('verifications'),
-    actionsHtml: `
+    actionsHtml: ['VERIFIED', 'REJECTED'].includes(v.status)
+      ? `<span class="badge ${v.status === 'VERIFIED' ? 'badge-ok' : 'badge-err'}" style="padding:7px 12px;">Already ${esc(v.status)}</span>`
+      : `
       <button type="button" class="btn btn-primary btn-sm" onclick="decideVerif('${v.id}','approve')">Approve Student</button>
       <button type="button" class="btn btn-danger btn-sm" onclick="decideVerif('${v.id}','reject')">Reject</button>
     `,
@@ -2067,7 +2086,7 @@ window.createAccountForPreReg = async (studentIdNumber, fullName) => {
         </div>
         <div>
           <label style="display:block;font-size:13px;font-weight:600;margin-bottom:5px;">Initial Password</label>
-          <input type="password" name="password" minlength="8" required placeholder="Min 8 characters" />
+          <input type="password" name="password" minlength="10" required placeholder="Min 10 characters" />
         </div>
       </form>`,
     footerHtml: `
@@ -2195,16 +2214,13 @@ document.querySelectorAll('.nav-item').forEach((btn) => {
 });
 
 document.getElementById('logout-btn').addEventListener('click', async () => {
-  const refreshToken = localStorage.getItem('saic_refresh_token');
-  await fetch('/api/v1/auth/logout', {
+  await SaicCore.apiFetch('auth/logout', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken }),
+    body: JSON.stringify({}),
+    redirectOn401: false,
   }).catch(() => {});
-  localStorage.removeItem('saic_access_token');
-  localStorage.removeItem('saic_refresh_token');
-  localStorage.removeItem('saic_user');
-  window.location.href = '/login';
+  SaicCore.clearSession();
+  window.location.href = SaicCore.basePath + '/login';
 });
 
 const savedUser = JSON.parse(localStorage.getItem('saic_user') || 'null');
@@ -2279,14 +2295,39 @@ window.removeStudentTeacherAssignment = (id) => {
 
 window.toggleMaintenanceMode = async (enabled) => {
   try {
-    const msgInput = document.getElementById('special-maintenance-message');
-    const message = msgInput ? msgInput.value.trim() : '';
-    await api('admin/maintenance', { method: 'PUT', body: JSON.stringify({ enabled: Boolean(enabled), message }) });
+    const val = (id) => document.getElementById(id)?.value.trim() || '';
+    await api('admin/maintenance', { method: 'PUT', body: JSON.stringify({
+      enabled: Boolean(enabled),
+      message: val('special-maintenance-message'),
+      title: val('special-maintenance-title'),
+      eta: val('special-maintenance-eta'),
+      animation: document.getElementById('special-maintenance-animation')?.value || 'orbit',
+    }) });
     SaicCore.toast(enabled ? 'Maintenance Mode ACTIVATED (Website + Mobile).' : 'Maintenance Mode DEACTIVATED.');
     loadTab('specialSettings');
   } catch (err) {
     SaicCore.toast(err.message, 'err');
   }
+};
+
+window.uploadMaintenanceMedia = async () => {
+  const input = document.getElementById('special-maintenance-media');
+  if (!input?.files?.length) { SaicCore.toast('Choose a file first', 'err'); return; }
+  const form = new FormData();
+  form.append('media', input.files[0]);
+  try {
+    await SaicCore.apiFetch('admin/maintenance/media', { method: 'POST', body: form });
+    SaicCore.toast('Maintenance media uploaded. It now shows on the maintenance screen.');
+    loadTab('specialSettings');
+  } catch (err) { SaicCore.toast(err.message, 'err'); }
+};
+
+window.removeMaintenanceMedia = async () => {
+  try {
+    await api('admin/maintenance/media', { method: 'DELETE' });
+    SaicCore.toast('Maintenance media removed.');
+    loadTab('specialSettings');
+  } catch (err) { SaicCore.toast(err.message, 'err'); }
 };
 
 function syncSpecialSettingsNavVisibility(enabled) {

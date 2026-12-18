@@ -30,6 +30,16 @@ final class SecurityMiddleware
     private const RESEND_COOLDOWN_MS = 30 * 1000;
     private const ESCALATING_BAN_MINUTES = [10, 20, 25];
 
+    private static ?string $cspNonce = null;
+
+    public static function cspNonce(): string
+    {
+        if (self::$cspNonce === null) {
+            self::$cspNonce = rtrim(strtr(base64_encode(random_bytes(18)), '+/', '-_'), '=');
+        }
+        return self::$cspNonce;
+    }
+
     public static function applySecurityHeaders(): void
     {
         if (headers_sent()) {
@@ -49,7 +59,7 @@ final class SecurityMiddleware
 
         $csp = implode('; ', [
             "default-src 'self'",
-            "script-src 'self' 'unsafe-inline'",
+            "script-src 'self' 'nonce-" . self::cspNonce() . "'",
             "script-src-attr 'unsafe-inline'",
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
             "font-src 'self' https://fonts.gstatic.com data:",
@@ -63,6 +73,20 @@ final class SecurityMiddleware
         header("Content-Security-Policy: {$csp}");
     }
 
+    /**
+     * Credentialed CORS is allowlist-only. An empty list or '*' must never
+     * reflect an arbitrary Origin back with credentials allowed.
+     *
+     * @param array<int,string> $allowed
+     */
+    public static function isOriginAllowed(string $origin, array $allowed): bool
+    {
+        if ($origin === '' || $allowed === [] || in_array('*', $allowed, true)) {
+            return false;
+        }
+        return in_array($origin, $allowed, true);
+    }
+
     public static function applyCors(Request $req): void
     {
         $origin = $req->header('origin');
@@ -70,14 +94,14 @@ final class SecurityMiddleware
         $allowed = array_values(array_filter(array_map('trim', explode(',', $allowedRaw))));
 
         if ($origin !== '') {
-            if (empty($allowed) || in_array('*', $allowed, true) || in_array($origin, $allowed, true)) {
+            Response::setHeader('Vary', 'Origin');
+            if (self::isOriginAllowed($origin, $allowed)) {
                 Response::setHeader('Access-Control-Allow-Origin', $origin);
-                Response::setHeader('Vary', 'Origin');
                 Response::setHeader('Access-Control-Allow-Credentials', 'true');
             }
         }
         Response::setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-        Response::setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+        Response::setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-CSRF-Token');
 
         if ($req->method === 'OPTIONS') {
             http_response_code(204);
@@ -189,16 +213,16 @@ final class SecurityMiddleware
     ): void {
         $key = "rl:{$bucket}:{$req->ip}";
         $now = (int) (microtime(true) * 1000);
-        $state = Cache::get($key);
-
-        if (!is_array($state) || ($state['resetAt'] ?? 0) <= $now) {
-            $state = ['count' => 1, 'resetAt' => $now + $windowMs];
-        } else {
-            $state['count'] = (int) $state['count'] + 1;
-        }
+        $state = Cache::mutate($key, static function ($prev) use ($now, $windowMs) {
+            if (!is_array($prev) || ($prev['resetAt'] ?? 0) <= $now) {
+                $next = ['count' => 1, 'resetAt' => $now + $windowMs];
+            } else {
+                $next = ['count' => (int) $prev['count'] + 1, 'resetAt' => (int) $prev['resetAt']];
+            }
+            return [$next, max(1000, (int) $next['resetAt'] - $now)];
+        });
 
         $remainingMs = max(1000, (int) $state['resetAt'] - $now);
-        Cache::set($key, $state, $remainingMs);
 
         $remaining = max(0, $maxRequests - (int) $state['count']);
         Response::setHeader('RateLimit-Limit', (string) $maxRequests);
@@ -206,6 +230,7 @@ final class SecurityMiddleware
         Response::setHeader('RateLimit-Reset', (string) ceil($remainingMs / 1000));
 
         if ((int) $state['count'] > $maxRequests) {
+            Response::setHeader('Retry-After', (string) max(1, (int) ceil($remainingMs / 1000)));
             Response::fail(429, $code, $message);
         }
     }
@@ -271,9 +296,11 @@ final class SecurityMiddleware
     public static function recordFailedLogin(string $email): array
     {
         $key = "lockout:{$email}";
-        $prev = Cache::get($key);
-        $nextCount = (is_array($prev) ? (int) ($prev['count'] ?? 0) : 0) + 1;
-        Cache::set($key, ['count' => $nextCount], self::LOCKOUT_MS);
+        $state = Cache::mutate($key, static function ($prev) {
+            $next = ['count' => (is_array($prev) ? (int) ($prev['count'] ?? 0) : 0) + 1];
+            return [$next, self::LOCKOUT_MS];
+        });
+        $nextCount = (int) $state['count'];
         return ['count' => $nextCount, 'justLocked' => $nextCount === self::MAX_FAILED_LOGINS];
     }
 
@@ -291,9 +318,10 @@ final class SecurityMiddleware
     public static function recordFailedOtp(string $email, string $purpose): void
     {
         $key = "otp-lock:{$purpose}:{$email}";
-        $prev = Cache::get($key);
-        $nextCount = (is_array($prev) ? (int) ($prev['count'] ?? 0) : 0) + 1;
-        Cache::set($key, ['count' => $nextCount], self::LOCKOUT_MS);
+        Cache::mutate($key, static function ($prev) {
+            $next = ['count' => (is_array($prev) ? (int) ($prev['count'] ?? 0) : 0) + 1];
+            return [$next, self::LOCKOUT_MS];
+        });
     }
 
     public static function clearFailedOtp(string $email, string $purpose): void
@@ -303,11 +331,15 @@ final class SecurityMiddleware
 
     public static function validatePasswordStrength(string $password): ?string
     {
-        if (strlen($password) < 8) {
-            return 'Password must be at least 8 characters long';
+        if (strlen($password) < 10) {
+            return 'Password must be at least 10 characters long';
         }
         if (preg_match('/[A-Za-z]/', $password) !== 1 || preg_match('/\d/', $password) !== 1) {
             return 'Password must include at least one letter and one number';
+        }
+        $common = ['password123', '1234567890', 'qwerty1234', 'bangladesh', 'saic123456', 'student123', 'teacher123', 'admin12345', 'iloveyou12', 'football12'];
+        if (in_array(strtolower($password), $common, true)) {
+            return 'That password is too common. Choose a different one';
         }
         return null;
     }

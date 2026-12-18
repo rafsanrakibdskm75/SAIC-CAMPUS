@@ -15,6 +15,12 @@ final class Validator
         return filter_var(trim($value), FILTER_VALIDATE_EMAIL) !== false;
     }
 
+    /** Escape LIKE wildcards so a search for % or _ matches literally. */
+    public static function likeContains(string $value): string
+    {
+        return '%' . addcslashes($value, '\\%_') . '%';
+    }
+
     public static function isUuid(mixed $value): bool
     {
         return is_string($value) && preg_match(self::UUID_REGEX, trim($value)) === 1;

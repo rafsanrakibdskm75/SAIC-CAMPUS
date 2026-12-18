@@ -143,6 +143,9 @@ final class StudentsRoutes
                 if ($nextStatus === null) {
                     Response::fail(400, 'INVALID_ACTION', 'Action must be under-review, approve, or reject');
                 }
+                if (in_array((string) $vr['status'], ['VERIFIED', 'REJECTED'], true)) {
+                    Response::fail(409, 'ALREADY_DECIDED', 'This verification is already ' . $vr['status']);
+                }
 
                 Db::withTransaction(static function () use ($nextStatus, $req, $notes, $id, $vr): void {
                     Db::execute(
@@ -188,7 +191,7 @@ final class StudentsRoutes
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requirePermissions('STUDENT_MANAGE'),
             static function (Request $req): void {
-                $search = !empty($req->query['search']) ? '%' . trim((string) $req->query['search']) . '%' : null;
+                $search = !empty($req->query['search']) ? Validator::likeContains(trim((string) $req->query['search'])) : null;
                 $limit = min(max(1, (int) ($req->query['limit'] ?? 50)), 200);
                 $params = [];
                 $whereSql = 'WHERE 1=1';
@@ -261,7 +264,7 @@ final class StudentsRoutes
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireStudentProvisionAccess(),
             static function (Request $req): void {
-                $search = !empty($req->query['search']) ? '%' . trim((string) $req->query['search']) . '%' : null;
+                $search = !empty($req->query['search']) ? Validator::likeContains(trim((string) $req->query['search'])) : null;
                 $params = [];
                 $whereSql = 'WHERE 1=1';
 
@@ -574,7 +577,7 @@ final class StudentsRoutes
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireVerifiedStudent(),
             static function (Request $req): void {
-                $search = !empty($req->query['search']) ? '%' . trim((string) $req->query['search']) . '%' : null;
+                $search = !empty($req->query['search']) ? Validator::likeContains(trim((string) $req->query['search'])) : null;
                 $params = [];
                 $whereSql = "WHERE tp.is_active = 1 AND u.is_active = 1 AND u.account_status = 'VERIFIED'";
                 if (!empty($req->query['departmentId'])) {

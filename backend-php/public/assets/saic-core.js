@@ -2,7 +2,19 @@
 (function (global) {
   'use strict';
 
+  // Access/refresh tokens live in HttpOnly cookies now. These keys only
+  // remain here so old browsers get their stored copies wiped.
   const SESSION_KEYS = ['saic_access_token', 'saic_refresh_token', 'saic_user'];
+  // '' at domain root, '/Backend' in a subfolder install. Derived from
+  // this script's own URL (.../assets/saic-core.js).
+  const BASE_PATH = (() => {
+    try {
+      const src = document.currentScript?.src || '';
+      const path = new URL(src, window.location.href).pathname;
+      return path.replace(/\/assets\/saic-core\.js.*$/, '');
+    } catch { return ''; }
+  })();
+  const LEGACY_TOKEN_KEYS = ['saic_access_token', 'saic_refresh_token'];
 
   function esc(value) {
     return String(value ?? '').replace(/[&<>"']/g, (m) => ({
@@ -14,12 +26,23 @@
     })[m]);
   }
 
+  // Kept for call-site compatibility. Tokens are HttpOnly cookies and
+  // page scripts cannot (and must not) read them.
   function getAccessToken() {
-    return localStorage.getItem('saic_access_token') || '';
+    return '';
   }
 
   function getRefreshToken() {
-    return localStorage.getItem('saic_refresh_token') || '';
+    return '';
+  }
+
+  function getCsrfToken() {
+    const match = document.cookie.match(/(?:^|;\s*)saic_csrf=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : '';
+  }
+
+  function wipeLegacyTokens() {
+    for (const key of LEGACY_TOKEN_KEYS) localStorage.removeItem(key);
   }
 
   function getUser() {
@@ -30,9 +53,8 @@
     }
   }
 
-  function setSession({ accessToken, refreshToken, user }) {
-    if (accessToken) localStorage.setItem('saic_access_token', accessToken);
-    if (refreshToken) localStorage.setItem('saic_refresh_token', refreshToken);
+  function setSession({ user } = {}) {
+    wipeLegacyTokens();
     if (user) localStorage.setItem('saic_user', JSON.stringify(user));
   }
 
@@ -43,6 +65,18 @@
     }
   }
 
+  async function rawApiFetch(url, rest, headers, isFormData) {
+    const method = String(rest.method || 'GET').toUpperCase();
+    const reqHeaders = {
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+      ...(method !== 'GET' && method !== 'HEAD' && getCsrfToken()
+        ? { 'X-CSRF-Token': getCsrfToken() }
+        : {}),
+      ...headers,
+    };
+    return fetch(url, { ...rest, headers: reqHeaders, credentials: 'same-origin' });
+  }
+
   async function apiFetch(path, options = {}) {
     const {
       redirectOn401 = true,
@@ -51,20 +85,28 @@
       ...rest
     } = options;
 
-    const url = path.startsWith('/api/') ? path : `/api/v1/${path.replace(/^\/+/, '')}`;
+    const url = path.startsWith('/api/') ? BASE_PATH + path : `${BASE_PATH}/api/v1/${path.replace(/^\/+/, '')}`;
     const isFormData = rest.body instanceof FormData;
-    const reqHeaders = {
-      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(!skipAuth && getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
-      ...headers,
-    };
+    let res = await rawApiFetch(url, rest, headers, isFormData);
 
-    const res = await fetch(url, { ...rest, headers: reqHeaders });
+    // Access cookie expired: rotate once through the HttpOnly refresh
+    // cookie, then retry the original request.
+    if (res.status === 401 && !skipAuth && !url.includes('/auth/refresh') && !url.includes('/auth/login')) {
+      const refreshed = await fetch(BASE_PATH + '/api/v1/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+        credentials: 'same-origin',
+      }).catch(() => null);
+      if (refreshed && refreshed.ok) {
+        res = await rawApiFetch(url, rest, headers, isFormData);
+      }
+    }
+
     const json = await res.json().catch(() => ({}));
-
     if (res.status === 401 && redirectOn401) {
       clearSession();
-      window.location.href = '/login';
+      window.location.href = BASE_PATH + '/login';
       throw new Error('Session expired');
     }
     if (!res.ok || json.success === false) {
@@ -267,7 +309,7 @@
       if (roles.includes('SUPER_ADMIN') || roles.includes('ADMIN')) {
         return;
       }
-      const res = await fetch('/api/v1/settings/public', { cache: 'no-store' });
+      const res = await fetch(BASE_PATH + '/api/v1/settings/public', { cache: 'no-store' });
       if (!res.ok) return;
       const json = await res.json();
       const data = json?.data || {};
@@ -279,7 +321,7 @@
         overlay.style.cssText = 'position:fixed;inset:0;z-index:999999;background:linear-gradient(135deg,#2f3c1a 0%,#465728 50%,#1f2912 100%);color:#fff;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;';
         overlay.innerHTML = `
           <div style="max-width:480px;width:100%;background:rgba(255,255,255,0.09);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,0.18);border-radius:20px;padding:32px 28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.35);">
-            <div style="width:68px;height:68px;margin:0 auto 18px;border-radius:18px;background:rgba(254,200,104,0.18);display:flex;align-items:center;justify-content:center;font-size:34px;">🛠️</div>
+            <div style="width:68px;height:68px;margin:0 auto 18px;border-radius:18px;background:rgba(254,200,104,0.18);display:flex;align-items:center;justify-content:center;"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fec868" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/></svg></div>
             <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#fec868;font-weight:700;margin-bottom:8px;">SAIC CAMPUS</div>
             <h1 style="margin:0 0 12px;font-size:24px;font-weight:800;line-height:1.25;">Scheduled Maintenance</h1>
             <p style="margin:0 0 24px;font-size:14.5px;line-height:1.6;color:rgba(255,255,255,0.88);">${msg}</p>
@@ -300,9 +342,11 @@
   }
 
   global.SaicCore = Object.freeze({
+    basePath: BASE_PATH,
     esc,
     getAccessToken,
     getRefreshToken,
+    getCsrfToken,
     getUser,
     setSession,
     clearSession,

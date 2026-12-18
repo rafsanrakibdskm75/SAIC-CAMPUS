@@ -7,7 +7,7 @@
   <title>Security Center — SAIC CAMPUS</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/assets/styles.css?v=4" />
+  <link rel="stylesheet" href="/assets/styles.css?v=9" />
 </head>
 <body>
   <header class="navbar">
@@ -52,11 +52,21 @@
       </section>
 
       <section class="card">
+        <h3>Authenticator App (MFA)</h3>
+        <p style="margin-bottom:12px;">Add a 6-digit code from an authenticator app on top of your password. Recommended for admin and teacher accounts.</p>
+        <div id="mfa-box" style="font-size:13px;margin-bottom:10px;"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" id="mfa-enable-btn">Set Up Authenticator</button>
+          <button type="button" class="btn btn-outline btn-sm" id="mfa-disable-btn" style="display:none;">Turn Off MFA</button>
+        </div>
+      </section>
+
+      <section class="card">
         <h3>Change Password</h3>
         <p style="margin-bottom:14px;">Changing your password immediately invalidates all other active sessions.</p>
         <form id="pw-form" style="max-width:480px;display:flex;flex-direction:column;gap:10px;">
           <input type="password" id="currentPassword" required placeholder="Current Password" />
-          <input type="password" id="newPassword" required minlength="8" placeholder="New Password (min 8 chars)" />
+          <input type="password" id="newPassword" required minlength="10" placeholder="New Password (min 10 chars)" />
           <button type="submit" class="btn btn-primary btn-sm" style="align-self:flex-start;">Update Password</button>
           <div id="pw-msg"></div>
         </form>
@@ -91,7 +101,7 @@
     const esc = SaicCore.esc;
     const api = (path, options = {}) => SaicCore.apiFetch(path, { redirectOn401: false, ...options });
 
-    const token = SaicCore.getAccessToken();
+    const token = localStorage.getItem('saic_user');
     if (!token) {
       document.getElementById('auth-warning').style.display = 'block';
       document.getElementById('sec-content').style.display = 'none';
@@ -108,7 +118,7 @@
         ]);
         const bioBox = document.getElementById('bio-status-box');
         const bioDis = document.getElementById('bio-disable-btn');
-        if (bioData.enabled && localStorage.getItem('saic_bio_token')) {
+        if (bioData.enabled && bioData.thisBrowser) {
           bioBox.innerHTML = `<span class="badge badge-ok">Enabled on this device (${bioData.count} active credential)</span>`;
           bioDis.style.display = 'inline-flex';
         } else if (bioData.enabled) {
@@ -184,7 +194,7 @@
           method: 'POST',
           body: JSON.stringify({ deviceLabel: navigator.userAgent.slice(0, 100) }),
         });
-        localStorage.setItem('saic_bio_token', enrolled.biometricToken);
+        localStorage.removeItem('saic_bio_token');
         localStorage.setItem('saic_bio_email', enrolled.email);
         box.innerHTML = '<div class="alert alert-ok">Fingerprint login enabled! You can now use one-tap Fingerprint sign in on the Login page.</div>';
         loadSecurityData();
@@ -200,6 +210,44 @@
       localStorage.removeItem('saic_bio_email');
       localStorage.removeItem('saic_webauthn_id');
       loadSecurityData();
+    });
+
+    async function loadMfa() {
+      const box = document.getElementById('mfa-box');
+      try {
+        const st = await api('auth/mfa/status');
+        box.innerHTML = st.enabled
+          ? '<span class="badge badge-ok">MFA is on for this account</span>'
+          : '<span class="badge">MFA is off</span>';
+        document.getElementById('mfa-disable-btn').style.display = st.enabled ? 'inline-flex' : 'none';
+        document.getElementById('mfa-enable-btn').style.display = st.enabled ? 'none' : 'inline-flex';
+      } catch { box.textContent = ''; }
+    }
+    loadMfa();
+
+    document.getElementById('mfa-enable-btn')?.addEventListener('click', async () => {
+      const box = document.getElementById('mfa-box');
+      try {
+        const enrolled = await api('auth/mfa/enroll', { method: 'POST', body: JSON.stringify({}) });
+        box.innerHTML = '<p>Add this secret to your authenticator app, then enter the 6-digit code it shows.</p>'
+          + '<p><code style="word-break:break-all;">' + esc(enrolled.secret) + '</code></p>';
+        const code = window.prompt('Enter the 6-digit code from your authenticator app');
+        if (!code) { loadMfa(); return; }
+        await api('auth/mfa/confirm', { method: 'POST', body: JSON.stringify({ code: code.trim() }) });
+        box.innerHTML = '<div class="alert alert-ok">MFA is on. Next sign-in will ask for the code.</div>';
+        loadMfa();
+      } catch (err) {
+        box.innerHTML = '<div class="alert alert-err">' + esc(err?.message || 'MFA setup failed') + '</div>';
+      }
+    });
+
+    document.getElementById('mfa-disable-btn')?.addEventListener('click', async () => {
+      const password = window.prompt('Enter your password to turn off MFA');
+      if (!password) return;
+      try {
+        await api('auth/mfa/disable', { method: 'POST', body: JSON.stringify({ password }) });
+        loadMfa();
+      } catch (err) { alert(err?.message || 'Could not turn off MFA'); }
     });
 
     document.getElementById('pw-form').addEventListener('submit', async (e) => {

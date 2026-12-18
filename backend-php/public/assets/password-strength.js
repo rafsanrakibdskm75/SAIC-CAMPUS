@@ -1,6 +1,6 @@
 (function initSaicPasswordStrength() {
   const LEVELS = [
-    { label: 'Too Weak', color: '#dc2626', pct: 20, hint: 'Use at least 8 characters with letters and numbers.' },
+    { label: 'Too Weak', color: '#dc2626', pct: 20, hint: 'Use at least 10 characters with letters and numbers.' },
     { label: 'Weak', color: '#ea580c', pct: 40, hint: 'Add uppercase letters and numbers to strengthen it.' },
     { label: 'Medium', color: '#d97706', pct: 60, hint: 'Add uppercase letters and a special symbol (!@#$).' },
     { label: 'Strong', color: '#5e7337', pct: 80, hint: 'Great password. Make it 12+ chars with a symbol for Ultra Strong.' },
@@ -16,10 +16,10 @@
     const hasSymbol = /[^A-Za-z0-9]/.test(pw);
     const kinds = [hasLower, hasUpper, hasDigit, hasSymbol].filter(Boolean).length;
 
-    if (len < 6 || (len < 8 && kinds <= 1)) return 0; // Too Weak
-    if (len < 8 || kinds <= 1) return 1; // Weak
+    if (len < 10) return 0; // Too Weak
+    if (kinds <= 1) return 1; // Weak
     if (len >= 12 && hasLower && hasUpper && hasDigit && hasSymbol) return 4; // Ultra Strong
-    if ((len >= 10 && kinds >= 3) || (len >= 8 && kinds === 4)) return 3; // Strong
+    if (len >= 10 && kinds >= 3) return 3; // Strong
     return 2; // Medium
   }
 
