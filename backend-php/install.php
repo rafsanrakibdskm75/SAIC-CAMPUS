@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 /**
+ * Copyright (c) 2026 Md Nahidul Islam and Mrh Rafi.
  * SAIC CAMPUS — one-time web installer for shared hosting without SSH.
  *
  * 1. Upload backend-php/ to the hosting account.

@@ -406,6 +406,12 @@ flutter test
 flutter build apk --debug
 ```
 
+## 14. Copyright & License
+
+Copyright (c) 2026 **Md Nahidul Islam** and **Mrh Rafi**. All rights reserved.
+
+See [LICENSE](LICENSE) for details.
+
 ---
 
 **End of project reference.** Update this document when architecture, commands, supported features, or verified project status materially changes.
