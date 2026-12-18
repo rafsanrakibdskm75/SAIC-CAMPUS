@@ -91,5 +91,13 @@
       <rect x="288" y="0" width="132" height="30" rx="8" fill="#78350F" fill-opacity="0.45" stroke="#F59E0B" stroke-opacity="0.45" />
       <text x="354" y="19.5" text-anchor="middle" fill="#FEF3C7" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" font-weight="600">Web &amp; Admin Portal</text>
     </g>
+
+    <!-- Team Credit -->
+    <g transform="translate(0, 162)">
+      <circle cx="5" cy="0" r="3" fill="#F59E0B" />
+      <text x="16" y="4.5" fill="#94A3B8" font-family="'Segoe UI',system-ui,sans-serif" font-size="13.5" font-weight="600" letter-spacing="0.4">
+        Team: <tspan fill="#FDE68A">@MrhRafi</tspan> &amp; <tspan fill="#FDE68A">@Md Nahidul Islam</tspan>
+      </text>
+    </g>
   </g>
 </svg>

@@ -2,6 +2,17 @@
   <img src="assets/readme-banner.svg" alt="SAIC CAMPUS Animated Banner" width="100%" />
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Flutter-Android%20%26%20iOS-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter Android & iOS" />
+  <img src="https://img.shields.io/badge/Dart-3.x-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart" />
+  <img src="https://img.shields.io/badge/PHP-8.1%2B-777BB4?style=for-the-badge&logo=php&logoColor=white" alt="PHP 8.1+" />
+  <img src="https://img.shields.io/badge/MySQL-Database-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL" />
+  <img src="https://img.shields.io/badge/Portal-Web%20%26%20Admin-1B366B?style=for-the-badge" alt="Web & Admin Portal" />
+  <img src="https://img.shields.io/badge/Languages-EN%20%7C%20BN-F59E0B?style=for-the-badge" alt="English & Bangla" />
+  <img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=for-the-badge" alt="PRs welcome" />
+  <img src="https://img.shields.io/badge/License-Proprietary-11244B?style=for-the-badge" alt="License Proprietary" />
+</p>
+
 # SAIC CAMPUS — Project Documentation
 
 > Central project reference for developers and AI coding assistants (Codex / Antigravity).
@@ -43,6 +54,10 @@ When working on the project:
 - Do not assume a dedicated Admin mobile dashboard exists.
 
 ## 3. Repository Structure
+
+<p align="center">
+  <img src="assets/readme-arch-banner.svg" alt="SAIC CAMPUS System Architecture" width="100%" />
+</p>
 
 Known root structure:
 
@@ -282,79 +297,6 @@ The widget tests include floating dock positioning with zero and simulated 24 dp
 
 **Physical-device visual verification was not yet completed in the latest report.** A successful APK build and widget tests do not prove that the UI looks correct on the user's actual phone. Run the app on the USB-connected device and inspect real screen spacing, status/gesture bars, themes, and scroll behavior.
 
-## 10. Git Identity and Verified SSH Commit Signing
-
-The user's GitHub account is `MrhRafi3`.
-
-Confirmed primary verified GitHub email:
-
-```text
-mrhrafi7@gmail.com
-```
-
-Existing SSH signing key:
-
-```text
-~/.ssh/id_ed25519_saic_signing
-```
-
-The key was already registered on GitHub as an SSH signing key titled `SAIC CAMPUS MacBook Signing Key`.
-
-The following global Git configuration was set:
-
-```bash
-git config --global user.email "mrhrafi7@gmail.com"
-git config --global gpg.format ssh
-git config --global user.signingkey "/Users/rafi/.ssh/id_ed25519_saic_signing"
-git config --global commit.gpgsign true
-```
-
-The key was loaded into the macOS SSH agent using:
-
-```bash
-ssh-add --apple-use-keychain ~/.ssh/id_ed25519_saic_signing
-```
-
-Check signing configuration:
-
-```bash
-git config --global --get user.email
-git config --global --get gpg.format
-git config --global --get user.signingkey
-git config --global --get commit.gpgsign
-ssh-add -l
-```
-
-Expected configuration:
-
-- Email: `mrhrafi7@gmail.com`
-- Format: `ssh`
-- Signing key: `/Users/rafi/.ssh/id_ed25519_saic_signing`
-- Commit signing: `true`
-
-A push itself is not what receives the Verified label; GitHub verifies individual signed commits. Existing unsigned commits do not become verified automatically.
-
-### Normal commit and push workflow
-
-Run from the repository root:
-
-```bash
-cd "$HOME/Documents/PROJECTS/SAIC-CAMPUS"
-git status
-git add .
-git status
-git commit -m "update: describe your changes"
-git push origin main
-```
-
-Replace the commit message with a short description of the actual work.
-
-Review `git status` before staging and committing. Do not blindly include generated files, secrets, local environment files, build outputs, or unrelated changes. If unsure, stage specific paths instead of using `git add .`.
-
-After pushing, check the commit on GitHub and confirm it displays **Verified**.
-
-Do not amend, reset, force-push, or rewrite published history merely to change verification status unless explicitly requested and the consequences have been explained.
-
 ## 11. Coding Rules for AI Assistants
 
 When Codex, Antigravity, or another assistant works in this repository:
@@ -412,10 +354,14 @@ flutter build apk --debug
 
 ## 14. Team & Maintainers
 
-| Name | Role | GitHub | Contact |
-| :--- | :--- | :--- | :--- |
-| **Md Nahidul Islam** | Co-Author & Core Developer | — | — |
-| **Mrh Rafi** | Co-Author & Core Developer | [@MrhRafi3](https://github.com/MrhRafi3) | `mrhrafi7@gmail.com` |
+<p align="center">
+  <img src="assets/readme-team-banner.svg" alt="SAIC CAMPUS Team Banner" width="100%" />
+</p>
+
+| Name | Role | GitHub |
+| :--- | :--- | :--- |
+| **Md Nahidul Islam** | Co-Author & Core Developer | — |
+| **Mrh Rafi** | Co-Author & Core Developer | [@MrhRafi3](https://github.com/MrhRafi3) |
 
 ---
 
