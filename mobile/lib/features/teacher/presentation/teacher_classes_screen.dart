@@ -10,6 +10,7 @@ import '../../../core/permissions/app_role.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_dialogs.dart';
+import '../../../core/widgets/saic_form_section.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
@@ -58,119 +59,87 @@ class TeacherClassesScreen extends ConsumerWidget {
       ),
       body: SaicLayeredBody(
         child: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () => ref.refresh(teacherAssignmentsProvider.future),
-          child: assignmentsAsync.when(
-            data: (data) {
-              if (data.assignments.isEmpty) {
-                return ListView(
-                  padding: const EdgeInsets.all(SaicSpacing.md),
-                  children: [
-                    SaicEmptyState(
-                      icon: Icons.class_outlined,
-                      title: l10n.assignedClassesTitle,
-                      description: l10n.noClassesAssigned,
-                    ),
-                  ],
-                );
-              }
-
-              return ListView.separated(
-                padding: const EdgeInsets.all(SaicSpacing.md),
-                itemCount: data.assignments.length,
-                separatorBuilder: (ctx, i) =>
-                    const SizedBox(height: SaicSpacing.xs),
-                itemBuilder: (context, index) {
-                  final item = data.assignments[index];
-                  return SaicStaggeredEntrance(
-                    index: index,
-                    child: SaicSurfaceCard(
-                      onTap: () => _openClassDetails(context, item),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SaicIconBadge(icon: Icons.class_outlined),
-                          const SizedBox(width: SaicSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '${item.subjectCode} — ${item.subjectName}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleSmall
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: SaicSpacing.xs),
-                                    SaicStatusChip(
-                                      label: item.termName,
-                                      tone: SaicTone.info,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: SaicSpacing.xs),
-                                Text(
-                                  [
-                                    if (data.departmentName.isNotEmpty)
-                                      data.departmentName,
-                                    if (item.batchName.isNotEmpty)
-                                      item.batchName,
-                                    item.sectionName,
-                                  ].where((s) => s.isNotEmpty).join(' • '),
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant,
-                                      ),
-                                ),
-                                const SizedBox(height: SaicSpacing.xs),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: Text(
-                                    l10n.viewRosterLabel,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium
-                                        ?.copyWith(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .primary,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+          child: RefreshIndicator(
+            onRefresh: () => ref.refresh(teacherAssignmentsProvider.future),
+            child: assignmentsAsync.when(
+              data: (data) {
+                if (data.assignments.isEmpty) {
+                  return ListView(
+                    padding: const EdgeInsets.all(SaicSpacing.md),
+                    children: [
+                      SaicEmptyState(
+                        icon: Icons.class_outlined,
+                        title: l10n.assignedClassesTitle,
+                        description: l10n.noClassesAssigned,
                       ),
-                    ),
+                    ],
                   );
-                },
-              );
-            },
-            loading: () => const SaicLoadingView(),
-            error: (err, _) => ListView(
-              padding: const EdgeInsets.all(SaicSpacing.md),
-              children: [
-                SaicErrorState(
-                  message: err.toString(),
-                  retryLabel: l10n.retryButton,
-                  onRetry: () => ref.invalidate(teacherAssignmentsProvider),
-                ),
-              ],
+                }
+
+                return ListView.separated(
+                  padding: const EdgeInsets.all(SaicSpacing.md),
+                  itemCount: data.assignments.length,
+                  separatorBuilder: (ctx, i) =>
+                      const SizedBox(height: SaicSpacing.xs),
+                  itemBuilder: (context, index) {
+                    final item = data.assignments[index];
+                    return SaicStaggeredEntrance(
+                      index: index,
+                      child: SaicSurfaceCard(
+                        onTap: () => _openClassDetails(context, item),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SaicDetailHeading(
+                              icon: Icons.class_outlined,
+                              title:
+                                  '${item.subjectCode} — ${item.subjectName}',
+                              subtitle: [
+                                if (data.departmentName.isNotEmpty)
+                                  data.departmentName,
+                                if (item.batchName.isNotEmpty) item.batchName,
+                                item.sectionName,
+                              ].where((s) => s.isNotEmpty).join(' • '),
+                              trailing: SaicStatusChip(
+                                label: item.termName,
+                                tone: SaicTone.info,
+                              ),
+                            ),
+                            const SizedBox(height: SaicSpacing.xs),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                l10n.viewRosterLabel,
+                                style: Theme.of(context).textTheme.labelMedium
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .primary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+              loading: () => const SaicLoadingView(),
+              error: (err, _) => ListView(
+                padding: const EdgeInsets.all(SaicSpacing.md),
+                children: [
+                  SaicErrorState(
+                    message: err.toString(),
+                    retryLabel: l10n.retryButton,
+                    onRetry: () => ref.invalidate(teacherAssignmentsProvider),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      )
       ),
     );
   }
@@ -196,11 +165,15 @@ class _TeacherClassDetailsSheetState
   DateTime _selectedDate = DateTime.now();
   bool _submitting = false;
   String? _feedback;
+  bool _feedbackError = false;
+  bool _saved = false;
 
   Future<void> _submitAttendance(
     List<Map<String, dynamic>> students,
     AppLocalizations l10n,
   ) async {
+    if (_submitting || _saved) return;
+    setState(() => _submitting = true);
     final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
     final confirmed = await showSaicConfirmDialog(
       context,
@@ -209,7 +182,11 @@ class _TeacherClassDetailsSheetState
       cancelLabel: l10n.cancelButton,
       confirmLabel: l10n.submitAttendanceButton,
     );
-    if (!confirmed || !mounted) return;
+    if (!mounted) return;
+    if (!confirmed) {
+      setState(() => _submitting = false);
+      return;
+    }
 
     setState(() {
       _submitting = true;
@@ -220,8 +197,12 @@ class _TeacherClassDetailsSheetState
       final records = students
           .map(
             (s) => <String, dynamic>{
-              'studentProfileId': s['studentProfileId'] as String,
-              'status': _statuses[s['studentProfileId'] as String] ?? 'PRESENT',
+              'studentProfileId':
+                  (s['studentProfileId'] ?? s['student_profile_id']) as String,
+              'status':
+                  _statuses[(s['studentProfileId'] ?? s['student_profile_id'])
+                      as String] ??
+                  'PRESENT',
             },
           )
           .toList();
@@ -236,12 +217,15 @@ class _TeacherClassDetailsSheetState
       setState(() {
         _submitting = false;
         _feedback = l10n.attendanceSubmittedMessage;
+        _feedbackError = false;
+        _saved = true;
       });
     } catch (err) {
       if (!mounted) return;
       setState(() {
         _submitting = false;
         _feedback = err.toString();
+        _feedbackError = true;
       });
     }
   }
@@ -254,169 +238,226 @@ class _TeacherClassDetailsSheetState
         user?.permissions.contains(AppPermissions.attendanceRead) ?? false;
     final canMarkAttendance =
         user?.permissions.contains(AppPermissions.attendanceManage) ?? false;
+    final roster = canReadRoster
+        ? ref.watch(_sectionRosterProvider(widget.item.sectionId))
+        : null;
 
-    return Padding(
-      padding: const EdgeInsets.all(SaicSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            '${widget.item.subjectCode} — ${widget.item.subjectName}',
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w700),
+    return CustomScrollView(
+      controller: widget.scrollController,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            SaicSpacing.md,
+            SaicSpacing.md,
+            SaicSpacing.md,
+            0,
           ),
-          const SizedBox(height: 4),
-          Text(
-            '${widget.item.sectionName} • ${widget.item.termName}',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SaicDetailHeading(
+                  icon: Icons.class_outlined,
+                  title:
+                      '${widget.item.subjectCode} — ${widget.item.subjectName}',
+                  subtitle:
+                      '${widget.item.sectionName} • ${widget.item.termName}',
+                ),
+                const Divider(height: SaicSpacing.lg),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: SaicSpacing.sm,
+                  children: [
+                    Text(
+                      canMarkAttendance
+                          ? l10n.markAttendanceTitle
+                          : l10n.classDetailsTitle,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    if (canMarkAttendance)
+                      TextButton(
+                        onPressed: _submitting
+                            ? null
+                            : () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: _selectedDate,
+                                  firstDate: DateTime(2024),
+                                  lastDate: DateTime.now().add(
+                                    const Duration(days: 1),
+                                  ),
+                                );
+                                if (picked != null &&
+                                    mounted &&
+                                    !DateUtils.isSameDay(
+                                      picked,
+                                      _selectedDate,
+                                    )) {
+                                  setState(() {
+                                    _selectedDate = picked;
+                                    _statuses.clear();
+                                    _saved = false;
+                                    _feedback = null;
+                                  });
+                                }
+                              },
+                        child: Text(
+                          DateFormat('yyyy-MM-dd').format(_selectedDate),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: SaicSpacing.xs),
+                const SizedBox(height: SaicSpacing.sm),
+              ],
             ),
           ),
-          const Divider(height: SaicSpacing.lg),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  canMarkAttendance
-                      ? l10n.markAttendanceTitle
-                      : l10n.classDetailsTitle,
-                  style: Theme.of(context).textTheme.titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        if (!canReadRoster)
+          SliverToBoxAdapter(
+            child: SaicEmptyState(
+              icon: Icons.lock_outline,
+              title: l10n.classDetailsTitle,
+              description: l10n.rosterPermissionNotice,
+            ),
+          )
+        else if (roster != null)
+          roster.when(
+            loading: () => const SliverToBoxAdapter(child: SaicLoadingView()),
+            error: (err, _) => SliverToBoxAdapter(
+              child: SaicErrorState(
+                message: err.toString(),
+                retryLabel: l10n.retryButton,
+                onRetry: () => ref.invalidate(
+                  _sectionRosterProvider(widget.item.sectionId),
                 ),
               ),
-              if (canMarkAttendance)
-                TextButton(
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: _selectedDate,
-                      firstDate: DateTime(2024),
-                      lastDate: DateTime.now().add(const Duration(days: 1)),
-                    );
-                    if (picked != null && mounted) {
-                      setState(() => _selectedDate = picked);
-                    }
-                  },
-                  child: Text(DateFormat('yyyy-MM-dd').format(_selectedDate)),
-                ),
-            ],
-          ),
-          if (_feedback != null) ...[
-            const SizedBox(height: SaicSpacing.xs),
-            Text(_feedback!, style: Theme.of(context).textTheme.bodySmall),
-          ],
-          const SizedBox(height: SaicSpacing.xs),
-          Expanded(
-            child: !canReadRoster
-                ? Center(
-                    child: SaicEmptyState(
-                      icon: Icons.lock_outline,
-                      title: l10n.classDetailsTitle,
-                      description: l10n.rosterPermissionNotice,
+            ),
+            data: (students) {
+              if (students.isEmpty) {
+                return SliverToBoxAdapter(
+                  child: SaicEmptyState(
+                    icon: Icons.group_outlined,
+                    title: l10n.verifiedStudentsLabel,
+                    description: l10n.noEnrolledStudentsBody,
+                  ),
+                );
+              }
+              final labels = <String, String>{
+                'PRESENT': l10n.studentPresent,
+                'LATE': l10n.studentLate,
+                'ABSENT': l10n.studentAbsent,
+                'EXCUSED': l10n.studentExcused,
+              };
+              return SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: SaicSpacing.md),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: SaicStatusChip(
+                        label:
+                            '${l10n.verifiedStudentsLabel}: ${students.length}',
+                        tone: SaicTone.success,
+                      ),
                     ),
-                  )
-                : ref
-                      .watch(_sectionRosterProvider(widget.item.sectionId))
-                      .when(
-                        data: (students) {
-                          if (students.isEmpty) {
-                            return Center(
-                              child: SaicEmptyState(
-                                icon: Icons.group_outlined,
-                                title: l10n.verifiedStudentsLabel,
-                                description: l10n.noEnrolledStudentsBody,
+                    SliverList(
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final student = students[index];
+                        final id =
+                            (student['studentProfileId'] ??
+                                    student['student_profile_id'])
+                                as String? ??
+                            '';
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: SaicSpacing.sm,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (student['fullName'] ??
+                                        student['full_name'] ??
+                                        '')
+                                    as String,
+                                style: Theme.of(context).textTheme.titleSmall,
                               ),
-                            );
-                          }
-                          return Column(
+                              Text(
+                                (student['studentIdNumber'] ??
+                                        student['student_id_number'] ??
+                                        '')
+                                    as String,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              if (canMarkAttendance)
+                                DropdownButton<String>(
+                                  value: _statuses[id] ?? 'PRESENT',
+                                  isExpanded: true,
+                                  items: labels.entries
+                                      .map(
+                                        (e) => DropdownMenuItem(
+                                          value: e.key,
+                                          child: Text(e.value),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: _submitting
+                                      ? null
+                                      : (next) {
+                                          if (next != null) {
+                                            setState(() {
+                                              _statuses[id] = next;
+                                              _saved = false;
+                                              _feedback = null;
+                                            });
+                                          }
+                                        },
+                                ),
+                              const Divider(height: 1),
+                            ],
+                          ),
+                        );
+                      }, childCount: students.length),
+                    ),
+                    if (canMarkAttendance)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: SaicSpacing.sm,
+                          ),
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              SaicStatusChip(
-                                label:
-                                    '${l10n.verifiedStudentsLabel}: ${students.length}',
-                                tone: SaicTone.success,
-                              ),
-                              const SizedBox(height: SaicSpacing.xs),
-                              Expanded(
-                                child: ListView.separated(
-                                  controller: widget.scrollController,
-                                  itemCount: students.length,
-                                  separatorBuilder: (ctx, i) =>
-                                      const Divider(height: 1),
-                                  itemBuilder: (_, i) {
-                                    final s = students[i];
-                                    final spId =
-                                        s['studentProfileId'] as String? ?? '';
-                                    final current =
-                                        _statuses[spId] ?? 'PRESENT';
-                                    return ListTile(
-                                      dense: true,
-                                      contentPadding: EdgeInsets.zero,
-                                      title: Text(
-                                        (s['fullName'] as String?) ?? '',
-                                      ),
-                                      subtitle: Text(
-                                        (s['studentIdNumber'] as String?) ?? '',
-                                      ),
-                                      trailing: canMarkAttendance
-                                          ? DropdownButton<String>(
-                                              value: current,
-                                              items: const [
-                                                DropdownMenuItem(
-                                                  value: 'PRESENT',
-                                                  child: Text('P'),
-                                                ),
-                                                DropdownMenuItem(
-                                                  value: 'LATE',
-                                                  child: Text('L'),
-                                                ),
-                                                DropdownMenuItem(
-                                                  value: 'ABSENT',
-                                                  child: Text('A'),
-                                                ),
-                                                DropdownMenuItem(
-                                                  value: 'EXCUSED',
-                                                  child: Text('E'),
-                                                ),
-                                              ],
-                                              onChanged: (next) {
-                                                if (next != null) {
-                                                  setState(
-                                                    () =>
-                                                        _statuses[spId] = next,
-                                                  );
-                                                }
-                                              },
-                                            )
-                                          : null,
-                                    );
-                                  },
+                              if (_feedback != null) ...[
+                                SaicInlineFeedback(
+                                  message: _feedback!,
+                                  tone: _feedbackError
+                                      ? SaicTone.danger
+                                      : SaicTone.success,
                                 ),
-                              ),
-                              if (canMarkAttendance) ...[
-                                const SizedBox(height: SaicSpacing.sm),
-                                FilledButton(
-                                  onPressed: _submitting
-                                      ? null
-                                      : () => _submitAttendance(students, l10n),
-                                  child: Text(l10n.submitAttendanceButton),
-                                ),
+                                const SizedBox(height: SaicSpacing.xs),
                               ],
+                              FilledButton(
+                                onPressed: _submitting || _saved
+                                    ? null
+                                    : () => _submitAttendance(students, l10n),
+                                child: Text(
+                                  _submitting
+                                      ? '…'
+                                      : l10n.submitAttendanceButton,
+                                ),
+                              ),
                             ],
-                          );
-                        },
-                        loading: () => const SaicLoadingView(),
-                        error: (err, _) => SaicErrorState(
-                          message: err.toString(),
-                          retryLabel: l10n.retryButton,
-                          onRetry: () => ref.invalidate(
-                            _sectionRosterProvider(widget.item.sectionId),
                           ),
                         ),
                       ),
+                  ],
+                ),
+              );
+            },
           ),
-        ],
-      ),
+        const SliverToBoxAdapter(child: SizedBox(height: SaicSpacing.md)),
+      ],
     );
   }
 }

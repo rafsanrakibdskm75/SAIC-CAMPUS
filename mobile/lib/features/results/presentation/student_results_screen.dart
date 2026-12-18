@@ -64,7 +64,7 @@ class StudentResultsScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'BTEB Board Result (Roll: $savedRoll)',
+                  '${l10n.studentExternalResults} · $savedRoll',
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -77,7 +77,7 @@ class StudentResultsScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'BTEB Board Result (Roll: $savedRoll)',
+                  '${l10n.studentExternalResults} · $savedRoll',
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -95,7 +95,7 @@ class StudentResultsScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Official BTEB Result (Roll: ${data['roll'] ?? savedRoll})',
+                    '${l10n.studentExternalResults} · ${data['roll'] ?? savedRoll}',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -156,6 +156,8 @@ class StudentResultsScreen extends ConsumerWidget {
                   padding: const EdgeInsets.all(SaicSpacing.md),
                   children: [
                     buildBoardCard(),
+                    SaicSectionHeader(title: l10n.studentInstitutionResults),
+                    const SizedBox(height: SaicSpacing.xs),
                     SaicEmptyState(
                       icon: Icons.grading_outlined,
                       title: l10n.examResultsTitle,
@@ -168,6 +170,8 @@ class StudentResultsScreen extends ConsumerWidget {
                 padding: const EdgeInsets.all(SaicSpacing.md),
                 children: [
                   buildBoardCard(),
+                  SaicSectionHeader(title: l10n.studentInstitutionResults),
+                  const SizedBox(height: SaicSpacing.xs),
                   ...results.map((res) {
                     return Padding(
                       padding: const EdgeInsets.only(bottom: SaicSpacing.xs),
@@ -175,25 +179,12 @@ class StudentResultsScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${res.subjectCode} — ${res.title}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w600),
-                                  ),
-                                ),
-                                if (res.gradingConfigured &&
-                                    res.letterGrade != null)
-                                  SaicStatusChip(
-                                    label:
-                                        '${res.letterGrade} (${res.gradePoint ?? ''})',
-                                    tone: SaicTone.success,
-                                  ),
-                              ],
+                            SaicDetailHeading(
+                              icon: Icons.grading_outlined,
+                              title: '${res.subjectCode} — ${res.title}',
+                              trailing: res.gradingConfigured && res.letterGrade != null
+                                  ? SaicStatusChip(label: '${res.letterGrade} (${res.gradePoint ?? ''})', tone: SaicTone.success)
+                                  : null,
                             ),
                             const SizedBox(height: 4),
                             ...res.components.map(

@@ -16,14 +16,23 @@ class SaicLoadingView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(),
+            if (SaicMotion.isReduced(context))
+              Icon(
+                Icons.hourglass_empty,
+                color: Theme.of(context).colorScheme.primary,
+              )
+            else
+              CircularProgressIndicator(semanticsLabel: message),
             if (message != null) ...[
               const SizedBox(height: SaicSpacing.sm),
-              Text(
-                message!,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  message!,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],
@@ -121,10 +130,13 @@ class SaicErrorState extends StatelessWidget {
                 Icon(Icons.error_outline, color: colors.foreground),
                 const SizedBox(width: SaicSpacing.xs),
                 Expanded(
-                  child: Text(
-                    message,
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: colors.foreground),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      message,
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: colors.foreground),
+                    ),
                   ),
                 ),
               ],

@@ -3,6 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/messages_repository.dart';
 import '../../../core/widgets/saic_app_bar.dart';
+import '../../../core/widgets/saic_form_section.dart';
+import '../../../core/widgets/saic_states.dart';
+import '../../../app/theme/saic_tokens.dart';
+import '../../../l10n/app_localizations.dart';
 
 class MessagesScreen extends ConsumerStatefulWidget {
   const MessagesScreen({super.key});
@@ -22,6 +26,8 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   bool _loadingThread = false;
   bool _sending = false;
   String? _error;
+  bool _sendFailed = false;
+  final Map<String, String> _drafts = {};
 
   @override
   void initState() {
@@ -61,21 +67,30 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
 
   Future<void> _openThread(MessageContactDto contact) async {
     setState(() {
+      if (_selectedContact?.userId != contact.userId) {
+        final previous = _selectedContact;
+        if (previous != null) {
+          _drafts[previous.userId] = _messageController.text;
+        }
+        _messageController.text = _drafts[contact.userId] ?? '';
+        _messages = const [];
+      }
       _selectedContact = contact;
       _loadingThread = true;
       _error = null;
+      _sendFailed = false;
     });
     try {
       final msgs = await ref
           .read(messagesRepositoryProvider)
           .fetchThread(contact.userId);
-      if (!mounted) return;
+      if (!mounted || _selectedContact?.userId != contact.userId) return;
       setState(() {
         _messages = msgs;
         _loadingThread = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || _selectedContact?.userId != contact.userId) return;
       setState(() {
         _error = e.toString();
         _loadingThread = false;
@@ -87,13 +102,18 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
     final peer = _selectedContact;
     final text = _messageController.text.trim();
     if (peer == null || text.isEmpty || _sending) return;
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _sendFailed = false;
+      _error = null;
+    });
     try {
       final sent = await ref
           .read(messagesRepositoryProvider)
           .sendMessage(recipientUserId: peer.userId, body: text);
       if (!mounted) return;
       _messageController.clear();
+      _drafts.remove(peer.userId);
       setState(() {
         _messages = [..._messages, sent];
         _sending = false;
@@ -102,6 +122,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       if (!mounted) return;
       setState(() {
         _error = e.toString();
+        _sendFailed = true;
         _sending = false;
       });
     }
@@ -109,35 +130,48 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final peer = _selectedContact;
     return Scaffold(
       appBar: SaicPageAppBar(
-        title: Text(peer == null ? 'Campus Messages' : peer.fullName),
+        title: Text(peer == null ? l10n.campusMessagesTitle : peer.fullName),
         leading: peer != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back),
-                onPressed: () {
-                  setState(() => _selectedContact = null);
-                  _loadContacts(_searchController.text);
-                },
+                onPressed: _sending
+                    ? null
+                    : () {
+                        setState(() {
+                          _drafts[peer.userId] = _messageController.text;
+                          _messageController.clear();
+                          _selectedContact = null;
+                          _messages = const [];
+                          _sendFailed = false;
+                        });
+                        _loadContacts(_searchController.text);
+                      },
               )
             : null,
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: () => peer == null
-                ? _loadContacts(_searchController.text)
-                : _openThread(peer),
+            tooltip: l10n.refreshStatusButton,
+            onPressed: _sending
+                ? null
+                : () => peer == null
+                      ? _loadContacts(_searchController.text)
+                      : _openThread(peer),
           ),
         ],
       ),
       body: SaicLayeredBody(
-        child: peer == null ? _buildContactsView() : _buildThreadView()
+        child: peer == null ? _buildContactsView() : _buildThreadView(),
       ),
     );
   }
 
   Widget _buildContactsView() {
+    final l10n = AppLocalizations.of(context)!;
     return Column(
       children: [
         Padding(
@@ -146,7 +180,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
             controller: _searchController,
             onSubmitted: _loadContacts,
             decoration: InputDecoration(
-              hintText: 'Search by Unique ID or name...',
+              hintText: l10n.campusSearchContacts,
               prefixIcon: const Icon(Icons.search),
               suffixIcon: IconButton(
                 icon: const Icon(Icons.arrow_forward),
@@ -159,16 +193,17 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            child: SaicErrorState(
+              message: _error!,
+              retryLabel: l10n.retryButton,
+              onRetry: () => _loadContacts(_searchController.text),
             ),
           ),
         Expanded(
           child: _loadingContacts
-              ? const Center(child: CircularProgressIndicator())
+              ? const SaicLoadingView()
               : _contacts.isEmpty
-              ? const Center(child: Text('No contacts available yet.'))
+              ? Center(child: Text(l10n.campusNoContacts))
               : ListView.separated(
                   itemCount: _contacts.length,
                   separatorBuilder: (_, _) => const Divider(height: 1),
@@ -201,15 +236,38 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   }
 
   Widget _buildThreadView() {
+    final l10n = AppLocalizations.of(context)!;
+    final error = _error;
     return Column(
       children: [
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: SaicSpacing.md),
+            child: _sendFailed
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SaicInlineFeedback(
+                        message: l10n.campusMessageFailed,
+                        tone: SaicTone.danger,
+                      ),
+                      TextButton(
+                        onPressed: _sending ? null : _send,
+                        child: Text(l10n.retryButton),
+                      ),
+                    ],
+                  )
+                : SaicErrorState(
+                    message: error,
+                    retryLabel: l10n.retryButton,
+                    onRetry: () => _openThread(_selectedContact!),
+                  ),
+          ),
         Expanded(
           child: _loadingThread
-              ? const Center(child: CircularProgressIndicator())
+              ? const SaicLoadingView()
               : _messages.isEmpty
-              ? const Center(
-                  child: Text('No messages yet. Say hello to start chatting.'),
-                )
+              ? Center(child: Text(l10n.campusNoMessages))
               : ListView.builder(
                   padding: const EdgeInsets.all(12),
                   itemCount: _messages.length,
@@ -229,9 +287,9 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                         decoration: BoxDecoration(
                           color: m.isMine
                               ? Theme.of(context).colorScheme.primary
-                              : Theme.of(
-                                  context,
-                                ).colorScheme.surfaceContainerHighest,
+                              : Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
@@ -256,17 +314,27 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                 Expanded(
                   child: TextField(
                     controller: _messageController,
+                    enabled: !_sending,
+                    onChanged: (value) {
+                      if (_sendFailed) {
+                        setState(() {
+                          _sendFailed = false;
+                          _error = null;
+                        });
+                      }
+                    },
                     onSubmitted: (_) => _send(),
-                    decoration: const InputDecoration(
-                      hintText: 'Write a message...',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      hintText: l10n.campusWriteMessage,
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                FilledButton(
+                IconButton.filled(
                   onPressed: _sending ? null : _send,
-                  child: const Icon(Icons.send),
+                  tooltip: l10n.campusSendMessage,
+                  icon: const Icon(Icons.send),
                 ),
               ],
             ),

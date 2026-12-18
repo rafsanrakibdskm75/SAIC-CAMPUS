@@ -7,6 +7,20 @@ const content = document.getElementById('content');
 const titleEl = document.getElementById('page-title');
 const userPill = document.getElementById('admin-user-pill');
 let activeTab = 'dashboard';
+const workspaceLang = localStorage.getItem('saic_lang') || 'en';
+document.documentElement.lang = workspaceLang;
+SaicCore.observeWorkspace(content, workspaceLang);
+SaicCore.translateWorkspace(document.querySelector('.sidebar'), workspaceLang);
+const adminLangButton = document.getElementById('admin-lang-btn');
+if (adminLangButton) {
+  adminLangButton.textContent = workspaceLang === 'bn' ? 'English' : 'বাংলা';
+  adminLangButton.addEventListener('click', () => {
+    localStorage.setItem('saic_lang', workspaceLang === 'bn' ? 'en' : 'bn');
+    window.location.reload();
+  });
+}
+if (workspaceLang === 'bn') document.getElementById('workspace-kicker').textContent = 'প্রশাসন';
+
 
 const esc = SaicCore.esc;
 const api = (path, options = {}) => SaicCore.apiFetch(path, options);
@@ -14,7 +28,7 @@ const api = (path, options = {}) => SaicCore.apiFetch(path, options);
 const views = {
   async dashboard() {
     titleEl.textContent = 'Dashboard Overview';
-    const [dash, health] = await Promise.all([api('admin/dashboard'), api('health')]);
+    const [dash, health] = await Promise.all([api('admin/dashboard'), api('health').catch(() => ({}))]);
     const k = dash.kpis;
     const dbOk = dash.system?.database === 'connected' || health.status === 'ok';
     const smtp = dash.system?.smtp || {};
@@ -47,7 +61,7 @@ const views = {
       <div class="card" style="margin-bottom:20px;">
         <h3>System Health (MySQL &amp; SMTP)</h3>
         <p style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">
-          <span class="badge ${dbOk ? 'badge-ok' : 'badge-err'}">MySQL: ${dbOk ? 'Connected' : 'Error'}</span>
+          <span class="badge ${dbOk ? 'badge-ok' : 'badge-err'}">MySQL: ${dbOk ? 'Connected' : (dash.system?.database || Object.keys(health).length) ? 'Error' : 'Unavailable'}</span>
           <span class="badge ${smtp.configured ? 'badge-ok' : 'badge-warn'}">SMTP: ${esc(smtpDriver)}</span>
           <span class="badge">UTC: ${esc(health.timestampUtc)}</span>
         </p>
@@ -780,14 +794,12 @@ const views = {
     window._adminNoticesCache = data.items || [];
     document.getElementById('notice-form').onsubmit = async (e) => {
       e.preventDefault();
-      try {
-        const body = Object.fromEntries(new FormData(e.target).entries());
+      const form = e.currentTarget;
+      const saved = await SaicCore.runFormAction(form, async () => {
+        const body = Object.fromEntries(new FormData(form).entries());
         await api('admin/notices', { method: 'POST', body: JSON.stringify(body) });
-        SaicCore.toast('Notice saved!');
-        loadTab('notices');
-      } catch (err) {
-        SaicCore.toast(err.message, 'err');
-      }
+      }, { success: 'Notice saved.' });
+      if (saved) { SaicCore.toast('Notice saved!'); loadTab('notices'); }
     };
   },
 
@@ -1949,6 +1961,8 @@ window.decideVerif = async (id, action) => {
   };
 };
 
+const adminMessageDrafts = new Map();
+
 window.openAdminThread = async (peerUserId, peerName) => {
   const box = document.getElementById('adm-thread-box');
   box.innerHTML = `<div style="padding:12px;">Loading conversation with ${esc(peerName)}...</div>`;
@@ -1960,26 +1974,36 @@ window.openAdminThread = async (peerUserId, peerName) => {
         ${data.messages
           .map(
             (m) => `
-          <div style="align-self:${m.isMine ? 'flex-end' : 'flex-start'};max-width:82%;padding:9px 13px;border-radius:12px;font-size:13.5px;background:${m.isMine ? 'var(--saic-primary)' : '#f1f5f9'};color:${m.isMine ? '#fff' : '#0f172a'};">
+          <div class="workspace-message ${m.isMine ? 'workspace-message-mine' : ''}">
             <div>${esc(m.body)}</div>
             <div style="font-size:10.5px;opacity:0.75;margin-top:4px;">${esc(String(m.createdAt).slice(0, 16).replace('T', ' '))}</div>
           </div>`,
           )
           .join('') || '<p style="color:var(--saic-muted);">No messages yet.</p>'}
       </div>
-      <form id="adm-send-msg-form" style="display:flex;gap:8px;">
+      <form id="adm-send-msg-form" class="workspace-compose">
         <input name="body" required placeholder="Type a message..." autocomplete="off" style="flex:1;" />
         <button type="submit" class="btn btn-primary btn-sm">Send</button>
       </form>`;
     const sc = document.getElementById('adm-msg-scroll');
     if (sc) sc.scrollTop = sc.scrollHeight;
-    document.getElementById('adm-send-msg-form').onsubmit = async (e) => {
+    const form = document.getElementById('adm-send-msg-form');
+    const input = form.elements.body;
+    input.value = adminMessageDrafts.get(peerUserId) || '';
+    input.addEventListener('input', () => adminMessageDrafts.set(peerUserId, input.value));
+    form.onsubmit = async (e) => {
       e.preventDefault();
-      const inp = e.target.querySelector('input[name="body"]');
-      const body = inp.value.trim();
+      const body = input.value.trim();
       if (!body) return;
-      await api('messages/send', { method: 'POST', body: JSON.stringify({ recipientUserId: peerUserId, body }) });
-      window.openAdminThread(peerUserId, peerName);
+      input.readOnly = true;
+      const sent = await SaicCore.runFormAction(form, () =>
+        api('messages/send', { method: 'POST', body: JSON.stringify({ recipientUserId: peerUserId, body }) }),
+        { pending: 'Sending…', success: 'Message sent.' });
+      input.readOnly = false;
+      if (sent) {
+        adminMessageDrafts.delete(peerUserId);
+        if (form.isConnected) window.openAdminThread(peerUserId, peerName);
+      }
     };
   } catch (err) {
     box.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
@@ -2198,14 +2222,20 @@ window.assignOfferingsPrompt = async (teacherId, fullName) => {
 };
 
 async function loadTab(tab) {
+  if (!views[tab]) tab = 'dashboard';
   activeTab = tab;
+  content.dataset.view = tab;
+  document.querySelectorAll('.nav-item').forEach((item) => {
+    if (item.dataset.tab === tab) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  });
   document.getElementById('sidebar')?.classList.remove('open');
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   content.innerHTML = '<div class="card">Loading...</div>';
   try {
     await views[tab]();
   } catch (err) {
-    content.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+    SaicCore.showWorkspaceError(content, err, () => loadTab(tab), workspaceLang);
   }
 }
 

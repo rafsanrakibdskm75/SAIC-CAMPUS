@@ -6,6 +6,10 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../authentication/data/auth_repository.dart';
 import '../../../core/widgets/saic_app_bar.dart';
+import '../../../core/widgets/saic_form_section.dart';
+import '../../../app/theme/saic_tokens.dart';
+import '../../../l10n/app_localizations.dart';
+import 'guide_cohort_selection.dart';
 
 class GuideStudentsScreen extends ConsumerStatefulWidget {
   const GuideStudentsScreen({super.key});
@@ -25,12 +29,9 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
   AcademicCatalogDto? _catalog;
   List<Map<String, dynamic>> _preRegistered = const [];
   String? _branchId;
-  String? _programId;
-  String? _departmentId;
-  String? _sessionId;
-  String? _termId;
-  String? _batchId;
-  String? _sectionId;
+  GuideCohortSelection? _cohort;
+  bool _feedbackError = false;
+  bool _loading = false;
   bool _createAccount = false;
   bool _busy = false;
   String? _feedback;
@@ -52,6 +53,7 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
   }
 
   Future<void> _load() async {
+    if (mounted) setState(() => _loading = true);
     try {
       final catalog = await ref
           .read(authRepositoryProvider)
@@ -66,28 +68,32 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
         _catalog = catalog;
         _preRegistered = raw.cast<Map<String, dynamic>>();
         _branchId ??= catalog.branches.firstOrNull?.id;
-        _programId ??= catalog.programs.firstOrNull?.id;
-        _departmentId ??= catalog.departments.firstOrNull?.id;
-        _sessionId ??= catalog.sessions.firstOrNull?.id;
-        _termId ??= catalog.terms.firstOrNull?.id;
-        _batchId ??= catalog.batches.firstOrNull?.id;
-        _sectionId ??= catalog.sections.firstOrNull?.id;
+        _cohort = GuideCohortSelection(catalog, previous: _cohort);
+        _loading = false;
       });
-    } on DioException catch (err) {
+    } catch (err) {
       if (!mounted) return;
-      setState(() => _feedback = classifyDioException(err).message);
+      setState(() {
+        _loading = false;
+        _feedbackError = true;
+        _feedback = err is DioException
+            ? classifyDioException(err).message
+            : err.toString();
+      });
     }
   }
 
   Future<void> _saveStudent() async {
+    final cohort = _cohort;
+    if (_busy) return;
     if (_rollController.text.trim().length < 2 ||
         _nameController.text.trim().length < 2 ||
-        _programId == null ||
-        _departmentId == null ||
-        _sessionId == null ||
-        _batchId == null ||
-        _sectionId == null) {
-      setState(() => _feedback = 'Please fill in Roll, Name, and cohort.');
+        cohort == null ||
+        !cohort.isComplete) {
+      setState(() {
+        _feedbackError = true;
+        _feedback = AppLocalizations.of(context)!.guideRequiredFields;
+      });
       return;
     }
     setState(() {
@@ -103,13 +109,13 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
               'studentIdNumber': _rollController.text.trim(),
               'fullName': _nameController.text.trim(),
               'phone': _phoneController.text.trim(),
-              'programId': _programId,
-              'departmentId': _departmentId,
-              'sessionId': _sessionId,
-              'batchId': _batchId,
-              'sectionId': _sectionId,
+              'programId': cohort.programId,
+              'departmentId': cohort.departmentId,
+              'sessionId': cohort.sessionId,
+              'batchId': cohort.batchId,
+              'sectionId': cohort.sectionId,
               if (_branchId != null) 'branchId': _branchId,
-              if (_termId != null) 'termId': _termId,
+              if (cohort.termId != null) 'termId': cohort.termId,
               'createAccount': _createAccount,
               if (_createAccount) 'email': _emailController.text.trim(),
               if (_createAccount) 'password': _passwordController.text,
@@ -123,170 +129,245 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
       _passwordController.clear();
       setState(() {
         _busy = false;
+        _feedbackError = false;
         _feedback = _createAccount
-            ? 'Student account created and verified!'
-            : 'Student record saved for Roll auto-fill!';
+            ? AppLocalizations.of(context)!.guideAccountCreated
+            : AppLocalizations.of(context)!.guideSaved;
       });
       await _load();
     } on DioException catch (err) {
       if (!mounted) return;
       setState(() {
         _busy = false;
+        _feedbackError = true;
         _feedback = classifyDioException(err).message;
       });
     }
   }
 
+  Widget _selector(
+    String label,
+    List<AcademicNodeDto> nodes,
+    String? value,
+    ValueChanged<String?> onChanged,
+    String parentKey,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: SaicSpacing.sm),
+      child: DropdownButtonFormField<String>(
+        key: ValueKey('$label:$parentKey:$value'),
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+        ),
+        items: nodes
+            .map(
+              (n) => DropdownMenuItem(
+                value: n.id,
+                child: Text(n.displayLabel, overflow: TextOverflow.ellipsis),
+              ),
+            )
+            .toList(),
+        onChanged: _busy || nodes.isEmpty
+            ? null
+            : (v) => setState(() => onChanged(v)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final catalog = _catalog;
+    final cohort = _cohort;
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
-      appBar: const SaicPageAppBar(title: Text('Guide Teacher: Students')),
+      appBar: SaicPageAppBar(title: Text(l10n.guideStudentsTitle)),
       body: SaicLayeredBody(
         child: catalog == null
-          ? Center(
-              child: _feedback != null
-                  ? Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Text(_feedback!),
-                    )
-                  : const CircularProgressIndicator(),
-            )
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Add Student Info / Create Account',
-                          style: Theme.of(context).textTheme.titleMedium,
+            ? Center(
+                child: !_loading && _feedback != null
+                    ? Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SaicInlineFeedback(
+                              message: _feedback!,
+                              tone: SaicTone.danger,
+                            ),
+                            TextButton(
+                              onPressed: _load,
+                              child: Text(l10n.retryButton),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _rollController,
-                          decoration: const InputDecoration(
-                            labelText: 'College Student ID / Roll',
-                            border: OutlineInputBorder(),
+                      )
+                    : const CircularProgressIndicator(),
+              )
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            l10n.guideAddStudent,
+                            style: Theme.of(context).textTheme.titleMedium,
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _nameController,
-                          decoration: const InputDecoration(
-                            labelText: 'Full Name',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _phoneController,
-                          keyboardType: TextInputType.phone,
-                          decoration: const InputDecoration(
-                            labelText: 'Phone (optional)',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        DropdownButtonFormField<String>(
-                          initialValue: _departmentId,
-                          decoration: const InputDecoration(
-                            labelText: 'Department',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: catalog.departments
-                              .map(
-                                (d) => DropdownMenuItem(
-                                  value: d.id,
-                                  child: Text(d.displayLabel),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) => setState(() => _departmentId = v),
-                        ),
-                        const SizedBox(height: 10),
-                        DropdownButtonFormField<String>(
-                          initialValue: _sectionId,
-                          decoration: const InputDecoration(
-                            labelText: 'Section',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: catalog.sections
-                              .map(
-                                (s) => DropdownMenuItem(
-                                  value: s.id,
-                                  child: Text(s.displayLabel),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) => setState(() => _sectionId = v),
-                        ),
-                        CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          value: _createAccount,
-                          onChanged: (v) =>
-                              setState(() => _createAccount = v ?? false),
-                          title: const Text(
-                            'Also create verified student account now',
-                          ),
-                        ),
-                        if (_createAccount) ...[
+                          const SizedBox(height: 10),
                           TextField(
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            decoration: const InputDecoration(
-                              labelText: 'Student Gmail / Email',
-                              border: OutlineInputBorder(),
+                            controller: _rollController,
+                            decoration: InputDecoration(
+                              labelText: l10n.guideRollLabel,
+                              border: const OutlineInputBorder(),
                             ),
                           ),
                           const SizedBox(height: 10),
                           TextField(
-                            controller: _passwordController,
-                            obscureText: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Initial Password (min 8 chars)',
-                              border: OutlineInputBorder(),
+                            controller: _nameController,
+                            decoration: InputDecoration(
+                              labelText: l10n.fullNameLabel,
+                              border: const OutlineInputBorder(),
                             ),
                           ),
                           const SizedBox(height: 10),
+                          TextField(
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            decoration: InputDecoration(
+                              labelText: l10n.authOptionalPhone,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (catalog.branches.isNotEmpty)
+                            _selector(
+                              l10n.authCampusBranch,
+                              catalog.branches,
+                              _branchId,
+                              (v) => _branchId = v,
+                              '',
+                            ),
+                          if (cohort != null) ...[
+                            _selector(
+                              l10n.programLabel,
+                              catalog.programs,
+                              cohort.programId,
+                              cohort.selectProgram,
+                              '',
+                            ),
+                            _selector(
+                              l10n.departmentLabel,
+                              cohort.departments,
+                              cohort.departmentId,
+                              cohort.selectDepartment,
+                              cohort.programId ?? '',
+                            ),
+                            _selector(
+                              l10n.sessionLabel,
+                              cohort.sessions,
+                              cohort.sessionId,
+                              cohort.selectSession,
+                              cohort.programId ?? '',
+                            ),
+                            if (cohort.terms.isNotEmpty)
+                              _selector(
+                                l10n.termLabel,
+                                cohort.terms,
+                                cohort.termId,
+                                cohort.selectTerm,
+                                cohort.sessionId ?? '',
+                              ),
+                            _selector(
+                              l10n.batchLabel,
+                              cohort.batches,
+                              cohort.batchId,
+                              cohort.selectBatch,
+                              '${cohort.departmentId}:${cohort.sessionId}',
+                            ),
+                            _selector(
+                              l10n.sectionLabel,
+                              cohort.sections,
+                              cohort.sectionId,
+                              cohort.selectSection,
+                              cohort.batchId ?? '',
+                            ),
+                          ],
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            value: _createAccount,
+                            onChanged: (v) =>
+                                setState(() => _createAccount = v ?? false),
+                            title: Text(l10n.guideCreateAccount),
+                          ),
+                          if (_createAccount) ...[
+                            TextField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: InputDecoration(
+                                labelText: l10n.emailLabel,
+                                border: const OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: _passwordController,
+                              obscureText: true,
+                              decoration: InputDecoration(
+                                labelText: l10n.guideInitialPassword,
+                                border: const OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          if (_feedback != null)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: SaicInlineFeedback(
+                                message: _feedback!,
+                                tone: _feedbackError
+                                    ? SaicTone.danger
+                                    : SaicTone.success,
+                              ),
+                            ),
+                          FilledButton(
+                            onPressed: _busy ? null : _saveStudent,
+                            child: Text(_busy ? '…' : l10n.guideSaveStudent),
+                          ),
                         ],
-                        if (_feedback != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Text(_feedback!),
-                          ),
-                        FilledButton(
-                          onPressed: _busy ? null : _saveStudent,
-                          child: Text(_busy ? 'Saving...' : 'Save Student'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    '${l10n.guidePreRegistered} (${_preRegistered.length})',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  ..._preRegistered.map(
+                    (p) => Card(
+                      child: ListTile(
+                        title: Text(
+                          '${p['full_name']} (${p['student_id_number']})',
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Pre-Registered Students (${_preRegistered.length})',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                ..._preRegistered.map(
-                  (p) => Card(
-                    child: ListTile(
-                      title: Text('${p['full_name']} (${p['student_id_number']})'),
-                      subtitle: Text(
-                        '${p['department_code']} · ${p['batch_code']}/${p['section_code']}',
-                      ),
-                      trailing: Text(
-                        p['claimed_by_user_id'] != null ? 'Active' : 'Waiting',
+                        subtitle: Text(
+                          '${p['department_code']} · ${p['batch_code']}/${p['section_code']}',
+                        ),
+                        trailing: Text(
+                          p['claimed_by_user_id'] != null
+                              ? l10n.guideActive
+                              : l10n.guideWaiting,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            )
+                ],
+              ),
       ),
     );
   }

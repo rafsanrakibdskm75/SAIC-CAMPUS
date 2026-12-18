@@ -452,25 +452,23 @@ class ProfileScreen extends ConsumerWidget {
                         ?.copyWith(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: SaicSpacing.xs),
-                  SegmentedButton<ThemeMode>(
-                    segments: [
-                      ButtonSegment<ThemeMode>(
-                        value: ThemeMode.system,
-                        label: Text(l10n.themeSystemLabel),
-                      ),
-                      ButtonSegment<ThemeMode>(
-                        value: ThemeMode.light,
-                        label: Text(l10n.themeLightLabel),
-                      ),
-                      ButtonSegment<ThemeMode>(
-                        value: ThemeMode.dark,
-                        label: Text(l10n.themeDarkLabel),
-                      ),
+                  Wrap(
+                    spacing: SaicSpacing.xs,
+                    runSpacing: SaicSpacing.xxs,
+                    children: [
+                      for (final option in [
+                        (ThemeMode.system, l10n.themeSystemLabel),
+                        (ThemeMode.light, l10n.themeLightLabel),
+                        (ThemeMode.dark, l10n.themeDarkLabel),
+                      ])
+                        ChoiceChip(
+                          label: Text(option.$2),
+                          selected: currentTheme == option.$1,
+                          onSelected: (_) => ref
+                              .read(themeControllerProvider.notifier)
+                              .setThemeMode(option.$1),
+                        ),
                     ],
-                    selected: <ThemeMode>{currentTheme},
-                    onSelectionChanged: (selection) => ref
-                        .read(themeControllerProvider.notifier)
-                        .setThemeMode(selection.first),
                   ),
                   const Divider(height: SaicSpacing.lg),
                   _KeyValueRow(
@@ -543,28 +541,34 @@ class _KeyValueRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          flex: 2,
-          child: Text(
+    final labelText = Text(
             label,
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ),
-        const SizedBox(width: SaicSpacing.xs),
-        Expanded(
-          flex: 3,
-          child: Text(
+          );
+    final valueText = Text(
             value,
-            textAlign: TextAlign.end,
             style: Theme.of(context).textTheme.bodyMedium
                 ?.copyWith(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
+          );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        if (constraints.maxWidth < 300 * scale) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [labelText, const SizedBox(height: SaicSpacing.xxs), valueText],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(flex: 2, child: labelText),
+            const SizedBox(width: SaicSpacing.xs),
+            Expanded(flex: 3, child: Align(alignment: Alignment.topRight, child: valueText)),
+          ],
+        );
+      },
     );
   }
 }

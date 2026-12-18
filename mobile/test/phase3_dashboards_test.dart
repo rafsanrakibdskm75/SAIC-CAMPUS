@@ -12,6 +12,7 @@ import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/core/storage/secure_token_storage.dart';
 import 'package:saic_campus/core/widgets/saic_app_bar.dart';
+import 'package:saic_campus/core/widgets/saic_cards.dart';
 import 'package:saic_campus/features/academic_modules/data/academic_modules_repository.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
 import 'package:saic_campus/features/profile/presentation/profile_screen.dart';
@@ -402,6 +403,47 @@ Future<ProviderContainer> _bootAndLogin(
 }
 
 void main() {
+  for (final scenario in [
+    (width: 390.0, scale: 1.0, singleColumn: false),
+    (width: 1100.0, scale: 1.0, singleColumn: false),
+    (width: 360.0, scale: 2.0, singleColumn: true),
+  ]) {
+    testWidgets(
+      'Student actions adapt at ${scenario.width} with text scale ${scenario.scale}',
+      (tester) async {
+        await _bootAndLogin(
+          tester,
+          _Phase3TestAuthRepository(isTeacher: false),
+          viewportSize: Size(scenario.width, 844),
+        );
+        tester.platformDispatcher.textScaleFactorTestValue = scenario.scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+        final tiles = find.byType(SaicQuickActionTile);
+        expect(tiles, findsNWidgets(6));
+        final first = tester.getTopLeft(tiles.at(0));
+        final second = tester.getTopLeft(tiles.at(1));
+        if (scenario.singleColumn) {
+          expect(second.dx, closeTo(first.dx, 1));
+          expect(second.dy, greaterThan(first.dy));
+        } else {
+          expect(second.dx, greaterThan(first.dx));
+          expect(second.dy, closeTo(first.dy, 1));
+          if (scenario.width >= 1000) {
+            final third = tester.getTopLeft(tiles.at(2));
+            expect(third.dx, greaterThan(second.dx));
+            expect(third.dy, closeTo(first.dy, 1));
+          }
+        }
+        final labels = find.descendant(of: tiles, matching: find.byType(Text));
+        expect(labels, findsWidgets);
+        for (final label in tester.widgetList<Text>(labels)) {
+          expect(label.maxLines, isNull);
+        }
+      },
+    );
+  }
+
   testWidgets(
     'Student shell supports 4 tabs, profile drawer, data, Bangla l10n, and dark theme',
     (tester) async {
@@ -447,6 +489,7 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.pumpAndSettle();
       expect(find.text('85%'), findsOneWidget);
       expect(SaicScrollMotion.progress.value, greaterThan(0));
       final vectorPaint = tester.widget<CustomPaint>(

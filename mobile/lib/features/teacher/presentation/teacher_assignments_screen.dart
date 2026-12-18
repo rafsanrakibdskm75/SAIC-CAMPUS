@@ -7,6 +7,7 @@ import '../../../core/network/download_launcher.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_dialogs.dart';
+import '../../../core/widgets/saic_form_section.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
@@ -176,13 +177,15 @@ class TeacherAssignmentsScreen extends ConsumerWidget {
                                     final doc = await ref.read(
                                       academicDocumentPickerProvider,
                                     )();
-                                    if (doc != null) {
+                                    if (doc != null && ctx.mounted) {
                                       setSheetState(() => pickedFile = doc);
                                     }
                                   } catch (err) {
-                                    setSheetState(
-                                      () => errorText = err.toString(),
-                                    );
+                                    if (ctx.mounted) {
+                                      setSheetState(
+                                        () => errorText = err.toString(),
+                                      );
+                                    }
                                   }
                                 },
                           icon: const Icon(Icons.attach_file),
@@ -345,10 +348,23 @@ class TeacherAssignmentsScreen extends ConsumerWidget {
     num maxMarks,
     AppLocalizations l10n,
   ) async {
-    final submissions = await ref
-        .read(academicModulesRepositoryProvider)
-        .fetchTeacherAssignmentSubmissions(assignmentId);
+    List<Map<String, dynamic>> submissions;
+    try {
+      submissions = await ref
+          .read(academicModulesRepositoryProvider)
+          .fetchTeacherAssignmentSubmissions(assignmentId);
+    } catch (err) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(err.toString())));
+      }
+      return;
+    }
     if (!context.mounted) return;
+    submissions = [
+      ...submissions.where((s) => s['status'] != 'GRADED'),
+      ...submissions.where((s) => s['status'] == 'GRADED'),
+    ];
 
     await showModalBottomSheet<void>(
       context: context,
@@ -386,29 +402,38 @@ class TeacherAssignmentsScreen extends ConsumerWidget {
                         student['user'] as Map<String, dynamic>? ??
                         const <String, dynamic>{};
                     final subId = (sub['id'] as String?) ?? '';
-                    final attachName = sub['attachmentFilename'] as String?;
-                    final textContent = sub['textContent'] as String?;
-                    final existingMarks = sub['marksAwarded'];
+                    final attachName =
+                        (sub['attachmentFilename'] ?? sub['file_name'])
+                            as String?;
+                    final textContent =
+                        (sub['textContent'] ?? sub['text_content']) as String?;
+                    final existingMarks =
+                        sub['marksAwarded'] ?? sub['marks_awarded'];
                     final existingFeedback = sub['feedback'] as String?;
 
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${user['fullName'] ?? 'Student'} (${student['studentIdNumber'] ?? ''})',
-                                style: Theme.of(sheetCtx).textTheme.titleSmall,
-                              ),
-                            ),
-                            SaicStatusChip(
-                              label: (sub['status'] as String?) ?? 'SUBMITTED',
-                              tone: sub['status'] == 'GRADED'
-                                  ? SaicTone.success
-                                  : SaicTone.info,
-                            ),
-                          ],
+                        if (idx == 0 ||
+                            (submissions[idx - 1]['status'] == 'GRADED') !=
+                                (sub['status'] == 'GRADED')) ...[
+                          const SizedBox(height: SaicSpacing.sm),
+                          SaicSectionHeader(
+                            title: sub['status'] == 'GRADED'
+                                ? l10n.teacherReviewed
+                                : l10n.pendingAssignmentsTitle,
+                          ),
+                        ],
+                        SaicDetailHeading(
+                          icon: Icons.assignment_outlined,
+                          title:
+                              '${user['fullName'] ?? sub['full_name'] ?? 'Student'} (${student['studentIdNumber'] ?? sub['student_id_number'] ?? ''})',
+                          trailing: SaicStatusChip(
+                            label: (sub['status'] as String?) ?? 'SUBMITTED',
+                            tone: sub['status'] == 'GRADED'
+                                ? SaicTone.success
+                                : SaicTone.info,
+                          ),
                         ),
                         if (textContent != null && textContent.isNotEmpty) ...[
                           const SizedBox(height: 4),
@@ -442,8 +467,10 @@ class TeacherAssignmentsScreen extends ConsumerWidget {
                             label: Text(attachName),
                           ),
                         ],
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        Wrap(
+                          spacing: SaicSpacing.sm,
+                          runSpacing: SaicSpacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
                               existingMarks != null
@@ -491,84 +518,106 @@ class TeacherAssignmentsScreen extends ConsumerWidget {
     final marksCtrl = TextEditingController(text: initialMarks);
     final feedbackCtrl = TextEditingController(text: initialFeedback);
     String? errorText;
+    bool saving = false;
 
     await showDialog<void>(
       context: context,
       builder: (dlgCtx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
           title: Text('${l10n.gradeSubmissionButton} (/$maxMarks)'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: marksCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  enabled: !saving,
+                  controller: marksCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Marks (0 - $maxMarks)',
+                  ),
                 ),
-                decoration: InputDecoration(labelText: 'Marks (0 - $maxMarks)'),
-              ),
-              const SizedBox(height: SaicSpacing.xs),
-              TextField(
-                controller: feedbackCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Feedback (optional)',
-                ),
-              ),
-              if (errorText != null) ...[
                 const SizedBox(height: SaicSpacing.xs),
-                Text(
-                  errorText!,
-                  style: Theme.of(ctx).textTheme.bodySmall
-                      ?.copyWith(color: Theme.of(ctx).colorScheme.error),
+                TextField(
+                  enabled: !saving,
+                  controller: feedbackCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Feedback (optional)',
+                  ),
                 ),
+                if (errorText != null) ...[
+                  const SizedBox(height: SaicSpacing.xs),
+                  SaicInlineFeedback(
+                    message: errorText!,
+                    tone: SaicTone.danger,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(dlgCtx).pop(),
+              onPressed: saving ? null : () => Navigator.of(dlgCtx).pop(),
               child: Text(l10n.cancelButton),
             ),
             FilledButton(
-              onPressed: () async {
-                final parsed = num.tryParse(marksCtrl.text.trim());
-                if (parsed == null || parsed < 0 || parsed > maxMarks) {
-                  setDlgState(
-                    () => errorText = 'Marks must be between 0 and $maxMarks.',
-                  );
-                  return;
-                }
-                final confirmed = await showSaicConfirmDialog(
-                  ctx,
-                  title: l10n.gradeSubmissionButton,
-                  message: 'Save $parsed / $maxMarks marks?',
-                  cancelLabel: l10n.cancelButton,
-                  confirmLabel: l10n.gradeSubmissionButton,
-                );
-                if (!confirmed || !dlgCtx.mounted) return;
-                try {
-                  await ref
-                      .read(academicModulesRepositoryProvider)
-                      .gradeTeacherSubmission(
-                        submissionId: submissionId,
-                        marksAwarded: parsed,
-                        feedback: feedbackCtrl.text.trim(),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final parsed = num.tryParse(marksCtrl.text.trim());
+                      if (parsed == null || parsed < 0 || parsed > maxMarks) {
+                        setDlgState(
+                          () => errorText =
+                              'Marks must be between 0 and $maxMarks.',
+                        );
+                        return;
+                      }
+                      setDlgState(() {
+                        saving = true;
+                        errorText = null;
+                      });
+                      final confirmed = await showSaicConfirmDialog(
+                        ctx,
+                        title: l10n.gradeSubmissionButton,
+                        message: 'Save $parsed / $maxMarks marks?',
+                        cancelLabel: l10n.cancelButton,
+                        confirmLabel: l10n.gradeSubmissionButton,
                       );
-                  ref.invalidate(teacherAssignmentsListProvider);
-                  if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(l10n.submissionGradedMessage)),
-                    );
-                  }
-                } catch (err) {
-                  if (ctx.mounted) {
-                    setDlgState(() => errorText = err.toString());
-                  }
-                }
-              },
-              child: Text(l10n.gradeSubmissionButton),
+                      if (!dlgCtx.mounted) return;
+                      if (!confirmed) {
+                        setDlgState(() => saving = false);
+                        return;
+                      }
+                      try {
+                        await ref
+                            .read(academicModulesRepositoryProvider)
+                            .gradeTeacherSubmission(
+                              submissionId: submissionId,
+                              marksAwarded: parsed,
+                              feedback: feedbackCtrl.text.trim(),
+                            );
+                        ref.invalidate(teacherAssignmentsListProvider);
+                        if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(l10n.submissionGradedMessage),
+                            ),
+                          );
+                        }
+                      } catch (err) {
+                        if (ctx.mounted) {
+                          setDlgState(() {
+                            saving = false;
+                            errorText = err.toString();
+                          });
+                        }
+                      }
+                    },
+              child: Text(saving ? '…' : l10n.gradeSubmissionButton),
             ),
           ],
         ),
@@ -606,145 +655,151 @@ class TeacherAssignmentsScreen extends ConsumerWidget {
       ),
       body: SaicLayeredBody(
         child: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(teacherAssignmentsListProvider);
-            await ref.read(teacherAssignmentsListProvider.future);
-          },
-          child: assignmentsAsync.when(
-            data: (items) {
-              if (items.isEmpty) {
-                return ListView(
-                  padding: const EdgeInsets.all(SaicSpacing.md),
-                  children: [
-                    SaicEmptyState(
-                      icon: Icons.assignment_outlined,
-                      title: l10n.teacherAssignmentsTitle,
-                      description: l10n.noAssignmentsBody,
-                    ),
-                  ],
-                );
-              }
-              return ListView.separated(
-                padding: const EdgeInsets.all(SaicSpacing.md),
-                itemCount: items.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(height: SaicSpacing.xs),
-                itemBuilder: (ctx, idx) {
-                  final item = items[idx];
-                  final id = (item['id'] as String?) ?? '';
-                  final title = (item['title'] as String?) ?? '';
-                  final status = (item['status'] as String?) ?? 'DRAFT';
-                  final rawMax = item['maxMarks'];
-                  final maxMarks = rawMax is num
-                      ? rawMax
-                      : (num.tryParse('${rawMax ?? ''}') ?? 0);
-                  final dueAt = (item['dueAtUtc'] as String?) ?? '';
-                  final offering =
-                      item['subjectOffering'] as Map<String, dynamic>? ??
-                      const <String, dynamic>{};
-                  final subject =
-                      offering['subject'] as Map<String, dynamic>? ??
-                      const <String, dynamic>{};
-                  final section =
-                      offering['section'] as Map<String, dynamic>? ??
-                      const <String, dynamic>{};
-                  final count =
-                      item['_count'] as Map<String, dynamic>? ??
-                      const <String, dynamic>{};
-                  final subCount = (count['submissions'] as num?)?.toInt() ?? 0;
-
-                  return SaicSurfaceCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${subject['code'] ?? ''} — $title',
-                                style: Theme.of(ctx).textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            SaicStatusChip(
-                              label: status,
-                              tone: status == 'PUBLISHED'
-                                  ? SaicTone.success
-                                  : status == 'ARCHIVED'
-                                  ? SaicTone.neutral
-                                  : SaicTone.warning,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${section['name'] ?? ''} • Max: $maxMarks • Due: ${dueAt.length >= 10 ? dueAt.substring(0, 10) : dueAt} • Submissions: $subCount',
-                          style: Theme.of(ctx).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: SaicSpacing.xs),
-                        Wrap(
-                          spacing: SaicSpacing.xs,
-                          children: [
-                            FilledButton.tonal(
-                              onPressed: () => _openSubmissionsSheet(
-                                context,
-                                ref,
-                                id,
-                                title,
-                                maxMarks,
-                                l10n,
-                              ),
-                              child: Text(
-                                '${l10n.viewSubmissionsButton} ($subCount)',
-                              ),
-                            ),
-                            if (status == 'DRAFT')
-                              OutlinedButton(
-                                onPressed: () => _setStatus(
-                                  context,
-                                  ref,
-                                  id,
-                                  title,
-                                  true,
-                                  l10n,
-                                ),
-                                child: Text(l10n.publishButton),
-                              ),
-                            if (status != 'ARCHIVED')
-                              OutlinedButton(
-                                onPressed: () => _setStatus(
-                                  context,
-                                  ref,
-                                  id,
-                                  title,
-                                  false,
-                                  l10n,
-                                ),
-                                child: Text(l10n.archiveButton),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              );
+          child: RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(teacherAssignmentsListProvider);
+              await ref.read(teacherAssignmentsListProvider.future);
             },
-            loading: () => const SaicLoadingView(),
-            error: (err, _) => ListView(
-              padding: const EdgeInsets.all(SaicSpacing.md),
-              children: [
-                SaicErrorState(
-                  message: err.toString(),
-                  retryLabel: l10n.retryButton,
-                  onRetry: () => ref.invalidate(teacherAssignmentsListProvider),
-                ),
-              ],
+            child: assignmentsAsync.when(
+              data: (items) {
+                if (items.isEmpty) {
+                  return ListView(
+                    padding: const EdgeInsets.all(SaicSpacing.md),
+                    children: [
+                      SaicEmptyState(
+                        icon: Icons.assignment_outlined,
+                        title: l10n.teacherAssignmentsTitle,
+                        description: l10n.noAssignmentsBody,
+                      ),
+                    ],
+                  );
+                }
+                return ListView.separated(
+                  padding: const EdgeInsets.all(SaicSpacing.md),
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: SaicSpacing.xs),
+                  itemBuilder: (ctx, idx) {
+                    final item = items[idx];
+                    final id = (item['id'] as String?) ?? '';
+                    final title = (item['title'] as String?) ?? '';
+                    final status = (item['status'] as String?) ?? 'DRAFT';
+                    final rawMax = item['maxMarks'] ?? item['max_marks'];
+                    final maxMarks = rawMax is num
+                        ? rawMax
+                        : (num.tryParse('${rawMax ?? ''}') ?? 0);
+                    final dueAt =
+                        (item['dueAtUtc'] ?? item['due_at'] ?? '') as String;
+                    final offering =
+                        item['subjectOffering'] as Map<String, dynamic>? ??
+                        const <String, dynamic>{};
+                    final subject =
+                        offering['subject'] as Map<String, dynamic>? ??
+                        const <String, dynamic>{};
+                    final section =
+                        offering['section'] as Map<String, dynamic>? ??
+                        const <String, dynamic>{};
+                    final count =
+                        item['_count'] as Map<String, dynamic>? ??
+                        const <String, dynamic>{};
+                    final subCount =
+                        int.tryParse(
+                          '${count['submissions'] ?? item['submission_count'] ?? 0}',
+                        ) ??
+                        0;
+
+                    return SaicSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${subject['code'] ?? item['subject_code'] ?? ''} — $title',
+                                  style: Theme.of(ctx).textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                              SaicStatusChip(
+                                label: status,
+                                tone: status == 'PUBLISHED'
+                                    ? SaicTone.success
+                                    : status == 'ARCHIVED'
+                                    ? SaicTone.neutral
+                                    : SaicTone.warning,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${section['name'] ?? ''} • Max: $maxMarks • Due: ${dueAt.length >= 10 ? dueAt.substring(0, 10) : dueAt} • Submissions: $subCount',
+                            style: Theme.of(ctx).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: SaicSpacing.xs),
+                          Wrap(
+                            spacing: SaicSpacing.xs,
+                            children: [
+                              FilledButton.tonal(
+                                onPressed: () => _openSubmissionsSheet(
+                                  context,
+                                  ref,
+                                  id,
+                                  title,
+                                  maxMarks,
+                                  l10n,
+                                ),
+                                child: Text(
+                                  '${l10n.viewSubmissionsButton} ($subCount)',
+                                ),
+                              ),
+                              if (status == 'DRAFT')
+                                OutlinedButton(
+                                  onPressed: () => _setStatus(
+                                    context,
+                                    ref,
+                                    id,
+                                    title,
+                                    true,
+                                    l10n,
+                                  ),
+                                  child: Text(l10n.publishButton),
+                                ),
+                              if (status != 'ARCHIVED')
+                                OutlinedButton(
+                                  onPressed: () => _setStatus(
+                                    context,
+                                    ref,
+                                    id,
+                                    title,
+                                    false,
+                                    l10n,
+                                  ),
+                                  child: Text(l10n.archiveButton),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+              loading: () => const SaicLoadingView(),
+              error: (err, _) => ListView(
+                padding: const EdgeInsets.all(SaicSpacing.md),
+                children: [
+                  SaicErrorState(
+                    message: err.toString(),
+                    retryLabel: l10n.retryButton,
+                    onRetry: () =>
+                        ref.invalidate(teacherAssignmentsListProvider),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      )
       ),
     );
   }

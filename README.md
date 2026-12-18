@@ -26,7 +26,8 @@ The repository currently contains:
 
 - `mobile/` — Flutter mobile application.
 - `backend-php/` — the backend: PHP 8.1+ and MySQL, REST API plus the web
-  pages and portals. See `backend-php/README.md` for setup and tests.
+  pages and portals under `backend-php/public/` (sharing `assets/styles.css` and JS utilities). See `backend-php/README.md` for setup and tests.
+- `.github/workflows/ci.yml` — CI workflow verifying the PHP backend and Flutter mobile projects independently.
 
 The old Node `backend/` directory was deleted on 17 December 2026.
 `backend-php/` is the only backend now.
@@ -262,7 +263,18 @@ If only one device is available:
 flutter run
 ```
 
+To point the mobile app at a local backend instance, pass `--dart-define=API_BASE_URL=http://localhost:3001/api/v1` (Android emulators typically use `10.0.2.2` for the host; without an override, the default in `mobile/lib/core/config/app_config.dart` is used).
+
 USB debugging must be enabled on the phone, and the computer must be authorized if Android displays a debugging permission prompt.
+
+### PHP backend & web (local)
+
+Install PHP 8.1 or later with `pdo_mysql`, `json`, `openssl`, `mbstring`, `curl`, and `fileinfo`, along with Composer and a local MySQL or MariaDB instance. See `backend-php/README.md` for full details.
+
+1. From `backend-php/`, run `composer validate --no-check-publish` and `composer check-platform-reqs --no-dev`.
+2. Copy `.env.example` to `.env` and configure values for your local environment. Keep `.env` out of version control.
+3. For a new, isolated development database, review `database/setup.php` and `database/seed.php` before running `composer db:setup` and `composer db:seed`.
+4. Run `composer serve` and open `http://localhost:3001`.
 
 ### Analyze, test, and build
 

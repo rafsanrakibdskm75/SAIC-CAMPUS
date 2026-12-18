@@ -4,13 +4,13 @@
 
 **SAIC CAMPUS**
 
-SAIC CAMPUS is a centralized digital campus management and academic companion platform built exclusively for SAIC Institute of Management and Technology. It connects students, teachers, and college administration across three coordinated surfaces powered by a single API-first backend: a unified Flutter mobile application (Android & iOS, serving both Student and Teacher experiences via role-based navigation and permissions) and a responsive Next.js Admin Web Portal, backed by a modular NestJS REST API and PostgreSQL 17.
+SAIC CAMPUS is a centralized digital campus management and academic companion platform built exclusively for SAIC Institute of Management and Technology. It connects students, teachers, and college administration across three coordinated surfaces powered by a single API-first backend: a unified Flutter mobile application (Android & iOS, serving both Student and Teacher experiences via role-based navigation and permissions) and HTML/CSS/JavaScript web portals and an admin dashboard, backed by a PHP REST API and MySQL/MariaDB.
 
 **Core Value:** Verified students and authorized teachers always see accurate, strictly scoped academic information — routines, attendance, assignments, resources, notices, and results — while college administration retains transactional, auditable control over verification, academic structures, and publication.
 
 ### Constraints
 
-- **Database:** PostgreSQL 17 (`arm64` native via Homebrew `postgresql@17`) with Prisma ORM, UUID PKs, UTC `TIMESTAMPTZ` storage, explicit FKs/indexes, and transactional guards on sensitive workflows.
+- **Database:** MySQL/MariaDB with SQL schema and PHP database scripts under `backend-php/database/`. Preserve existing contracts and schema unless explicitly requested.
 - **Branding Integrity (SRS §10.1):** Do not invent official SAIC logos or claim unofficial brand colors are approved; isolate theme tokens (`SaicTheme`) for clean swap when official assets arrive.
 - **Grading Configurability (SRS §4.7):** Never assume identical grading rules across Diploma and BSc; model assessment/grading schemas in the database.
 - **Security & Privacy (SRS §8.10, §11.3):** Sensitive student College ID images and private attachments must never use public unauthenticated URLs; passwords/tokens must never reside in ordinary Drift tables; server enforces all ownership and RBAC checks.
@@ -22,21 +22,21 @@ SAIC CAMPUS is a centralized digital campus management and academic companion pl
 
 ## Technology Stack
 
-Technology stack not yet documented. Will populate after codebase mapping or first phase.
+Flutter and Dart for mobile, Riverpod for state, GoRouter for navigation and Dio for API calls. PHP 8.1+ and PDO support the REST API with MySQL/MariaDB. Web pages use HTML, CSS and JavaScript.
 <!-- GSD:stack-end -->
 
 <!-- GSD:conventions-start source:CONVENTIONS.md -->
 
 ## Conventions
 
-Conventions not yet established. Will populate as patterns emerge during development.
+Reuse existing SAIC theme tokens and shared widgets. Keep feature changes focused, preserve localization and run relevant tests and analysis.
 <!-- GSD:conventions-end -->
 
 <!-- GSD:architecture-start source:ARCHITECTURE.md -->
 
 ## Architecture
 
-Architecture not yet mapped. Follow existing patterns found in the codebase.
+The Flutter app lives in `mobile/`. The PHP API and web interfaces live in `backend-php/`, with web assets under `public/assets/` and database scripts under `database/`. CI verifies PHP and Flutter independently.
 <!-- GSD:architecture-end -->
 
 <!-- GSD:skills-start source:skills/ -->

@@ -94,75 +94,28 @@ class _TeacherDirectoryScreenState
                             label:
                                 '${teacher.fullName}, ${teacher.designation}, ${teacher.departmentCode}',
                             child: SaicSurfaceCard(
-                              child: Row(
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const SaicIconBadge(
+                                  SaicDetailHeading(
                                     icon: Icons.person_outline_rounded,
+                                    title: teacher.fullName,
+                                    subtitle: teacher.qualification != null && teacher.qualification!.isNotEmpty
+                                        ? '${teacher.designation} • ${teacher.qualification}'
+                                        : teacher.designation,
+                                    trailing: SaicStatusChip(label: teacher.departmentCode, tone: SaicTone.info),
                                   ),
-                                  const SizedBox(width: SaicSpacing.sm),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                  if (teacher.assignedSubjects.isNotEmpty) ...[
+                                    const SizedBox(height: SaicSpacing.xs),
+                                    Wrap(
+                                      spacing: SaicSpacing.xxs,
+                                      runSpacing: SaicSpacing.xxs,
                                       children: [
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                teacher.fullName,
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .titleSmall
-                                                    ?.copyWith(
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
-                                              ),
-                                            ),
-                                            const SizedBox(
-                                              width: SaicSpacing.xs,
-                                            ),
-                                            SaicStatusChip(
-                                              label: teacher.departmentCode,
-                                              tone: SaicTone.info,
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          teacher.qualification != null &&
-                                                  teacher
-                                                      .qualification!
-                                                      .isNotEmpty
-                                              ? '${teacher.designation} • ${teacher.qualification}'
-                                              : teacher.designation,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall,
-                                        ),
-                                        if (teacher
-                                            .assignedSubjects
-                                            .isNotEmpty) ...[
-                                          const SizedBox(
-                                            height: SaicSpacing.xs,
-                                          ),
-                                          Wrap(
-                                            spacing: SaicSpacing.xxs,
-                                            runSpacing: SaicSpacing.xxs,
-                                            children: teacher.assignedSubjects
-                                                .map(
-                                                  (s) => SaicStatusChip(
-                                                    label:
-                                                        '${s.subjectCode} (${s.sectionName})',
-                                                  ),
-                                                )
-                                                .toList(),
-                                          ),
-                                        ],
+                                        for (final subject in teacher.assignedSubjects)
+                                          SaicStatusChip(label: '${subject.subjectCode} (${subject.sectionName})'),
                                       ],
                                     ),
-                                  ),
+                                  ],
                                 ],
                               ),
                             ),

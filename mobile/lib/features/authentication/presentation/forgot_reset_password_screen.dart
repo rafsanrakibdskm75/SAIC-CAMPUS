@@ -9,6 +9,9 @@ import '../../../app/theme/saic_tokens.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/widgets/password_strength_indicator.dart';
 import '../../../core/widgets/saic_app_bar.dart';
+import '../../../core/widgets/saic_form_section.dart';
+import '../../../l10n/app_localizations.dart';
+import 'auth_form_widgets.dart';
 
 class ForgotResetPasswordScreen extends ConsumerStatefulWidget {
   const ForgotResetPasswordScreen({super.key});
@@ -140,31 +143,31 @@ class _ForgotResetPasswordScreenState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: SaicPageAppBar(
-        title: const Text('Reset Password'),
+        title: Text(l10n.authRecoveryTitle),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/login'),
         ),
       ),
       body: SaicLayeredBody(
-        child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+        child: AuthFormLayout(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Enter your registered email to receive a 6-digit reset code, then set a new password.',
+              Text(
+                l10n.authRecoveryIntro,
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 16),
               TextField(
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Registered Email',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: l10n.authRegisteredEmail,
+                  border: const OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 12),
@@ -172,10 +175,8 @@ class _ForgotResetPasswordScreenState
                 onPressed: (_busy || _cooldownSeconds > 0) ? null : _sendCode,
                 child: Text(
                   _cooldownSeconds > 0
-                      ? 'Resend available in ${_cooldownSeconds >= 60 ? '${(_cooldownSeconds / 60).ceil()}m' : '${_cooldownSeconds}s'}'
-                        : (_codeSent
-                              ? 'Resend 6-Digit Code'
-                              : 'Send 6-Digit Code'),
+                      ? '${l10n.authResendWait} ${_cooldownSeconds}s'
+                      : (_codeSent ? l10n.authResendCode : l10n.authSendCode),
                 ),
               ),
               if (_codeSent) ...[
@@ -183,46 +184,34 @@ class _ForgotResetPasswordScreenState
                 TextField(
                   controller: _codeController,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: '6-Digit Reset Code',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: l10n.authResetCode,
+                    border: const OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 10),
-                TextField(
+                AuthPasswordField(
                   controller: _newPasswordController,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                      labelText:
-                          'New Password (min 8 chars, letters + numbers)',
-                    border: OutlineInputBorder(),
-                  ),
+                  label: l10n.newPasswordLabel,
+                  hint: l10n.authPasswordHint,
                 ),
                 PasswordStrengthIndicator(controller: _newPasswordController),
                 const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: _busy ? null : _resetPassword,
-                  child: const Text('Confirm New Password'),
+                AuthSubmitButton(
+                  busy: _busy,
+                  onPressed: _resetPassword,
+                  label: l10n.authConfirmPassword,
                 ),
               ],
               if (_message != null) ...[
                 const SizedBox(height: 14),
-                Text(
-                  _message!,
-                  style: TextStyle(
-                    color: _isError
-                        ? Theme.of(context).colorScheme.error
-                          : SaicSemanticColors.resolve(
-                              context,
-                              SaicTone.success,
-                            ).foreground,
-                    fontWeight: FontWeight.w600,
-                  ),
+                SaicInlineFeedback(
+                  message: _message!,
+                  tone: _isError ? SaicTone.danger : SaicTone.success,
                 ),
               ],
             ],
           ),
-        ),
         ),
       ),
     );

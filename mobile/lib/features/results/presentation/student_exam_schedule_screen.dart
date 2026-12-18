@@ -53,13 +53,13 @@ class StudentExamScheduleScreen extends ConsumerWidget {
                     const SizedBox(height: SaicSpacing.xs),
                 itemBuilder: (context, index) {
                   final exam = exams[index];
-                  final dateLabel = exam.examDateUtc != null
-                      ? DateFormat('EEE, d MMM yyyy • hh:mm a').format(
-                          DateTime.parse(
-                            exam.examDateUtc!,
-                          ).toUtc().add(const Duration(hours: 6)),
-                        )
-                      : null;
+                  final examDate = DateTime.tryParse(exam.examDateUtc ?? '');
+                  final dateLabel = examDate == null
+                      ? null
+                      : DateFormat(
+                          'EEE, d MMM yyyy • hh:mm a',
+                          Localizations.localeOf(context).languageCode,
+                        ).format(examDate.toUtc().add(const Duration(hours: 6)));
 
                   return SaicStaggeredEntrance(
                     index: index,

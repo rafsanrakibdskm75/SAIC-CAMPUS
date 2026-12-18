@@ -78,6 +78,16 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
     });
   }
 
+  Future<void> _pickDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (date != null && mounted) setState(() => _selectedDate = date);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -139,44 +149,37 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
                   horizontal: SaicSpacing.xs,
                   vertical: SaicSpacing.xxs,
                 ),
-                child: Row(
+                child: Column(
                   children: [
-                    IconButton(
-                      tooltip: '-',
-                      onPressed: () =>
-                          _shiftDate(_mode == _RoutineViewMode.daily ? -1 : -7),
-                      icon: const Icon(Icons.chevron_left),
-                    ),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Text(
-                            formattedDate,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                          Text(
-                            AppConfig.defaultTimezone,
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
-                          ),
-                        ],
+                    Tooltip(
+                      message: l10n.studentSelectDate,
+                      child: TextButton.icon(
+                        onPressed: _pickDate,
+                        icon: const Icon(Icons.calendar_month_outlined),
+                        label: Text(formattedDate, textAlign: TextAlign.center),
                       ),
                     ),
-                    TextButton(
-                      onPressed: _resetToday,
-                      child: Text(l10n.todayButtonLabel),
+                    Text(AppConfig.defaultTimezone,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                    IconButton(
-                      tooltip: '+',
-                      onPressed: () =>
-                          _shiftDate(_mode == _RoutineViewMode.daily ? 1 : 7),
-                      icon: const Icon(Icons.chevron_right),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        IconButton(
+                          tooltip: MaterialLocalizations.of(context).previousPageTooltip,
+                          onPressed: () => _shiftDate(_mode == _RoutineViewMode.daily ? -1 : -7),
+                          icon: const Icon(Icons.chevron_left),
+                        ),
+                        TextButton(onPressed: _resetToday, child: Text(l10n.todayButtonLabel)),
+                        IconButton(
+                          tooltip: MaterialLocalizations.of(context).nextPageTooltip,
+                          onPressed: () => _shiftDate(_mode == _RoutineViewMode.daily ? 1 : 7),
+                          icon: const Icon(Icons.chevron_right),
+                        ),
+                      ],
                     ),
                   ],
                 ),

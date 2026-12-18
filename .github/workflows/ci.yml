@@ -46,12 +46,23 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: pdo_mysql, mbstring, curl, fileinfo, openssl
+          extensions: pdo, pdo_mysql, json, mbstring, curl, fileinfo, openssl
+          tools: composer
           coverage: none
+
+      - name: Validate Composer configuration
+        working-directory: backend-php
+        run: composer validate --no-check-publish
+
+      - name: Check platform requirements
+        working-directory: backend-php
+        run: composer check-platform-reqs --no-dev
 
       - name: Lint PHP files
         working-directory: backend-php
-        run: composer lint
+        run: |
+          composer lint
+          find . -path './vendor' -prune -o -name '*.php' -print0 | xargs -0 -n 1 php -l
 
       - name: Unit tests
         working-directory: backend-php
@@ -85,14 +96,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.1'
           channel: 'stable'
           cache: true
-
       - name: Verify Flutter mobile app
         working-directory: mobile
         run: |

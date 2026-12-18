@@ -3,10 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme/saic_tokens.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/widgets/password_strength_indicator.dart';
 import '../data/auth_repository.dart';
+import 'auth_form_widgets.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../../core/widgets/saic_cards.dart';
+import '../../../core/widgets/saic_form_section.dart';
+import '../../../core/widgets/saic_states.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 
 class TeacherRegistrationScreen extends ConsumerStatefulWidget {
@@ -83,8 +89,7 @@ class _TeacherRegistrationScreenState
         _emailController.text.trim().isEmpty ||
         _passwordController.text.length < 8) {
       setState(() {
-        _error =
-            'Please enter your full name, valid email, department, and a password (at least 8 characters).';
+        _error = 'Please enter your full name, valid email, department, and a password (at least 8 characters).';
       });
       return;
     }
@@ -128,18 +133,17 @@ class _TeacherRegistrationScreenState
   @override
   Widget build(BuildContext context) {
     final catalog = _catalog;
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: SaicPageAppBar(
-        title: const Text('Teacher Registration'),
+        title: Text(l10n.authTeacherRegistration),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/login'),
         ),
       ),
       body: SaicLayeredBody(
-        child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+        child: AuthFormLayout(
           child: _assignedTeacherId != null
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -151,16 +155,14 @@ class _TeacherRegistrationScreenState
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Registration received',
+                              l10n.authTeacherReceived,
                               style: Theme.of(context).textTheme.titleLarge,
                             ),
                             const SizedBox(height: 8),
-                            const Text(
-                              'Thanks for registering as a teacher at Saic Institute of Management and Technology (SIMT). Your account is waiting for admin confirmation, and we will email you once it is active.',
-                            ),
+                            Text(l10n.authTeacherReview),
                             const SizedBox(height: 12),
                             Text(
-                              'Unique Teacher ID: $_assignedTeacherId',
+                              '${l10n.authAssignedTeacherId}: $_assignedTeacherId',
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                               ),
@@ -172,30 +174,41 @@ class _TeacherRegistrationScreenState
                     const SizedBox(height: 16),
                     FilledButton(
                       onPressed: () => context.go('/login'),
-                      child: const Text('Back to Sign In'),
+                      child: Text(l10n.authBackToSignIn),
                     ),
                   ],
                 )
               : catalog == null
-              ? const Center(child: CircularProgressIndicator())
+              ? _error != null
+                    ? SaicErrorState(
+                        message: _error!,
+                        retryLabel: l10n.retryButton,
+                        onRetry: () {
+                          setState(() => _error = null);
+                          _loadCatalog();
+                        },
+                      )
+                    : const SaicLoadingView()
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    SaicSectionHeader(title: l10n.authPersonalDetails),
+                    const SizedBox(height: 12),
                     TextFormField(
                       initialValue: catalog.institutionName,
                       readOnly: true,
-                      decoration: const InputDecoration(
-                        labelText: 'College / Institution',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: l10n.authInstitution,
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 10),
                     if (catalog.branches.isNotEmpty) ...[
                       DropdownButtonFormField<String>(
                         initialValue: _branchId,
-                        decoration: const InputDecoration(
-                          labelText: 'Campus Branch',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: l10n.authCampusBranch,
+                          border: const OutlineInputBorder(),
                         ),
                         items: catalog.branches
                             .map(
@@ -211,44 +224,47 @@ class _TeacherRegistrationScreenState
                     ],
                     TextField(
                       controller: _fullNameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Full Name',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: l10n.fullNameLabel,
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 10),
                     TextField(
                       controller: _employeeCodeController,
-                      decoration: const InputDecoration(
-                        labelText: 'Unique Teacher ID (optional)',
-                        hintText: 'Auto-generated if left blank',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: l10n.authTeacherId,
+                        hintText: l10n.authTeacherIdHint,
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 10),
                     TextField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        labelText: 'Email Address',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: l10n.emailLabel,
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 10),
                     TextField(
                       controller: _phoneController,
                       keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Phone Number (optional)',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: l10n.authOptionalPhone,
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 10),
+                    SaicSectionHeader(title: l10n.authAcademicDetails),
+                    const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: _departmentId,
-                      decoration: const InputDecoration(
-                        labelText: 'Department',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: l10n.departmentLabel,
+                        border: const OutlineInputBorder(),
                       ),
                       items: catalog.departments
                           .map(
@@ -263,9 +279,9 @@ class _TeacherRegistrationScreenState
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
                       initialValue: _designation,
-                      decoration: const InputDecoration(
-                        labelText: 'Designation',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: l10n.authDesignation,
+                        border: const OutlineInputBorder(),
                       ),
                       items: _designations
                           .map(
@@ -278,43 +294,36 @@ class _TeacherRegistrationScreenState
                     const SizedBox(height: 10),
                     TextField(
                       controller: _qualificationController,
-                      decoration: const InputDecoration(
-                        labelText: 'Qualification (optional)',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: l10n.authQualification,
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 10),
-                    TextField(
+                    SaicSectionHeader(title: l10n.authAccountDetails),
+                    const SizedBox(height: 12),
+                    AuthPasswordField(
                       controller: _passwordController,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Password (at least 8 characters)',
-                        border: OutlineInputBorder(),
-                      ),
+                      label: l10n.passwordLabel,
+                      hint: l10n.authPasswordHint,
                     ),
                     PasswordStrengthIndicator(controller: _passwordController),
                     if (_error != null) ...[
                       const SizedBox(height: 10),
-                      Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
+                      SaicInlineFeedback(
+                        message: _error!,
+                        tone: SaicTone.danger,
                       ),
                     ],
                     const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _submitting ? null : _submit,
-                      child: Text(
-                        _submitting
-                            ? 'Submitting...'
-                            : 'Submit Teacher Registration',
-                      ),
+                    AuthSubmitButton(
+                      busy: _submitting,
+                      onPressed: _submit,
+                      label: l10n.authTeacherSubmit,
                     ),
                   ],
                 ),
         ),
-      )
       ),
     );
   }

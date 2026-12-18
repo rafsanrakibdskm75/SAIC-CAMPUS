@@ -8,16 +8,49 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="stylesheet" href="/assets/styles.css?v=9" />
+  <script src="/assets/public-site.js?v=1" defer></script>
 </head>
-<body>
-  <header class="navbar">
-    <div class="container navbar-inner">
-      <a href="/" class="brand"><span class="brand-badge">SC</span><span>SAIC CAMPUS</span></a>
-      <a href="/" class="btn btn-outline btn-sm">← Back to Home</a>
+<body class="public-site">
+  <a class="public-skip" href="#main-content">Skip to content</a>
+  <header class="navbar public-header">
+    <div class="container public-header-inner">
+      <a href="/" class="brand public-brand">
+        <img src="/assets/images/web-logo.svg" alt="" class="brand-logo" />
+        <span><strong>SAIC CAMPUS</strong><small>SIMT · Mirpur-14</small></span>
+      </a>
+      <nav class="public-primary-nav" aria-label="Main navigation"><a href="/" data-public-i18n="home">Home</a>
+          <a href="/about" data-public-i18n="about">About</a>
+          <a href="/#programs" data-public-i18n="programs">Departments</a>
+          <a href="/board-results" data-public-i18n="results">Board Results</a>
+        <details class="public-more"><summary data-public-i18n="more">More</summary>
+          <div class="public-dropdown"><a href="/#platform" data-public-i18n="platform">Digital Campus</a>
+          <a href="/about#contact" data-public-i18n="contact">Contact</a>
+          <a href="/register" data-public-i18n="student">Student Registration</a>
+          <a href="/register-teacher" data-public-i18n="teacher">Teacher Registration</a></div>
+        </details>
+      </nav>
+      <div class="public-header-actions">
+        <button type="button" class="public-tool" id="public-language" aria-label="Switch language">বাংলা</button>
+        <button type="button" class="public-tool" id="public-theme" aria-label="Toggle dark theme" aria-pressed="false">◐</button>
+        <a href="/login" class="btn btn-outline public-signin" data-public-i18n="signin">Sign In</a>
+        <a href="/portal" class="btn btn-primary public-portal" data-public-i18n="portal">Web Portal</a>
+        <details class="public-menu"><summary data-public-i18n="menu">Menu</summary>
+          <nav class="public-dropdown" aria-label="Mobile navigation"><a href="/" data-public-i18n="home">Home</a>
+          <a href="/about" data-public-i18n="about">About</a>
+          <a href="/#programs" data-public-i18n="programs">Departments</a>
+          <a href="/board-results" data-public-i18n="results">Board Results</a>
+          <a href="/#platform" data-public-i18n="platform">Digital Campus</a>
+          <a href="/about#contact" data-public-i18n="contact">Contact</a>
+          <a href="/register" data-public-i18n="student">Student Registration</a>
+          <a href="/register-teacher" data-public-i18n="teacher">Teacher Registration</a>
+          <a href="/portal" data-public-i18n="portal">Web Portal</a>
+          <a href="/login" data-public-i18n="signin">Sign In</a></nav>
+        </details>
+      </div>
     </div>
   </header>
 
-  <main class="container section" style="max-width:820px;padding-top:36px;">
+  <main id="main-content" lang="en" class="container section" style="max-width:820px;padding-top:36px;">
     <div class="eyebrow">PRIVACY &amp; SECURITY POLICY</div>
     <h1 style="margin:8px 0 16px;">Data Protection &amp; Student Privacy</h1>
     <div class="card" style="display:flex;flex-direction:column;gap:14px;">
@@ -31,5 +64,24 @@
       <p>For privacy inquiries or account deactivation requests, contact SAIC Institute of Management &amp; Technology Administration (Mirpur-14, Dhaka-1216).</p>
     </div>
   </main>
+
+  <footer class="public-footer" >
+    <div class="container public-footer-inner">
+      <div><strong>SAIC Institute of Management &amp; Technology</strong>
+        <p>Mirpur-14, Dhaka-1216</p>
+        <small>© <span id="year"></span> SAIC CAMPUS</small>
+      </div>
+      <nav aria-label="Footer navigation"><a href="/about" data-public-i18n="about">About</a>
+          <a href="/#programs" data-public-i18n="programs">Departments</a>
+          <a href="/board-results" data-public-i18n="results">Board Results</a>
+          <a href="/register" data-public-i18n="student">Student Registration</a>
+          <a href="/register-teacher" data-public-i18n="teacher">Teacher Registration</a>
+          <a href="/privacy" data-public-i18n="privacy">Privacy</a>
+          <a href="/terms" data-public-i18n="terms">Terms</a>
+          <a href="/security" data-public-i18n="security">Security Center</a>
+          <a href="/login" data-public-i18n="signin">Sign In</a></nav>
+    </div>
+  </footer>
+
 </body>
 </html>

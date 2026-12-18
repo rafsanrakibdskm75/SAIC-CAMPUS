@@ -606,4 +606,214 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get verifiedFacultyBadge => 'Verified Faculty';
+
+  @override
+  String get authPersonalDetails => 'Personal details';
+
+  @override
+  String get authAccountDetails => 'Account details';
+
+  @override
+  String get authAcademicDetails => 'Academic details';
+
+  @override
+  String get authShowPassword => 'Show password';
+
+  @override
+  String get authHidePassword => 'Hide password';
+
+  @override
+  String get authIdRequirements =>
+      'Choose a clear JPG, PNG or WebP image up to 5 MB.';
+
+  @override
+  String get authImagePreview => 'College ID preview';
+
+  @override
+  String get authSubmitting => 'Submitting…';
+
+  @override
+  String get authTeacherRegistration => 'Teacher registration';
+
+  @override
+  String get authTeacherId => 'Unique Teacher ID (optional)';
+
+  @override
+  String get authTeacherIdHint => 'Generated if left blank';
+
+  @override
+  String get authOptionalPhone => 'Phone number (optional)';
+
+  @override
+  String get authDesignation => 'Designation';
+
+  @override
+  String get authQualification => 'Qualification (optional)';
+
+  @override
+  String get authInstitution => 'College / Institution';
+
+  @override
+  String get authCampusBranch => 'Campus branch';
+
+  @override
+  String get authPasswordHint => 'At least 8 characters';
+
+  @override
+  String get authTeacherReceived => 'Registration received';
+
+  @override
+  String get authTeacherReview =>
+      'Your registration is awaiting admin confirmation. You will receive an email when your account is active.';
+
+  @override
+  String get authBackToSignIn => 'Back to sign in';
+
+  @override
+  String get authRecoveryTitle => 'Reset password';
+
+  @override
+  String get authRecoveryIntro =>
+      'Enter your registered email to receive a 6-digit code, then set a new password.';
+
+  @override
+  String get authRegisteredEmail => 'Registered email';
+
+  @override
+  String get authResetCode => '6-digit reset code';
+
+  @override
+  String get authSendCode => 'Send code';
+
+  @override
+  String get authResendCode => 'Resend code';
+
+  @override
+  String get authConfirmPassword => 'Confirm new password';
+
+  @override
+  String get authResendWait => 'Resend available in';
+
+  @override
+  String get authAutoFill => 'Auto-fill';
+
+  @override
+  String get authRememberMe => 'Remember me';
+
+  @override
+  String get authAssignedTeacherId => 'Assigned teacher ID';
+
+  @override
+  String get authIdRequired => 'Attach a College ID image before submitting.';
+
+  @override
+  String get authTeacherSubmit => 'Submit teacher registration';
+
+  @override
+  String get campusMessagesTitle => 'Campus messages';
+
+  @override
+  String get campusSearchContacts => 'Search by ID or name';
+
+  @override
+  String get campusNoContacts => 'No contacts found. Try another search.';
+
+  @override
+  String get campusNoMessages => 'No messages yet. Write a message to start.';
+
+  @override
+  String get campusWriteMessage => 'Write a message';
+
+  @override
+  String get campusSendMessage => 'Send message';
+
+  @override
+  String get campusMessageFailed =>
+      'Message could not be sent. Your draft is preserved. Check your connection and retry.';
+
+  @override
+  String get studentUpcomingWork => 'Upcoming work';
+
+  @override
+  String get studentDueLabel => 'Due';
+
+  @override
+  String get studentSelectDate => 'Select date';
+
+  @override
+  String get studentSubmissionNotes => 'Submission notes';
+
+  @override
+  String get studentMaxMarks => 'Maximum marks';
+
+  @override
+  String get studentFeedbackLabel => 'Feedback';
+
+  @override
+  String get studentUnreadLabel => 'Unread';
+
+  @override
+  String get studentInstitutionResults => 'Institutional results';
+
+  @override
+  String get studentExternalResults => 'External board result';
+
+  @override
+  String get studentRecentAttendance => 'Recent attendance records';
+
+  @override
+  String get studentPresent => 'Present';
+
+  @override
+  String get studentLate => 'Late';
+
+  @override
+  String get studentAbsent => 'Absent';
+
+  @override
+  String get studentExcused => 'Excused';
+
+  @override
+  String get guideStudentsTitle => 'Guide students';
+
+  @override
+  String get guideAddStudent => 'Add student information';
+
+  @override
+  String get guideRollLabel => 'College student ID / roll';
+
+  @override
+  String get guideCreateAccount => 'Also create a verified student account';
+
+  @override
+  String get guideInitialPassword => 'Initial password (minimum 8 characters)';
+
+  @override
+  String get guidePreRegistered => 'Pre-registered students';
+
+  @override
+  String get guideActive => 'Active';
+
+  @override
+  String get guideWaiting => 'Waiting';
+
+  @override
+  String get guideSaveStudent => 'Save student';
+
+  @override
+  String get guideRequiredFields =>
+      'Enter the roll, name and a complete cohort.';
+
+  @override
+  String get guideSaved => 'Student record saved for roll auto-fill.';
+
+  @override
+  String get guideAccountCreated => 'Student account created and verified.';
+
+  @override
+  String get teacherReviewed => 'Reviewed submissions';
+
+  @override
+  String get academicFileRequirements =>
+      'PDF, JPG, PNG, WebP, DOCX, PPTX or XLSX · up to 25 MB';
 }

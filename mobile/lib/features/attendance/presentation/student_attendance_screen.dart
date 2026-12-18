@@ -21,6 +21,16 @@ final studentAttendanceProvider =
           .fetchStudentAttendanceCached(userId ?? '');
     }, retry: (retryCount, error) => null);
 
+String _attendanceStatus(AppLocalizations l10n, String status) {
+  return switch (status.toUpperCase()) {
+    'PRESENT' => l10n.studentPresent,
+    'LATE' => l10n.studentLate,
+    'ABSENT' => l10n.studentAbsent,
+    'EXCUSED' => l10n.studentExcused,
+    _ => status,
+  };
+}
+
 class StudentAttendanceScreen extends ConsumerWidget {
   const StudentAttendanceScreen({super.key});
 
@@ -103,48 +113,20 @@ class StudentAttendanceScreen extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  children: [
-                                    SaicIconBadge(
-                                      icon: Icons.menu_book_outlined,
-                                      size: 40,
-                                      iconSize: 20,
-                                      tone: sub.percentage >= 75
-                                          ? SaicTone.success
-                                          : SaicTone.warning,
-                                    ),
-                                    const SizedBox(width: SaicSpacing.sm),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            '${sub.subjectCode} — ${sub.subjectName}',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleSmall
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                          ),
-                                          Text(
-                                            'P: ${sub.present} • L: ${sub.late} • A: ${sub.absent} • E: ${sub.excused}',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: SaicSpacing.xs),
-                                    SaicStatusChip(
-                                      label: '${sub.percentage}%',
-                                      tone: sub.percentage >= 75
-                                          ? SaicTone.success
-                                          : SaicTone.warning,
-                                    ),
-                                  ],
+                                SaicDetailHeading(
+                                  icon: Icons.menu_book_outlined,
+                                  tone: sub.percentage >= 75
+                                      ? SaicTone.success
+                                      : SaicTone.warning,
+                                  title: '${sub.subjectCode} — ${sub.subjectName}',
+                                  subtitle:
+                                      '${l10n.studentPresent}: ${sub.present} • ${l10n.studentLate}: ${sub.late}\n${l10n.studentAbsent}: ${sub.absent} • ${l10n.studentExcused}: ${sub.excused}',
+                                  trailing: SaicStatusChip(
+                                    label: '${sub.percentage}%',
+                                    tone: sub.percentage >= 75
+                                        ? SaicTone.success
+                                        : SaicTone.warning,
+                                  ),
                                 ),
                                 const SizedBox(height: SaicSpacing.xs),
                                 SaicAnimatedProgressBar(
@@ -162,6 +144,35 @@ class StudentAttendanceScreen extends ConsumerWidget {
                       );
                     },
                   ),
+                  if (summary.recentRecords.isNotEmpty) ...[
+                    const SizedBox(height: SaicSpacing.sm),
+                    SaicSectionHeader(title: l10n.studentRecentAttendance),
+                    const SizedBox(height: SaicSpacing.xs),
+                    SaicSurfaceCard(
+                      padding: EdgeInsets.zero,
+                      child: Column(
+                        children: [
+                          for (final record in summary.recentRecords)
+                            Padding(
+                              padding: const EdgeInsets.all(SaicSpacing.sm),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${record['subject_code'] ?? record['subjectCode'] ?? ''} — ${record['subject_name'] ?? record['subjectName'] ?? ''}',
+                                    style: Theme.of(context).textTheme.titleSmall,
+                                  ),
+                                  Text('${record['session_date'] ?? record['sessionDate'] ?? ''}'),
+                                  SaicStatusChip(
+                                    label: _attendanceStatus(l10n, (record['status'] ?? '').toString()),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               );
             },

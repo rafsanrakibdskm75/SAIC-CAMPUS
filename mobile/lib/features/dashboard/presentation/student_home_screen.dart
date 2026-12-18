@@ -135,11 +135,51 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
     final scheme = Theme.of(context).colorScheme;
     final todayDay = _todayWeekdayEnum();
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final horizontalPadding = screenWidth > 1152
-        ? (screenWidth - 1120) / 2 + SaicSpacing.md
+    final horizontalPadding =
+        screenWidth > SaicLayout.pageMaxWidth + SaicSpacing.md * 2
+        ? (screenWidth - SaicLayout.pageMaxWidth) / 2 + SaicSpacing.md
         : screenWidth >= 760
         ? SaicSpacing.xl
         : SaicSpacing.md;
+
+    final actions = <Widget>[
+      SaicQuickActionTile(
+        icon: Icons.calendar_today_outlined,
+        label: l10n.routineTabLabel,
+        subtitle: l10n.quickRoutineSubtitle,
+        onTap: () => context.go('/student/routine'),
+      ),
+      SaicQuickActionTile(
+        icon: Icons.bar_chart_rounded,
+        label: l10n.attendanceOverviewTitle,
+        subtitle: l10n.quickAttendanceSubtitle,
+        onTap: () => context.push('/student/attendance'),
+      ),
+      SaicQuickActionTile(
+        icon: Icons.assignment_turned_in_outlined,
+        label: l10n.assignmentsTitle,
+        subtitle: l10n.quickAssignmentsSubtitle,
+        onTap: () => context.push('/student/assignments'),
+      ),
+      SaicQuickActionTile(
+        icon: Icons.description_outlined,
+        label: l10n.examResultsTitle,
+        subtitle: l10n.quickResultsSubtitle,
+        onTap: () => context.push('/student/results'),
+      ),
+      SaicQuickActionTile(
+        icon: Icons.event_available_outlined,
+        label: l10n.examScheduleTitle,
+        subtitle: l10n.quickExamsSubtitle,
+        onTap: () => context.push('/student/exams'),
+      ),
+      SaicQuickActionTile(
+        icon: Icons.groups_outlined,
+        label: l10n.teacherDirectoryTitle,
+        subtitle: l10n.quickTeachersSubtitle,
+        onTap: () => context.push('/student/teachers'),
+      ),
+    ];
 
     return Scaffold(
       body: NestedScrollView(
@@ -226,63 +266,31 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        SaicSectionHeader(
-                          title: l10n.quickActionsTitle,
-                          actionLabel: l10n.viewAllLabel,
-                          onAction: () => context.go('/student/routine'),
-                        ),
-                        const SizedBox(height: SaicSpacing.xs),
+                        SaicSectionHeader(title: l10n.quickActionsTitle),
+                        const SizedBox(height: SaicSpacing.sm),
                         LayoutBuilder(
-                          builder: (context, constraints) => GridView.count(
-                            crossAxisCount:
-                                constraints.maxWidth >= 840 ? 3 : 2,
-                            mainAxisSpacing: SaicSpacing.sm,
-                            crossAxisSpacing: SaicSpacing.sm,
-                            childAspectRatio:
-                                constraints.maxWidth >= 840 ? 2.5 : 1.95,
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            children: [
-                              SaicQuickActionTile(
-                                icon: Icons.calendar_today_outlined,
-                                label: l10n.routineTabLabel,
-                                subtitle: l10n.quickRoutineSubtitle,
-                                onTap: () => context.go('/student/routine'),
-                              ),
-                              SaicQuickActionTile(
-                                icon: Icons.bar_chart_rounded,
-                                label: l10n.attendanceOverviewTitle,
-                                subtitle: l10n.quickAttendanceSubtitle,
-                                onTap: () =>
-                                    context.push('/student/attendance'),
-                              ),
-                              SaicQuickActionTile(
-                                icon: Icons.assignment_turned_in_outlined,
-                                label: l10n.assignmentsTitle,
-                                subtitle: l10n.quickAssignmentsSubtitle,
-                                onTap: () =>
-                                    context.push('/student/assignments'),
-                              ),
-                              SaicQuickActionTile(
-                                icon: Icons.description_outlined,
-                                label: l10n.examResultsTitle,
-                                subtitle: l10n.quickResultsSubtitle,
-                                onTap: () => context.push('/student/results'),
-                              ),
-                              SaicQuickActionTile(
-                                icon: Icons.event_available_outlined,
-                                label: l10n.examScheduleTitle,
-                                subtitle: l10n.quickExamsSubtitle,
-                                onTap: () => context.push('/student/exams'),
-                              ),
-                              SaicQuickActionTile(
-                                icon: Icons.groups_outlined,
-                                label: l10n.teacherDirectoryTitle,
-                                subtitle: l10n.quickTeachersSubtitle,
-                                onTap: () => context.push('/student/teachers'),
-                              ),
-                            ],
-                          ),
+                          builder: (context, constraints) {
+                            final textScale =
+                                MediaQuery.textScalerOf(context).scale(14) / 14;
+                            final columns =
+                                constraints.maxWidth >= 840 * textScale
+                                ? 3
+                                : constraints.maxWidth >= 320 * textScale
+                                ? 2
+                                : 1;
+                            final tileWidth =
+                                (constraints.maxWidth -
+                                    SaicSpacing.sm * (columns - 1)) /
+                                columns;
+                            return Wrap(
+                              spacing: SaicSpacing.sm,
+                              runSpacing: SaicSpacing.sm,
+                              children: [
+                                for (final action in actions)
+                                  SizedBox(width: tileWidth, child: action),
+                              ],
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -297,6 +305,13 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                     onAction: () => context.go('/student/routine'),
                   ),
                   const SizedBox(height: SaicSpacing.sm),
+                  if (routineAsync.value?.isFromCache == true) ...[
+                    Text(
+                      l10n.offlineCachedBanner,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: SaicSpacing.xs),
+                  ],
                   routineAsync.when(
                     data: (routineResult) {
                       final todayClasses = routineResult.data
@@ -429,6 +444,45 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                   ),
                   const SizedBox(height: SaicSpacing.lg),
 
+                  assignmentsAsync.when(
+                    data: (items) {
+                      final pending =
+                          items.where((item) {
+                              final due = DateTime.tryParse(item.dueAtUtc);
+                              return item.mySubmission == null &&
+                                  due != null &&
+                                  !due.isBefore(DateTime.now());
+                            }).toList()
+                            ..sort((a, b) => a.dueAtUtc.compareTo(b.dueAtUtc));
+                      if (pending.isEmpty) return const SizedBox.shrink();
+                      final next = pending.first;
+                      final due = DateTime.tryParse(next.dueAtUtc)?.toLocal();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SaicSectionHeader(
+                            title: l10n.studentUpcomingWork,
+                            actionLabel: l10n.viewAllLabel,
+                            onAction: () =>
+                                context.push('/student/assignments'),
+                          ),
+                          const SizedBox(height: SaicSpacing.xs),
+                          SaicSurfaceCard(
+                            onTap: () => context.push('/student/assignments'),
+                            child: SaicDetailHeading(
+                              icon: Icons.assignment_outlined,
+                              title: next.title,
+                              subtitle:
+                                  '${next.subjectCode}${due == null ? '' : ' • ${l10n.studentDueLabel}: ${MaterialLocalizations.of(context).formatMediumDate(due)}'}',
+                            ),
+                          ),
+                          const SizedBox(height: SaicSpacing.md),
+                        ],
+                      );
+                    },
+                    loading: () => const SizedBox.shrink(),
+                    error: (_, _) => const SizedBox.shrink(),
+                  ),
                   SaicSurfaceCard(
                     onTap: () => context.push('/student/messages'),
                     child: Row(
@@ -452,6 +506,13 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                   const SizedBox(height: SaicSpacing.md),
 
                   // Attendance Overview + Pending Assignments + Results Metrics
+                  if (attendanceAsync.value?.isFromCache == true) ...[
+                    Text(
+                      l10n.offlineCachedBanner,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: SaicSpacing.xs),
+                  ],
                   Row(
                     children: [
                       Expanded(

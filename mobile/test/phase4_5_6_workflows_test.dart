@@ -6,6 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saic_campus/app/app.dart';
+import 'package:saic_campus/app/router/app_router.dart';
+import 'package:saic_campus/app/theme/theme_controller.dart';
+import 'package:saic_campus/core/localization/locale_controller.dart';
 import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
@@ -132,9 +135,9 @@ class _Phase456AuthRepository implements AuthRepository {
     return <Map<String, dynamic>>[
       <String, dynamic>{
         'enrollmentId': 'enr-1',
-        'studentProfileId': 'prof-1',
-        'studentIdNumber': 'SAIC-CST-2501',
-        'fullName': 'Amina Rahman',
+        'student_profile_id': 'prof-1',
+        'student_id_number': 'SAIC-CST-2501',
+        'full_name': 'Amina Rahman',
       },
     ];
   }
@@ -168,6 +171,9 @@ class _Phase456ModulesRepository implements AcademicModulesRepository {
   String? uploadedMaterialTitle;
   String? updatedMaterialStatus;
   String? createdAssignmentTitle;
+  bool failAttendanceOnce = false;
+  bool failGradeOnce = false;
+  bool failUploadOnce = false;
   String? gradedSubmissionId;
   num? gradedMarks;
 
@@ -232,6 +238,10 @@ class _Phase456ModulesRepository implements AcademicModulesRepository {
     required List<Map<String, dynamic>> records,
     String? notes,
   }) async {
+    if (failAttendanceOnce) {
+      failAttendanceOnce = false;
+      throw StateError('Attendance unavailable');
+    }
     submittedAttendanceOfferingId = subjectOfferingId;
   }
 
@@ -391,6 +401,10 @@ class _Phase456ModulesRepository implements AcademicModulesRepository {
     void Function(int sent, int total)? onSendProgress,
   }) async {
     onSendProgress?.call(fileBytes.length, fileBytes.length);
+    if (failUploadOnce) {
+      failUploadOnce = false;
+      throw StateError('Upload unavailable');
+    }
     uploadedMaterialTitle = title;
   }
 
@@ -425,16 +439,10 @@ class _Phase456ModulesRepository implements AcademicModulesRepository {
           'id': 'tasg-1',
           'title': 'Lab Assignment 1',
           'status': 'PUBLISHED',
-          'maxMarks': 20,
-          'dueAtUtc': '2026-12-10T23:59:00.000Z',
-          'subjectOffering': <String, dynamic>{
-            'subject': <String, dynamic>{
-              'code': 'CST-101',
-              'name': 'Computer Fundamentals',
-            },
-            'section': <String, dynamic>{'name': 'Section A'},
-          },
-          '_count': <String, dynamic>{'submissions': 1},
+          'max_marks': '20',
+          'due_at': '2026-12-10 23:59:00',
+          'subject_code': 'CST-101',
+          'submission_count': 1,
         },
       ];
 
@@ -466,12 +474,10 @@ class _Phase456ModulesRepository implements AcademicModulesRepository {
     <String, dynamic>{
       'id': 'sub-1',
       'status': 'SUBMITTED',
-      'textContent': 'Student lab work',
-      'attachmentFilename': 'lab1.pdf',
-      'studentProfile': <String, dynamic>{
-        'studentIdNumber': 'SAIC-CST-2501',
-        'user': <String, dynamic>{'fullName': 'Amina Rahman'},
-      },
+      'text_content': 'Student lab work',
+      'file_name': 'lab1.pdf',
+      'student_id_number': 'SAIC-CST-2501',
+      'full_name': 'Amina Rahman',
     },
   ];
 
@@ -481,6 +487,10 @@ class _Phase456ModulesRepository implements AcademicModulesRepository {
     required num marksAwarded,
     String? feedback,
   }) async {
+    if (failGradeOnce) {
+      failGradeOnce = false;
+      throw StateError('Grading unavailable');
+    }
     gradedSubmissionId = submissionId;
     gradedMarks = marksAwarded;
   }
@@ -562,21 +572,12 @@ class _Phase456ModulesRepository implements AcademicModulesRepository {
   @override
   Future<Map<String, dynamic>> fetchExamDetail(String examId) async =>
       <String, dynamic>{
-        'exam': <String, dynamic>{
-          'id': examId,
-          'title': 'Midterm Exam',
-          'status': 'DRAFT',
-          'components': <Map<String, dynamic>>[
-            <String, dynamic>{'id': 'comp-1', 'name': 'Theory', 'maxMarks': 70},
-          ],
-        },
-        'students': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'id': 'prof-1',
-            'studentIdNumber': 'SAIC-CST-2501',
-            'user': <String, dynamic>{'fullName': 'Amina Rahman'},
-          },
-        ],
+        'id': examId,
+        'title': 'Midterm Exam',
+        'status': 'DRAFT',
+        'section_id': 'sec-1',
+        'max_marks': '70',
+        'marks': <Map<String, dynamic>>[],
       };
 
   @override
@@ -589,7 +590,7 @@ class _Phase456ModulesRepository implements AcademicModulesRepository {
   }
 }
 
-Future<void> _bootPhase456App(
+Future<ProviderContainer> _bootPhase456App(
   WidgetTester tester, {
   required bool isTeacher,
   required _Phase456ModulesRepository modulesRepo,
@@ -634,6 +635,7 @@ Future<void> _bootPhase456App(
   await tester.enterText(fields.at(1), 'Password123!');
   await tester.tap(find.byType(FilledButton));
   await tester.pumpAndSettle();
+  return container;
 }
 
 void main() {
@@ -722,6 +724,30 @@ void main() {
     },
   );
 
+  for (final scenario in [
+    (width: 360.0, scale: 2.0, bangla: true),
+    (width: 840.0, scale: 1.0, bangla: false),
+  ]) {
+    testWidgets('Teacher class roster adapts at ${scenario.width}px', (tester) async {
+      final container = await _bootPhase456App(
+        tester, isTeacher: true, modulesRepo: _Phase456ModulesRepository(),
+      );
+      tester.view.physicalSize = Size(scenario.width, 900);
+      tester.platformDispatcher.textScaleFactorTestValue = scenario.scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      if (scenario.bangla) {
+        container.read(localeControllerProvider.notifier).setLocale(const Locale('bn'));
+        container.read(themeControllerProvider.notifier).setThemeMode(ThemeMode.dark);
+      }
+      container.read(appRouterProvider).go('/teacher/classes');
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('CST-101'));
+      await tester.pumpAndSettle();
+      expect(find.text('Amina Rahman'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('Teacher marks attendance in class sheet and enters exam marks', (
     tester,
   ) async {
@@ -753,10 +779,62 @@ void main() {
     await tester.tap(find.text('Midterm Exam'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, '61');
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Save Marks'));
     await tester.pumpAndSettle();
     expect(modulesRepo.submittedExamId, 'ex-1');
     expect(modulesRepo.submittedMarks?.first['marksObtained'], 61);
+  });
+
+  testWidgets('Teacher can retry failed attendance without losing selections', (tester) async {
+    final repo = _Phase456ModulesRepository()..failAttendanceOnce = true;
+    await _bootPhase456App(tester, isTeacher: true, modulesRepo: repo);
+    await tester.tap(find.descendant(
+      of: find.byType(NavigationBar), matching: find.byIcon(Icons.class_outlined),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('CST-101'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButton<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Absent').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submit Attendance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submit Attendance').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Attendance unavailable'), findsOneWidget);
+    expect(find.text('Absent'), findsOneWidget);
+    await tester.tap(find.text('Submit Attendance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submit Attendance').last);
+    await tester.pumpAndSettle();
+    expect(repo.submittedAttendanceOfferingId, 'off-1');
+  });
+
+  testWidgets('Teacher retains marks and feedback after grading failure', (tester) async {
+    final repo = _Phase456ModulesRepository()..failGradeOnce = true;
+    await _bootPhase456App(tester, isTeacher: true, modulesRepo: repo);
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/teacher/assignments');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submissions (1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Grade'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '19');
+    await tester.enterText(find.byType(TextField).last, 'Well done');
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Grading unavailable'), findsOneWidget);
+    expect(find.text('19'), findsOneWidget);
+    expect(find.text('Well done'), findsOneWidget);
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pumpAndSettle();
+    expect(repo.gradedMarks, 19);
   });
 
   testWidgets('Teacher manages study materials upload and status changes', (
@@ -795,6 +873,29 @@ void main() {
     await tester.tap(find.byType(FilledButton).last);
     await tester.pumpAndSettle();
     expect(modulesRepo.uploadedMaterialTitle, 'Chapter 2 Notes');
+  });
+
+  testWidgets('Teacher retries material upload with the selected file', (tester) async {
+    final repo = _Phase456ModulesRepository()..failUploadOnce = true;
+    await _bootPhase456App(tester, isTeacher: true, modulesRepo: repo,
+      documentPicker: () async => PickedAcademicDocument(
+        bytes: Uint8List.fromList([1, 2, 3]), filename: 'notes.pdf',
+      ));
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/teacher/materials');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.upload_file));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Retry notes');
+    await tester.tap(find.text('Attach File'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Upload unavailable'), findsOneWidget);
+    expect(find.text('Retry notes'), findsOneWidget);
+    expect(find.text('notes.pdf'), findsOneWidget);
+    await tester.tap(find.byType(FilledButton).last);
+    await tester.pumpAndSettle();
+    expect(repo.uploadedMaterialTitle, 'Retry notes');
   });
 
   testWidgets('Teacher creates assignment and grades student submission', (

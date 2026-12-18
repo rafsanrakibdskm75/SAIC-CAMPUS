@@ -185,7 +185,7 @@ class NoticesScreen extends ConsumerWidget {
                       ? DateTime.tryParse(notice.publishedAtUtc!)
                       : null;
                   final published = parsedDate != null
-                      ? DateFormat('d MMM yyyy').format(
+                      ? DateFormat('d MMM yyyy', Localizations.localeOf(context).languageCode).format(
                           parsedDate.toUtc().add(const Duration(hours: 6)),
                         )
                       : '';
@@ -205,27 +205,15 @@ class NoticesScreen extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
+                                Wrap(
+                                  spacing: SaicSpacing.xs,
+                                  runSpacing: SaicSpacing.xxs,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    SaicStatusChip(
-                                      label: notice.priority,
-                                      tone: _priorityTone(notice.priority),
-                                    ),
-                                    const SizedBox(width: SaicSpacing.xs),
-                                    Flexible(
-                                      child: SaicStatusChip(
-                                        label: notice.audienceType,
-                                      ),
-                                    ),
-                                    if (published.isNotEmpty) ...[
-                                      const SizedBox(width: SaicSpacing.xs),
-                                      Text(
-                                        published,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall,
-                                      ),
-                                    ],
+                                    SaicStatusChip(label: notice.priority, tone: _priorityTone(notice.priority)),
+                                    SaicStatusChip(label: notice.audienceType),
+                                    if (published.isNotEmpty)
+                                      Text(published, style: Theme.of(context).textTheme.labelSmall),
                                   ],
                                 ),
                                 const SizedBox(height: SaicSpacing.xs),

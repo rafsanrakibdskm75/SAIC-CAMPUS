@@ -116,8 +116,6 @@ class TeacherHomeScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: SaicSpacing.lg),
-                  const TeacherBlueprintSection(),
-                  const SizedBox(height: SaicSpacing.lg),
 
                   assignmentsAsync.when(
                     data: (data) {
@@ -128,6 +126,111 @@ class TeacherHomeScreen extends ConsumerWidget {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          SaicSectionHeader(
+                            title: l10n.todayTeachingScheduleTitle,
+                            actionLabel: l10n.viewAllLabel,
+                            pillAction: true,
+                            onAction: () => context.go('/teacher/routine'),
+                          ),
+                          const SizedBox(height: SaicSpacing.sm),
+                          routineAsync.when(
+                            data: (routineResult) {
+                              final today = const [
+                                'MONDAY',
+                                'TUESDAY',
+                                'WEDNESDAY',
+                                'THURSDAY',
+                                'FRIDAY',
+                                'SATURDAY',
+                                'SUNDAY',
+                              ][DateTime.now().weekday - 1];
+                              final entries =
+                                  routineResult.data
+                                      .where(
+                                        (e) => e.weekday.toUpperCase() == today,
+                                      )
+                                      .toList()
+                                    ..sort(
+                                      (a, b) =>
+                                          a.startTime.compareTo(b.startTime),
+                                    );
+                              if (entries.isEmpty) {
+                                return SaicSurfaceCard(
+                                  onTap: () => context.go('/teacher/routine'),
+                                  child: Row(
+                                    children: [
+                                      const SaicIconBadge(
+                                        icon: Icons.event_note_outlined,
+                                      ),
+                                      const SizedBox(width: SaicSpacing.sm),
+                                      Expanded(
+                                        child: Text(l10n.routineEmptyTitle),
+                                      ),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }
+                              final first = entries.first;
+                              final rest = entries.skip(1).take(2).toList();
+                              return Column(
+                                children: [
+                                  SaicFeaturedScheduleCard(
+                                    timeLabel: first.startTime,
+                                    dayLabel: first.weekday,
+                                    title: first.subjectName.isEmpty
+                                        ? first.subjectCode
+                                        : first.subjectName,
+                                    roomLabel: first.room,
+                                    metaLabel:
+                                        '${first.sectionName} • ${first.startTime}–${first.endTime}',
+                                    onTap: () => context.go('/teacher/routine'),
+                                  ),
+                                  if (rest.isNotEmpty)
+                                    const SizedBox(height: SaicSpacing.xs),
+                                  ...rest.map(
+                                    (e) => Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: SaicSpacing.xs,
+                                      ),
+                                      child: SaicSurfaceCard(
+                                        onTap: () =>
+                                            context.go('/teacher/routine'),
+                                        child: Row(
+                                          children: [
+                                            SaicStatusChip(
+                                              label:
+                                                  '${e.weekday} ${e.startTime}',
+                                              tone: SaicTone.info,
+                                            ),
+                                            const SizedBox(
+                                              width: SaicSpacing.sm,
+                                            ),
+                                            Expanded(
+                                              child: Text(
+                                                '${e.subjectCode} • ${e.room} (${e.sectionName})',
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                            loading: () => const LinearProgressIndicator(),
+                            error: (err, _) => SaicErrorState(
+                              message: err.toString(),
+                              retryLabel: l10n.retryButton,
+                              onRetry: () =>
+                                  ref.invalidate(teacherRoutineProvider),
+                            ),
+                          ),
+                          const SizedBox(height: SaicSpacing.lg),
                           SaicEntrance(
                             index: 1,
                             child: Row(
@@ -191,103 +294,15 @@ class TeacherHomeScreen extends ConsumerWidget {
                           ],
                           SaicQuickActionTile(
                             icon: Icons.chat_bubble_outline,
-                            label: 'Campus Messages',
+                            label: l10n.campusMessagesTitle,
                             onTap: () => context.push('/teacher/messages'),
                           ),
                           const SizedBox(height: SaicSpacing.xs),
                           SaicQuickActionTile(
                             icon: Icons.person_add_alt_1_outlined,
-                            label: 'Guide Teacher: Students',
+                            label: l10n.guideStudentsTitle,
                             onTap: () =>
                                 context.push('/teacher/guide-students'),
-                          ),
-                          const SizedBox(height: SaicSpacing.lg),
-                          SaicSectionHeader(
-                            title: l10n.todayTeachingScheduleTitle,
-                            actionLabel: l10n.viewAllLabel,
-                            pillAction: true,
-                            onAction: () => context.go('/teacher/routine'),
-                          ),
-                          const SizedBox(height: SaicSpacing.sm),
-                          routineAsync.when(
-                            data: (routineResult) {
-                              final entries = routineResult.data;
-                              if (entries.isEmpty) {
-                                return SaicSurfaceCard(
-                                  onTap: () => context.go('/teacher/routine'),
-                                  child: Row(
-                                    children: [
-                                      const SaicIconBadge(
-                                        icon: Icons.event_note_outlined,
-                                      ),
-                                      const SizedBox(width: SaicSpacing.sm),
-                                      Expanded(
-                                        child: Text(l10n.routineEmptyTitle),
-                                      ),
-                                      Icon(
-                                        Icons.chevron_right_rounded,
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }
-                              final first = entries.first;
-                              final rest = entries.skip(1).take(2).toList();
-                              return Column(
-                                children: [
-                                  SaicFeaturedScheduleCard(
-                                    timeLabel: first.startTime,
-                                    dayLabel: first.weekday,
-                                    title: first.subjectName.isEmpty
-                                        ? first.subjectCode
-                                        : first.subjectName,
-                                    roomLabel: first.room,
-                                    metaLabel:
-                                        '${first.sectionName} • ${first.startTime}–${first.endTime}',
-                                    onTap: () =>
-                                        context.go('/teacher/routine'),
-                                  ),
-                                  if (rest.isNotEmpty)
-                                    const SizedBox(height: SaicSpacing.xs),
-                                  ...rest.map(
-                                    (e) => Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: SaicSpacing.xs,
-                                      ),
-                                      child: SaicSurfaceCard(
-                                        onTap: () =>
-                                            context.go('/teacher/routine'),
-                                        child: Row(
-                                          children: [
-                                            SaicStatusChip(
-                                              label:
-                                                  '${e.weekday} ${e.startTime}',
-                                              tone: SaicTone.info,
-                                            ),
-                                            const SizedBox(
-                                              width: SaicSpacing.sm,
-                                            ),
-                                            Expanded(
-                                              child: Text(
-                                                '${e.subjectCode} • ${e.room} (${e.sectionName})',
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                            loading: () => const LinearProgressIndicator(),
-                            error: (err, _) => SaicErrorState(
-                              message: err.toString(),
-                              retryLabel: l10n.retryButton,
-                              onRetry: () =>
-                                  ref.invalidate(teacherRoutineProvider),
-                            ),
                           ),
                           const SizedBox(height: SaicSpacing.lg),
                           SaicSectionHeader(
@@ -328,19 +343,21 @@ class TeacherHomeScreen extends ConsumerWidget {
                                             ),
                                             Text(
                                               [
-                                                if (item.batchName.isNotEmpty)
-                                                  item.batchName,
-                                                item.sectionName,
-                                                item.termName,
-                                              ]
+                                                    if (item
+                                                        .batchName
+                                                        .isNotEmpty)
+                                                      item.batchName,
+                                                    item.sectionName,
+                                                    item.termName,
+                                                  ]
                                                   .where((s) => s.isNotEmpty)
                                                   .join(' • '),
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .bodySmall
                                                   ?.copyWith(
-                                                    color: scheme
-                                                        .onSurfaceVariant,
+                                                    color:
+                                                        scheme.onSurfaceVariant,
                                                   ),
                                             ),
                                           ],
@@ -365,6 +382,8 @@ class TeacherHomeScreen extends ConsumerWidget {
                       onRetry: () => ref.invalidate(teacherAssignmentsProvider),
                     ),
                   ),
+                  const SizedBox(height: SaicSpacing.lg),
+                  const TeacherBlueprintSection(),
                 ],
               ),
             ),

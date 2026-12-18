@@ -604,4 +604,215 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get verifiedFacultyBadge => 'যাচাইকৃত শিক্ষক';
+
+  @override
+  String get authPersonalDetails => 'ব্যক্তিগত তথ্য';
+
+  @override
+  String get authAccountDetails => 'অ্যাকাউন্টের তথ্য';
+
+  @override
+  String get authAcademicDetails => 'একাডেমিক তথ্য';
+
+  @override
+  String get authShowPassword => 'পাসওয়ার্ড দেখান';
+
+  @override
+  String get authHidePassword => 'পাসওয়ার্ড লুকান';
+
+  @override
+  String get authIdRequirements =>
+      '৫ এমবির মধ্যে স্পষ্ট JPG, PNG বা WebP ছবি বেছে নিন।';
+
+  @override
+  String get authImagePreview => 'কলেজ আইডির প্রিভিউ';
+
+  @override
+  String get authSubmitting => 'জমা দেওয়া হচ্ছে…';
+
+  @override
+  String get authTeacherRegistration => 'শিক্ষক নিবন্ধন';
+
+  @override
+  String get authTeacherId => 'শিক্ষক আইডি (ঐচ্ছিক)';
+
+  @override
+  String get authTeacherIdHint => 'খালি রাখলে স্বয়ংক্রিয়ভাবে তৈরি হবে';
+
+  @override
+  String get authOptionalPhone => 'ফোন নম্বর (ঐচ্ছিক)';
+
+  @override
+  String get authDesignation => 'পদবি';
+
+  @override
+  String get authQualification => 'যোগ্যতা (ঐচ্ছিক)';
+
+  @override
+  String get authInstitution => 'কলেজ / প্রতিষ্ঠান';
+
+  @override
+  String get authCampusBranch => 'ক্যাম্পাস শাখা';
+
+  @override
+  String get authPasswordHint => 'কমপক্ষে ৮ অক্ষর';
+
+  @override
+  String get authTeacherReceived => 'নিবন্ধন গ্রহণ করা হয়েছে';
+
+  @override
+  String get authTeacherReview =>
+      'আপনার নিবন্ধন প্রশাসকের অনুমোদনের অপেক্ষায় আছে। অ্যাকাউন্ট সক্রিয় হলে ইমেইল পাবেন।';
+
+  @override
+  String get authBackToSignIn => 'সাইন ইনে ফিরুন';
+
+  @override
+  String get authRecoveryTitle => 'পাসওয়ার্ড রিসেট';
+
+  @override
+  String get authRecoveryIntro =>
+      '৬ সংখ্যার কোড পেতে নিবন্ধিত ইমেইল দিন, তারপর নতুন পাসওয়ার্ড সেট করুন।';
+
+  @override
+  String get authRegisteredEmail => 'নিবন্ধিত ইমেইল';
+
+  @override
+  String get authResetCode => '৬ সংখ্যার রিসেট কোড';
+
+  @override
+  String get authSendCode => 'কোড পাঠান';
+
+  @override
+  String get authResendCode => 'আবার কোড পাঠান';
+
+  @override
+  String get authConfirmPassword => 'নতুন পাসওয়ার্ড নিশ্চিত করুন';
+
+  @override
+  String get authResendWait => 'আবার পাঠানো যাবে';
+
+  @override
+  String get authAutoFill => 'স্বয়ংক্রিয় পূরণ';
+
+  @override
+  String get authRememberMe => 'আমাকে মনে রাখুন';
+
+  @override
+  String get authAssignedTeacherId => 'নির্ধারিত শিক্ষক আইডি';
+
+  @override
+  String get authIdRequired => 'জমা দেওয়ার আগে কলেজ আইডির ছবি সংযুক্ত করুন।';
+
+  @override
+  String get authTeacherSubmit => 'শিক্ষক নিবন্ধন জমা দিন';
+
+  @override
+  String get campusMessagesTitle => 'ক্যাম্পাস বার্তা';
+
+  @override
+  String get campusSearchContacts => 'আইডি বা নাম দিয়ে খুঁজুন';
+
+  @override
+  String get campusNoContacts => 'কোনো যোগাযোগ পাওয়া যায়নি। অন্যভাবে খুঁজুন।';
+
+  @override
+  String get campusNoMessages => 'এখনও কোনো বার্তা নেই। একটি বার্তা লিখুন।';
+
+  @override
+  String get campusWriteMessage => 'বার্তা লিখুন';
+
+  @override
+  String get campusSendMessage => 'বার্তা পাঠান';
+
+  @override
+  String get campusMessageFailed =>
+      'বার্তা পাঠানো যায়নি। খসড়া রাখা আছে। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।';
+
+  @override
+  String get studentUpcomingWork => 'আসন্ন কাজ';
+
+  @override
+  String get studentDueLabel => 'শেষ সময়';
+
+  @override
+  String get studentSelectDate => 'তারিখ নির্বাচন করুন';
+
+  @override
+  String get studentSubmissionNotes => 'জমার নোট';
+
+  @override
+  String get studentMaxMarks => 'সর্বোচ্চ নম্বর';
+
+  @override
+  String get studentFeedbackLabel => 'মন্তব্য';
+
+  @override
+  String get studentUnreadLabel => 'অপঠিত';
+
+  @override
+  String get studentInstitutionResults => 'প্রাতিষ্ঠানিক ফলাফল';
+
+  @override
+  String get studentExternalResults => 'বোর্ডের ফলাফল';
+
+  @override
+  String get studentRecentAttendance => 'সাম্প্রতিক উপস্থিতির রেকর্ড';
+
+  @override
+  String get studentPresent => 'উপস্থিত';
+
+  @override
+  String get studentLate => 'বিলম্বিত';
+
+  @override
+  String get studentAbsent => 'অনুপস্থিত';
+
+  @override
+  String get studentExcused => 'অনুমোদিত অনুপস্থিতি';
+
+  @override
+  String get guideStudentsTitle => 'গাইড শিক্ষার্থী';
+
+  @override
+  String get guideAddStudent => 'শিক্ষার্থীর তথ্য যোগ করুন';
+
+  @override
+  String get guideRollLabel => 'কলেজ শিক্ষার্থী আইডি / রোল';
+
+  @override
+  String get guideCreateAccount => 'যাচাইকৃত শিক্ষার্থী অ্যাকাউন্টও তৈরি করুন';
+
+  @override
+  String get guideInitialPassword => 'প্রাথমিক পাসওয়ার্ড (অন্তত ৮ অক্ষর)';
+
+  @override
+  String get guidePreRegistered => 'প্রাক-নিবন্ধিত শিক্ষার্থী';
+
+  @override
+  String get guideActive => 'সক্রিয়';
+
+  @override
+  String get guideWaiting => 'অপেক্ষমাণ';
+
+  @override
+  String get guideSaveStudent => 'শিক্ষার্থী সংরক্ষণ করুন';
+
+  @override
+  String get guideRequiredFields => 'রোল, নাম ও সম্পূর্ণ কোহর্ট নির্বাচন করুন।';
+
+  @override
+  String get guideSaved =>
+      'রোল থেকে তথ্য পূরণের জন্য শিক্ষার্থীর তথ্য সংরক্ষিত হয়েছে।';
+
+  @override
+  String get guideAccountCreated =>
+      'শিক্ষার্থীর অ্যাকাউন্ট তৈরি ও যাচাই হয়েছে।';
+
+  @override
+  String get teacherReviewed => 'পর্যালোচিত জমা';
+
+  @override
+  String get academicFileRequirements =>
+      'PDF, JPG, PNG, WebP, DOCX, PPTX বা XLSX · সর্বোচ্চ ২৫ এমবি';
 }

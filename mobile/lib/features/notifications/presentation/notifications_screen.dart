@@ -76,11 +76,19 @@ class NotificationsScreen extends ConsumerWidget {
             data: (data) => data.unreadCount > 0
                 ? TextButton(
                     onPressed: () async {
-                      await ref
-                          .read(notificationsRepositoryProvider)
-                          .markAllRead();
-                      ref.invalidate(notificationsListProvider);
-                      ref.invalidate(unreadNotificationCountProvider);
+                      try {
+                        await ref
+                            .read(notificationsRepositoryProvider)
+                            .markAllRead();
+                        ref.invalidate(notificationsListProvider);
+                        ref.invalidate(unreadNotificationCountProvider);
+                      } catch (err) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(err.toString())),
+                          );
+                        }
+                      }
                     },
                     child: Text(l10n.markAllReadButton),
                   )
@@ -178,13 +186,11 @@ class NotificationsScreen extends ConsumerWidget {
                                     ),
                                   ),
                                   if (!item.isRead)
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: scheme.primary,
-                                        shape: BoxShape.circle,
-                                      ),
+                                    Icon(
+                                      Icons.mark_email_unread_outlined,
+                                      size: 18,
+                                      color: scheme.primary,
+                                      semanticLabel: l10n.studentUnreadLabel,
                                     ),
                                 ],
                               ),

@@ -45,13 +45,14 @@
       <div class="admin-header" style="gap:12px;flex-wrap:wrap;">
         <div style="display:flex;align-items:center;gap:10px;">
           <button type="button" class="mobile-nav-toggle" onclick="document.getElementById('sidebar').classList.toggle('open')">☰ Menu</button>
-          <h1 id="page-title">Dashboard Overview</h1>
+          <div class="workspace-heading"><p class="workspace-kicker" id="workspace-kicker">Administration</p><h1 id="page-title" tabindex="-1">Dashboard Overview</h1></div>
         </div>
         <form id="global-id-search-form" class="search-bar" style="flex:1;max-width:390px;">
-          <input id="global-id-search-input" type="search" placeholder="Search by Unique ID, Roll, or Name..." />
+          <input id="global-id-search-input" aria-label="Search by unique ID, roll or name" type="search" placeholder="Search by Unique ID, Roll, or Name..." />
           <button type="submit" class="btn btn-primary btn-sm">Search</button>
         </form>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" id="admin-lang-btn">বাংলা</button>
           <button type="button" class="btn btn-outline btn-sm" id="admin-theme-btn">Dark</button>
           <div id="admin-user-pill" class="user-chip"></div>
         </div>
@@ -60,7 +61,7 @@
     </main>
   </div>
 
-  <script src="/assets/saic-core.js?v=3"></script>
-  <script src="/assets/admin.js?v=9"></script>
+  <script src="/assets/saic-core.js?v=4"></script>
+  <script src="/assets/admin.js?v=10"></script>
 </body>
 </html>

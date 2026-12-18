@@ -176,6 +176,241 @@
     }
   }
 
+  function setInlineFeedback(element, message = '', tone = 'info') {
+    if (!element) return;
+    const state = ['ok', 'err', 'info'].includes(tone) ? tone : 'info';
+    element.className = 'saic-inline-feedback';
+    element.dataset.tone = state;
+    element.setAttribute('role', state === 'err' ? 'alert' : 'status');
+    element.textContent = message;
+    element.hidden = !message;
+  }
+
+  const fieldNames = {
+    subjectOfferingId: ['Subject offering', 'বিষয় ও সেকশন'],
+    dueAtUtc: ['Due date and time', 'জমার তারিখ ও সময়'],
+    studentIdNumber: ['Student ID / roll', 'শিক্ষার্থী আইডি / রোল'],
+    fullName: ['Full name', 'পূর্ণ নাম'],
+    programId: ['Program', 'প্রোগ্রাম'],
+    departmentId: ['Department', 'বিভাগ'],
+    sessionId: ['Session', 'সেশন'],
+    termId: ['Term', 'পর্ব'],
+    batchId: ['Batch', 'ব্যাচ'],
+    sectionId: ['Section', 'সেকশন'],
+    maxMarks: ['Maximum marks', 'সর্বোচ্চ নম্বর'],
+    file: ['Attachment', 'সংযুক্তি'],
+    title: ['Title', 'শিরোনাম'],
+    body: ['Content', 'বিষয়বস্তু'],
+    status: ['Status', 'অবস্থা'],
+    priority: ['Priority', 'অগ্রাধিকার'],
+    description: ['Description', 'বিবরণ'],
+    textContent: ['Submission notes', 'জমার নোট'],
+    density: ['Density / spacing', 'বিন্যাসের ঘনত্ব'],
+    defaultTab: ['Default home tab', 'ডিফল্ট হোম ট্যাব'],
+  };
+
+  const workspaceBn = {
+    'Dashboard': 'ড্যাশবোর্ড', 'Dashboard Overview': 'ড্যাশবোর্ড সংক্ষিপ্ত বিবরণ',
+    'Student Dashboard': 'শিক্ষার্থী ড্যাশবোর্ড', 'Teacher Dashboard': 'শিক্ষক ড্যাশবোর্ড',
+    'Student overview': 'শিক্ষার্থীর সংক্ষিপ্ত বিবরণ', 'Quick actions': 'দ্রুত অ্যাকশন',
+    'Students': 'শিক্ষার্থী', 'Teachers': 'শিক্ষক', 'Verifications': 'যাচাই',
+    'Classes & Guide Teachers': 'ক্লাস ও গাইড শিক্ষক', 'Academics': 'একাডেমিক',
+    'Routine': 'রুটিন', 'Class Routine': 'ক্লাস রুটিন', 'Attendance': 'উপস্থিতি',
+    'Notices': 'নোটিশ', 'Messages': 'বার্তা', 'Assignments': 'অ্যাসাইনমেন্ট',
+    'Assignments & Materials': 'অ্যাসাইনমেন্ট ও উপকরণ', 'Study Materials': 'স্টাডি উপকরণ',
+    'Exams & Results': 'পরীক্ষা ও ফলাফল', 'Results & Exams': 'ফলাফল ও পরীক্ষা',
+    'Notifications': 'বিজ্ঞপ্তি', 'My Profile': 'আমার প্রোফাইল', 'Profile': 'প্রোফাইল',
+    'My Classes': 'আমার ক্লাস', 'Take Attendance': 'উপস্থিতি নিন',
+    'Guide: Students': 'গাইড: শিক্ষার্থী', 'Teachers Directory': 'শিক্ষক তালিকা',
+    'Audit Logs': 'কার্যক্রম লগ', 'Special Settings': 'বিশেষ সেটিংস',
+    'SMTP & Settings': 'SMTP ও সেটিংস', 'Title': 'শিরোনাম', 'Status': 'অবস্থা',
+    'Subject': 'বিষয়', 'Section': 'সেকশন', 'Date': 'তারিখ', 'Name': 'নাম',
+    'Actions': 'অ্যাকশন', 'Priority': 'অগ্রাধিকার', 'File': 'ফাইল',
+    'Student': 'শিক্ষার্থী', 'Cohort': 'কোহর্ট', 'Category': 'বিভাগ',
+    'Publish New Notice': 'নতুন নোটিশ প্রকাশ', 'Recent Notices': 'সাম্প্রতিক নোটিশ',
+    'Notification Preferences': 'বিজ্ঞপ্তির পছন্দ', 'Conversation': 'কথোপকথন',
+    'Upload Study Material': 'স্টাডি উপকরণ আপলোড', 'Create New Assignment': 'নতুন অ্যাসাইনমেন্ট',
+  };
+
+  function translateWorkspace(root, lang) {
+    if (lang !== 'bn' || !root) return;
+    root.querySelectorAll('h2, h3, th, .nav-item').forEach((el) => {
+      if (el.children.length) return;
+      const translation = workspaceBn[el.textContent.trim()];
+      if (translation) el.textContent = translation;
+    });
+  }
+
+  function enhanceWorkspace(root, lang = 'en') {
+    if (!root) return;
+    const bn = lang === 'bn';
+    translateWorkspace(root, lang);
+    root.querySelectorAll('table').forEach((table) => {
+      let region = table.closest('.saic-table-region, .table-wrap');
+      if (!region) {
+        region = document.createElement('div');
+        region.className = 'saic-table-region';
+        region.setAttribute('role', 'region');
+        region.setAttribute('aria-label', table.closest('.card')?.querySelector('h3')?.textContent || (bn ? 'তথ্য তালিকা' : 'Data table'));
+        region.tabIndex = 0;
+        table.before(region);
+        region.append(table);
+      }
+      const rows = [...table.tBodies].flatMap((body) => [...body.rows]);
+      const headings = [...(table.tHead?.rows[0]?.cells || [])];
+      if (headings.length > 0 && headings.length <= 4 &&
+          !table.querySelector('input, select, textarea') &&
+          rows.every((row) => row.cells.length === headings.length)) {
+        table.dataset.mobileStack = 'true';
+        table.setAttribute('role', 'table');
+        headings.forEach((cell) => cell.setAttribute('role', 'columnheader'));
+        rows.forEach((row) => {
+          row.setAttribute('role', 'row');
+          [...row.cells].forEach((cell, index) => {
+            cell.dataset.label = headings[index].textContent.trim();
+            cell.setAttribute('role', 'cell');
+          });
+        });
+      }
+      if (rows.length < 8 || table.querySelector('input, select, textarea') || table.dataset.filterReady) return;
+      table.dataset.filterReady = 'true';
+      const tools = document.createElement('div');
+      tools.className = 'saic-table-tools';
+      const label = document.createElement('label');
+      label.className = 'saic-field';
+      const caption = document.createElement('span');
+      caption.textContent = bn ? 'তালিকায় খুঁজুন' : 'Filter this table';
+      const search = document.createElement('input');
+      search.type = 'search';
+      search.placeholder = bn ? 'লেখা লিখুন' : 'Search rows';
+      const count = document.createElement('span');
+      count.className = 'saic-table-count';
+      count.setAttribute('role', 'status');
+      label.append(caption, search);
+      tools.append(label, count);
+      region.before(tools);
+      search.addEventListener('input', () => {
+        const query = search.value.trim().toLocaleLowerCase();
+        let visible = 0;
+        rows.forEach((row) => {
+          const match = !query || row.textContent.toLocaleLowerCase().includes(query);
+          row.hidden = !match;
+          if (match) visible++;
+        });
+        count.textContent = bn ? `দেখানো হচ্ছে ${visible} / ${rows.length}` : `Showing ${visible} of ${rows.length}`;
+      });
+    });
+    root.querySelectorAll('#content > .quick-grid').forEach((grid) => {
+      if (grid.previousElementSibling?.classList.contains('workspace-section-title')) return;
+      const title = document.createElement('h2');
+      title.className = 'workspace-section-title';
+      title.textContent = bn ? 'দ্রুত অ্যাকশন' : 'Quick actions';
+      grid.before(title);
+    });
+    root.querySelectorAll('form input, form select, form textarea').forEach((field) => {
+      if (['hidden', 'checkbox', 'radio', 'submit', 'button'].includes(field.type) ||
+          field.closest('label') || (field.id && document.querySelector('label[for="' + CSS.escape(field.id) + '"]'))) return;
+      const names = fieldNames[field.name];
+      const labelText = names ? names[bn ? 1 : 0] : (field.getAttribute('placeholder') || field.getAttribute('aria-label') ||
+        (field.name || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' '));
+      if (!labelText) return;
+      const wrapper = document.createElement('label');
+      wrapper.className = 'saic-field';
+      const label = document.createElement('span');
+      label.textContent = labelText.replace(/\s*\*$/, '');
+      field.before(wrapper);
+      wrapper.append(label, field);
+    });
+    root.querySelectorAll('table input[type="checkbox"], table select').forEach((field) => {
+      if (field.getAttribute('aria-label')) return;
+      const cell = field.closest('td');
+      const row = cell?.parentElement;
+      const heading = cell && field.closest('table')?.tHead?.rows[0]?.cells[cell.cellIndex]?.textContent;
+      const rowName = row?.cells[0]?.textContent?.trim();
+      if (heading) field.setAttribute('aria-label', [rowName, heading.trim()].filter(Boolean).join(' · '));
+    });
+  }
+
+  function observeWorkspace(root, lang = 'en') {
+    if (!root) return;
+    let scheduled = false;
+    const update = () => {
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(() => {
+        scheduled = false;
+        enhanceWorkspace(root, lang);
+      });
+    };
+    enhanceWorkspace(root, lang);
+    new MutationObserver(update).observe(root, { childList: true, subtree: true });
+  }
+
+  function showWorkspaceError(root, error, retry, lang = 'en') {
+    root.replaceChildren();
+    const box = document.createElement('div');
+    setInlineFeedback(box, error?.message || String(error), 'err');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-outline btn-sm';
+    button.textContent = lang === 'bn' ? 'আবার চেষ্টা করুন' : 'Retry';
+    button.addEventListener('click', retry);
+    root.append(box, button);
+  }
+
+  async function runFormAction(form, action, { success = 'Saved successfully.', pending = 'Saving…' } = {}) {
+    if (form.dataset.busy === 'true') return false;
+    form.dataset.busy = 'true';
+    const buttons = [...form.querySelectorAll('[type="submit"], button:not([type])')];
+    const disabled = buttons.map((button) => button.disabled);
+    buttons.forEach((button) => { button.disabled = true; });
+    let feedback = form.querySelector('[data-form-feedback]');
+    if (!feedback) {
+      feedback = document.createElement('div');
+      feedback.dataset.formFeedback = 'true';
+      form.append(feedback);
+    }
+    setInlineFeedback(feedback, pending);
+    try {
+      await action();
+      setInlineFeedback(feedback, success, 'ok');
+      return true;
+    } catch (error) {
+      setInlineFeedback(feedback, error?.message || String(error), 'err');
+      return false;
+    } finally {
+      form.dataset.busy = 'false';
+      buttons.forEach((button, index) => { button.disabled = disabled[index]; });
+    }
+  }
+
+  function setupWorkspaceNavigation() {
+    const sidebar = document.getElementById('sidebar');
+    const toggle = document.querySelector('.mobile-nav-toggle');
+    if (!sidebar || !toggle) return;
+    toggle.setAttribute('aria-controls', 'sidebar');
+    const sync = () => toggle.setAttribute('aria-expanded', String(sidebar.classList.contains('open')));
+    const close = () => { sidebar.classList.remove('open'); sync(); };
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'saic-sidebar-close';
+    closeButton.textContent = 'Close menu';
+    closeButton.addEventListener('click', () => { close(); toggle.focus(); });
+    sidebar.querySelector('.brand-title')?.after(closeButton);
+    new MutationObserver(() => {
+      sync();
+      if (sidebar.classList.contains('open')) closeButton.focus();
+    }).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('click', (event) => {
+      if (sidebar.classList.contains('open') && !sidebar.contains(event.target) && !toggle.contains(event.target)) close();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && sidebar.classList.contains('open')) { close(); toggle.focus(); }
+    });
+    window.matchMedia('(min-width: 961px)').addEventListener('change', (event) => { if (event.matches) close(); });
+    sync();
+  }
+
   function renderSubPage({
     titleEl,
     contentEl,
@@ -204,7 +439,10 @@
     document.getElementById('saic-subpage-back')?.addEventListener('click', () => {
       if (typeof onBack === 'function') onBack();
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({
+      top: 0,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
   }
 
   function closeModal() {
@@ -337,8 +575,10 @@
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', checkMaintenanceMode);
+    document.addEventListener('DOMContentLoaded', setupWorkspaceNavigation);
   } else {
     checkMaintenanceMode();
+    setupWorkspaceNavigation();
   }
 
   global.SaicCore = Object.freeze({
@@ -353,6 +593,12 @@
     apiFetch,
     applyTheme,
     bindThemeToggle,
+    setInlineFeedback,
+    translateWorkspace,
+    enhanceWorkspace,
+    observeWorkspace,
+    showWorkspaceError,
+    runFormAction,
     verifyPlatformBiometric,
     renderSubPage,
     openModal,

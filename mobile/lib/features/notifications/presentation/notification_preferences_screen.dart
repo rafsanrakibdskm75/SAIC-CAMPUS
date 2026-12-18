@@ -64,9 +64,15 @@ class _NotificationPreferencesScreenState
         _saving = false;
       });
       ref.invalidate(notificationPreferencesProvider);
-    } catch (_) {
+    } catch (err) {
       if (!mounted) return;
-      setState(() => _saving = false);
+      setState(() {
+        _draft = current;
+        _saving = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err.toString())),
+      );
     }
   }
 

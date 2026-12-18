@@ -10,6 +10,7 @@ import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_lazy_list.dart';
 import '../../../core/widgets/saic_states.dart';
+import '../../../core/widgets/saic_form_section.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../authentication/application/auth_controller.dart';
@@ -33,8 +34,15 @@ class StudyMaterialsScreen extends ConsumerStatefulWidget {
 class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
   String? _selectedOfferingId;
   String? _statusMessage;
+  bool _statusError = false;
+  final Set<String> _downloading = {};
 
   Future<void> _requestDownload(StudyMaterialDto item) async {
+    if (_downloading.contains(item.id)) return;
+    setState(() {
+      _downloading.add(item.id);
+      _statusMessage = null;
+    });
     try {
       final result = await ref
           .read(academicModulesRepositoryProvider)
@@ -45,12 +53,16 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
       final filename = (result['filename'] as String?) ?? item.originalFilename;
       setState(() {
         _statusMessage = filename;
+        _statusError = false;
       });
     } catch (err) {
       if (!mounted) return;
       setState(() {
         _statusMessage = err.toString();
+        _statusError = true;
       });
+    } finally {
+      if (mounted) setState(() => _downloading.remove(item.id));
     }
   }
 
@@ -87,11 +99,9 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
 
               final headerWidgets = <Widget>[
                 if (_statusMessage != null) ...[
-                  SaicSurfaceCard(
-                    child: Text(
-                      _statusMessage!,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                  SaicInlineFeedback(
+                    message: _statusMessage!,
+                    tone: _statusError ? SaicTone.danger : SaicTone.info,
                   ),
                   const SizedBox(height: SaicSpacing.sm),
                 ],
@@ -217,78 +227,24 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const SaicIconBadge(
-                                    icon: Icons.description_outlined,
-                                    size: 40,
-                                    iconSize: 20,
-                                  ),
-                                  const SizedBox(width: SaicSpacing.sm),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                mat.title,
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .titleSmall
-                                                    ?.copyWith(
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
-                                              ),
-                                            ),
-                                            const SizedBox(
-                                              width: SaicSpacing.xs,
-                                            ),
-                                            SaicStatusChip(
-                                              label: mat.subjectCode,
-                                              tone: SaicTone.info,
-                                            ),
-                                          ],
-                                        ),
-                                        if (mat.description != null &&
-                                            mat.description!.isNotEmpty) ...[
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            mat.description!,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall,
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                              SaicDetailHeading(
+                                icon: Icons.description_outlined,
+                                title: mat.title,
+                                subtitle: mat.description,
+                                trailing: SaicStatusChip(label: mat.subjectCode, tone: SaicTone.info),
                               ),
                               const SizedBox(height: SaicSpacing.xs),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${mat.originalFilename} • ${(mat.sizeBytes / 1024).ceil()} KB',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall,
-                                    ),
-                                  ),
-                                  const SizedBox(width: SaicSpacing.xs),
-                                  OutlinedButton.icon(
-                                    onPressed: () => _requestDownload(mat),
-                                    icon: const Icon(Icons.download, size: 16),
-                                    label: Text(l10n.downloadMaterialButton),
-                                  ),
-                                ],
+                              Text(
+                                '${mat.originalFilename} • ${(mat.sizeBytes / 1024).ceil()} KB',
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: OutlinedButton.icon(
+                                  onPressed: _downloading.contains(mat.id) ? null : () => _requestDownload(mat),
+                                  icon: const Icon(Icons.download, size: 16),
+                                  label: Text(l10n.downloadMaterialButton),
+                                ),
                               ),
                             ],
                           ),

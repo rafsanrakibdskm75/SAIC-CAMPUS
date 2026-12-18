@@ -14,6 +14,7 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/security/biometric_auth_service.dart';
 import '../../../core/storage/secure_token_storage.dart';
 import '../../../core/widgets/saic_brand_logo.dart';
+import '../../../core/widgets/saic_form_section.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../app/theme/saic_tokens.dart';
 import '../application/auth_controller.dart';
@@ -386,8 +387,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                         ),
                                         suffixIcon: IconButton(
                                           tooltip: _showPassword
-                                              ? 'Hide password'
-                                              : 'Show password',
+                                              ? l10n.authHidePassword
+                                              : l10n.authShowPassword,
                                           onPressed: () => setState(
                                           () => _showPassword = !_showPassword,
                                           ),
@@ -401,22 +402,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     ),
                                     if (authState.errorMessage != null) ...[
                                       const SizedBox(height: 14),
-                                      Container(
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .errorContainer,
-                                        borderRadius: BorderRadius.circular(12),
-                                        ),
-                                        child: Text(
-                                          authState.errorMessage!,
-                                          style: TextStyle(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onErrorContainer,
-                                          ),
-                                        ),
+                                      SaicInlineFeedback(
+                                        message: authState.errorMessage!,
+                                        tone: SaicTone.danger,
                                       ),
                                     ],
                                     if (_bioError != null) ...[
@@ -431,26 +419,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                         ),
                                       ),
                                     ],
-                                    Row(
+                                    Wrap(
+                                      alignment: WrapAlignment.spaceBetween,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      spacing: 8,
+                                      runSpacing: 4,
                                       children: [
-                                        SizedBox(
-                                          width: 24,
-                                          height: 24,
-                                          child: Checkbox(
-                                            value: _rememberMe,
-                                            materialTapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                            onChanged: (v) => setState(
-                                              () => _rememberMe = v ?? true,
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            SizedBox(
+                                              width: 24,
+                                              height: 24,
+                                              child: Checkbox(
+                                                value: _rememberMe,
+                                                materialTapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                                onChanged: (v) => setState(
+                                                  () => _rememberMe = v ?? true,
+                                                ),
+                                              ),
                                             ),
-                                          ),
+                                            const SizedBox(width: 6),
+                                            Flexible(
+                                              child: Text(
+                                                l10n.authRememberMe,
+                                                style: const TextStyle(fontSize: 12.5),
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                        const SizedBox(width: 6),
-                                        const Text(
-                                          'Remember me',
-                                          style: TextStyle(fontSize: 12.5),
-                                        ),
-                                        const Spacer(),
                                         if (_savedBio != null)
                                           TextButton.icon(
                                             style: TextButton.styleFrom(

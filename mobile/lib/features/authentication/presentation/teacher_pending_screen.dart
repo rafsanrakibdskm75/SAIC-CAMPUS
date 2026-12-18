@@ -4,9 +4,13 @@ import '../../../l10n/app_localizations.dart';
 import '../../authentication/application/auth_controller.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
+import '../../../core/widgets/saic_form_section.dart';
+import 'auth_form_widgets.dart';
+import '../../../app/theme/saic_tokens.dart';
 
 /// Shown to a teacher whose account is not yet VERIFIED — for example, a
 /// teacher whose invitation link has not been accepted yet (INCOMPLETE status).
@@ -33,9 +37,7 @@ class TeacherPendingScreen extends ConsumerWidget {
         ],
       ),
       body: SaicLayeredBody(
-        child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+        child: AuthFormLayout(
           child: SaicStaggeredEntrance(
             index: 0,
             child: SaicSurfaceCard(
@@ -54,9 +56,8 @@ class TeacherPendingScreen extends ConsumerWidget {
                   const SizedBox(height: 18),
                   Text(
                     l10n.teacherPendingTitle,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: Theme.of(context).textTheme.headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 10),
@@ -76,12 +77,9 @@ class TeacherPendingScreen extends ConsumerWidget {
                   ],
                   if (authState.errorMessage != null) ...[
                     const SizedBox(height: 10),
-                    Text(
-                      authState.errorMessage!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                      textAlign: TextAlign.center,
+                    SaicInlineFeedback(
+                      message: authState.errorMessage!,
+                      tone: SaicTone.danger,
                     ),
                   ],
                 ],
@@ -89,7 +87,6 @@ class TeacherPendingScreen extends ConsumerWidget {
             ),
           ),
         ),
-      )
       ),
     );
   }

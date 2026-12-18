@@ -89,11 +89,13 @@ class SaicSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Row(
+    final heading = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
           width: 4,
           height: 18,
+          margin: const EdgeInsets.only(top: SaicSpacing.xxs),
           decoration: BoxDecoration(
             color: scheme.primary,
             borderRadius: BorderRadius.circular(SaicRadius.pill),
@@ -105,72 +107,58 @@ class SaicSectionHeader extends StatelessWidget {
             header: true,
             child: Text(
               title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.2,
-              ),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.2),
             ),
           ),
         ),
-        if (actionLabel != null && onAction != null)
-          pillAction
-              ? Material(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(SaicRadius.pill),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: onAction,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            actionLabel!,
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(
-                                  color: scheme.onPrimaryContainer,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 14,
-                            color: scheme.onPrimaryContainer,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                )
-              : TextButton(
-                  onPressed: onAction,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        actionLabel!,
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: scheme.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 15,
-                        color: scheme.primary,
-                      ),
-                    ],
+      ],
+    );
+    if (actionLabel == null || onAction == null) return heading;
+    final action = pillAction
+        ? Material(
+            color: scheme.primaryContainer,
+            borderRadius: BorderRadius.circular(SaicRadius.pill),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onAction,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: SaicSpacing.sm,
+                  vertical: SaicSpacing.xs,
+                ),
+                child: Text(
+                  actionLabel!,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: scheme.onPrimaryContainer,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-      ],
+              ),
+            ),
+          )
+        : TextButton(onPressed: onAction, child: Text(actionLabel!));
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        if (constraints.maxWidth < 380 * scale) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              heading,
+              const SizedBox(height: SaicSpacing.xs),
+              action,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: heading),
+            const SizedBox(width: SaicSpacing.sm),
+            Flexible(child: action),
+          ],
+        );
+      },
     );
   }
 }
@@ -207,8 +195,6 @@ class SaicStatusChip extends StatelessWidget {
           Flexible(
             child: Text(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: colors.foreground,
                 fontWeight: FontWeight.w600,
@@ -217,6 +203,67 @@ class SaicStatusChip extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A detail heading that moves its trailing content below long titles.
+class SaicDetailHeading extends StatelessWidget {
+  const SaicDetailHeading({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.tone,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final SaicTone? tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        if (subtitle != null)
+          Text(subtitle!, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final stacked = constraints.maxWidth < 340 * scale;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SaicIconBadge(icon: icon, size: 40, iconSize: 20, tone: tone),
+                const SizedBox(width: SaicSpacing.sm),
+                Expanded(child: text),
+                if (trailing != null && !stacked) ...[
+                  const SizedBox(width: SaicSpacing.xs),
+                  Flexible(child: trailing!),
+                ],
+              ],
+            ),
+            if (trailing != null && stacked) ...[
+              const SizedBox(height: SaicSpacing.xs),
+              trailing!,
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -394,11 +441,7 @@ class SaicHeroIdentityCard extends StatelessWidget {
                           child: Row(
                             children: [
                               if (leftIcon != null) ...[
-                                Icon(
-                                  leftIcon,
-                                  size: 20,
-                                  color: scheme.primary,
-                                ),
+                                Icon(leftIcon, size: 20, color: scheme.primary),
                                 const SizedBox(width: SaicSpacing.xs),
                               ],
                               Expanded(
@@ -521,51 +564,58 @@ class SaicQuickActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          label,
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.w700, height: 1.15),
+        ),
+        if (subtitle != null && subtitle!.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle!,
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ],
+    );
     return SaicSurfaceCard(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(
         horizontal: SaicSpacing.sm,
         vertical: SaicSpacing.sm,
       ),
-      child: Row(
-        children: [
-          SaicIconBadge(icon: icon, size: 42, iconSize: 21),
-          const SizedBox(width: SaicSpacing.sm),
-          Expanded(
-            child: Column(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          if (constraints.maxWidth < 210 * scale) {
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    height: 1.15,
-                  ),
-                ),
-                if (subtitle != null && subtitle!.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+                SaicIconBadge(icon: icon, size: 42, iconSize: 21),
+                const SizedBox(height: SaicSpacing.xs),
+                text,
               ],
-            ),
-          ),
-          const SizedBox(width: 4),
-          Icon(
-            Icons.chevron_right_rounded,
-            size: 18,
-            color: scheme.onSurfaceVariant,
-          ),
-        ],
+            );
+          }
+          return Row(
+            children: [
+              SaicIconBadge(icon: icon, size: 42, iconSize: 21),
+              const SizedBox(width: SaicSpacing.sm),
+              Expanded(child: text),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
+          );
+        },
       ),
     );
   }

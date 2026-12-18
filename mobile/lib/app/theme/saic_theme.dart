@@ -81,6 +81,14 @@ abstract final class SaicTheme {
             width: 1.5,
           ),
         ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(SaicRadius.md),
+          borderSide: const BorderSide(color: Color(0xFFB3261E)),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(SaicRadius.md),
+          borderSide: const BorderSide(color: Color(0xFFB3261E), width: 1.5),
+        ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: SaicSpacing.md,
           vertical: SaicSpacing.md,
@@ -232,6 +240,14 @@ abstract final class SaicTheme {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(SaicRadius.md),
           borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(SaicRadius.md),
+          borderSide: BorderSide(color: colorScheme.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(SaicRadius.md),
+          borderSide: BorderSide(color: colorScheme.error, width: 1.5),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: SaicSpacing.md,

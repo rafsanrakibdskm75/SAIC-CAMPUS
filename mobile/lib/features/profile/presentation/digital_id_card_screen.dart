@@ -488,8 +488,10 @@ class _IdRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: SaicSpacing.xs,
+        runSpacing: SaicSpacing.xxs,
         children: [
           Text(
             label,

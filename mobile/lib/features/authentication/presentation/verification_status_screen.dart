@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/auth_controller.dart';
 import 'college_id_picker.dart';
+import 'auth_form_widgets.dart';
+import '../../../core/widgets/saic_form_section.dart';
 import '../../../app/theme/saic_tokens.dart';
 import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/widgets/saic_app_bar.dart';
@@ -105,9 +107,7 @@ class _VerificationStatusScreenState
         ],
       ),
       body: SaicLayeredBody(
-        child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+        child: AuthFormLayout(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -164,29 +164,23 @@ class _VerificationStatusScreenState
                   ),
                 ),
                 const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: _pickReplacement,
-                  icon: const Icon(Icons.upload_file),
-                  label: Text(l10n.attachCollegeIdButton),
+                AuthCollegeIdField(
+                  file: _replacementFile,
+                  onPick: _pickReplacement,
+                  busy: authState.isBusy,
                 ),
-                if (_replacementFile != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      '${l10n.collegeIdAttachedLabel}: ${_replacementFile!.filename}',
-                    ),
-                  ),
                 const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: authState.isBusy ? null : _resubmit,
-                  child: Text(l10n.resubmitButton),
+                AuthSubmitButton(
+                  busy: authState.isBusy,
+                  onPressed: _resubmit,
+                  label: l10n.resubmitButton,
                 ),
               ],
               if (_pickerError != null || authState.errorMessage != null) ...[
                 const SizedBox(height: 10),
-                Text(
-                  _pickerError ?? authState.errorMessage!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                SaicInlineFeedback(
+                  message: _pickerError ?? authState.errorMessage!,
+                  tone: SaicTone.danger,
                 ),
               ],
               const SizedBox(height: 12),
@@ -201,7 +195,6 @@ class _VerificationStatusScreenState
             ],
           ),
         ),
-      )
       ),
     );
   }

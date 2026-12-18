@@ -9,6 +9,10 @@ import '../../../l10n/app_localizations.dart';
 import '../application/auth_controller.dart';
 import '../data/auth_repository.dart';
 import 'college_id_picker.dart';
+import 'auth_form_widgets.dart';
+import '../../../core/widgets/saic_cards.dart';
+import '../../../core/widgets/saic_form_section.dart';
+import '../../../core/widgets/saic_states.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 
 class StudentRegistrationScreen extends ConsumerStatefulWidget {
@@ -283,7 +287,6 @@ class _StudentRegistrationScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final successColors = SaicSemanticColors.resolve(context, SaicTone.success);
     final authState = ref.watch(authControllerProvider);
     final catalog = _catalog;
 
@@ -296,34 +299,41 @@ class _StudentRegistrationScreenState
         ),
       ),
       body: SaicLayeredBody(
-        child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+        child: AuthFormLayout(
           child: catalog == null
               ? _loadError != null
-                    ? Text(_loadError!)
-                    : const Center(child: CircularProgressIndicator())
+                    ? SaicErrorState(
+                        message: _loadError!,
+                        retryLabel: l10n.retryButton,
+                        onRetry: () {
+                          setState(() => _loadError = null);
+                          _loadCatalog();
+                        },
+                      )
+                    : const SaicLoadingView()
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     TextFormField(
                       initialValue: catalog.institutionName,
                       readOnly: true,
-                      decoration: const InputDecoration(
-                        labelText: 'College / Institution',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: l10n.authInstitution,
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 10),
                     if (catalog.branches.isNotEmpty) ...[
                       _buildSelector(
-                        label: 'Campus Branch',
+                        label: l10n.authCampusBranch,
                         value: _branchId,
                         items: catalog.branches,
                         onChanged: (next) => setState(() => _branchId = next),
                       ),
                       const SizedBox(height: 10),
                     ],
+                    SaicSectionHeader(title: l10n.authPersonalDetails),
+                    const SizedBox(height: SaicSpacing.sm),
                     TextField(
                       controller: _fullNameController,
                       decoration: InputDecoration(
@@ -350,65 +360,66 @@ class _StudentRegistrationScreenState
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _studentIdController,
-                            onSubmitted: (_) => _lookupStudentId(),
-                            decoration: InputDecoration(
-                              labelText: l10n.studentIdLabel,
-                              border: const OutlineInputBorder(),
-                            ),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final field = TextField(
+                          controller: _studentIdController,
+                          onSubmitted: (_) {
+                            if (!_isLookingUp) _lookupStudentId();
+                          },
+                          decoration: InputDecoration(
+                            labelText: l10n.studentIdLabel,
+                            border: const OutlineInputBorder(),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton(
+                        );
+                        final action = OutlinedButton(
                           onPressed: _isLookingUp ? null : _lookupStudentId,
-                          child: Text(_isLookingUp ? '...' : 'Auto-Fill'),
-                        ),
-                      ],
+                          child: Text(_isLookingUp ? '…' : l10n.authAutoFill),
+                        );
+                        if (constraints.maxWidth <
+                            420 *
+                                MediaQuery.textScalerOf(context).scale(14) /
+                                14) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              field,
+                              const SizedBox(height: SaicSpacing.xs),
+                              action,
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: field),
+                            const SizedBox(width: SaicSpacing.xs),
+                            action,
+                          ],
+                        );
+                      },
                     ),
                     if (_lookupMessage != null) ...[
                       const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: _lookupError
-                              ? Theme.of(context).colorScheme.errorContainer
-                              : _isPreRegistered
-                                ? successColors.background
-                                : Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          _lookupMessage!,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: _lookupError
-                                ? Theme.of(context).colorScheme.error
-                                : _isPreRegistered
-                                  ? successColors.foreground
-                                : null,
-                          ),
-                        ),
+                      SaicInlineFeedback(
+                        message: _lookupMessage!,
+                        tone: _lookupError
+                            ? SaicTone.danger
+                            : _isPreRegistered
+                            ? SaicTone.success
+                            : SaicTone.info,
                       ),
                     ],
                     const SizedBox(height: 10),
-                    TextField(
+                    SaicSectionHeader(title: l10n.authAccountDetails),
+                    const SizedBox(height: SaicSpacing.sm),
+                    AuthPasswordField(
                       controller: _passwordController,
-                      obscureText: true,
-                      decoration: InputDecoration(
-                        labelText: l10n.passwordLabel,
-                        border: const OutlineInputBorder(),
-                      ),
+                      label: l10n.passwordLabel,
                     ),
-                      PasswordStrengthIndicator(
-                        controller: _passwordController,
-                      ),
+                    PasswordStrengthIndicator(controller: _passwordController),
                     const SizedBox(height: 12),
+                    SaicSectionHeader(title: l10n.authAcademicDetails),
+                    const SizedBox(height: SaicSpacing.sm),
                     _buildSelector(
                       label: l10n.programLabel,
                       value: _programId,
@@ -444,8 +455,7 @@ class _StudentRegistrationScreenState
                       items: catalog.departments
                           .where(
                             (d) =>
-                                  _programId == null ||
-                                  d.programId == _programId,
+                                _programId == null || d.programId == _programId,
                           )
                           .toList(),
                       onChanged: (next) {
@@ -502,8 +512,7 @@ class _StudentRegistrationScreenState
                       items: catalog.terms
                           .where(
                             (t) =>
-                                  _sessionId == null ||
-                                  t.sessionId == _sessionId,
+                                _sessionId == null || t.sessionId == _sessionId,
                           )
                           .toList(),
                       onChanged: (next) => setState(() => _termId = next),
@@ -543,41 +552,31 @@ class _StudentRegistrationScreenState
                       onChanged: (next) => setState(() => _sectionId = next),
                     ),
                     const SizedBox(height: 14),
-                    Text(
-                      l10n.collegeIdSectionTitle,
-                      style: Theme.of(context).textTheme.titleSmall,
+                    SaicSectionHeader(title: l10n.collegeIdSectionTitle),
+                    const SizedBox(height: SaicSpacing.sm),
+                    AuthCollegeIdField(
+                      file: _collegeIdFile,
+                      onPick: _attachCollegeId,
+                      busy: authState.isBusy,
+                      showRequiredError:
+                          _validationError != null && !_isPreRegistered,
                     ),
-                    const SizedBox(height: 6),
-                    OutlinedButton.icon(
-                      onPressed: _attachCollegeId,
-                      icon: const Icon(Icons.upload_file),
-                      label: Text(l10n.attachCollegeIdButton),
-                    ),
-                    if (_collegeIdFile != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          '${l10n.collegeIdAttachedLabel}: ${_collegeIdFile!.filename}',
-                        ),
-                      ),
                     if (_validationError != null ||
                         authState.errorMessage != null) ...[
                       const SizedBox(height: 10),
-                      Text(
-                        _validationError ?? authState.errorMessage!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
+                      SaicInlineFeedback(
+                        message: _validationError ?? authState.errorMessage!,
+                        tone: SaicTone.danger,
                       ),
                     ],
                     const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: authState.isBusy ? null : _submit,
-                      child: Text(l10n.submitRegistrationButton),
+                    AuthSubmitButton(
+                      busy: authState.isBusy,
+                      onPressed: _submit,
+                      label: l10n.submitRegistrationButton,
                     ),
                   ],
                 ),
-        ),
         ),
       ),
     );

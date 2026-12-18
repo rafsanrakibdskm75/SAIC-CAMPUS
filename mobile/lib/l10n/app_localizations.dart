@@ -1231,6 +1231,414 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Verified Faculty'**
   String get verifiedFacultyBadge;
+
+  /// No description provided for @authPersonalDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal details'**
+  String get authPersonalDetails;
+
+  /// No description provided for @authAccountDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Account details'**
+  String get authAccountDetails;
+
+  /// No description provided for @authAcademicDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Academic details'**
+  String get authAcademicDetails;
+
+  /// No description provided for @authShowPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get authShowPassword;
+
+  /// No description provided for @authHidePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get authHidePassword;
+
+  /// No description provided for @authIdRequirements.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a clear JPG, PNG or WebP image up to 5 MB.'**
+  String get authIdRequirements;
+
+  /// No description provided for @authImagePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'College ID preview'**
+  String get authImagePreview;
+
+  /// No description provided for @authSubmitting.
+  ///
+  /// In en, this message translates to:
+  /// **'Submitting…'**
+  String get authSubmitting;
+
+  /// No description provided for @authTeacherRegistration.
+  ///
+  /// In en, this message translates to:
+  /// **'Teacher registration'**
+  String get authTeacherRegistration;
+
+  /// No description provided for @authTeacherId.
+  ///
+  /// In en, this message translates to:
+  /// **'Unique Teacher ID (optional)'**
+  String get authTeacherId;
+
+  /// No description provided for @authTeacherIdHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Generated if left blank'**
+  String get authTeacherIdHint;
+
+  /// No description provided for @authOptionalPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number (optional)'**
+  String get authOptionalPhone;
+
+  /// No description provided for @authDesignation.
+  ///
+  /// In en, this message translates to:
+  /// **'Designation'**
+  String get authDesignation;
+
+  /// No description provided for @authQualification.
+  ///
+  /// In en, this message translates to:
+  /// **'Qualification (optional)'**
+  String get authQualification;
+
+  /// No description provided for @authInstitution.
+  ///
+  /// In en, this message translates to:
+  /// **'College / Institution'**
+  String get authInstitution;
+
+  /// No description provided for @authCampusBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Campus branch'**
+  String get authCampusBranch;
+
+  /// No description provided for @authPasswordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'At least 8 characters'**
+  String get authPasswordHint;
+
+  /// No description provided for @authTeacherReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Registration received'**
+  String get authTeacherReceived;
+
+  /// No description provided for @authTeacherReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Your registration is awaiting admin confirmation. You will receive an email when your account is active.'**
+  String get authTeacherReview;
+
+  /// No description provided for @authBackToSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to sign in'**
+  String get authBackToSignIn;
+
+  /// No description provided for @authRecoveryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset password'**
+  String get authRecoveryTitle;
+
+  /// No description provided for @authRecoveryIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your registered email to receive a 6-digit code, then set a new password.'**
+  String get authRecoveryIntro;
+
+  /// No description provided for @authRegisteredEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Registered email'**
+  String get authRegisteredEmail;
+
+  /// No description provided for @authResetCode.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit reset code'**
+  String get authResetCode;
+
+  /// No description provided for @authSendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send code'**
+  String get authSendCode;
+
+  /// No description provided for @authResendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend code'**
+  String get authResendCode;
+
+  /// No description provided for @authConfirmPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm new password'**
+  String get authConfirmPassword;
+
+  /// No description provided for @authResendWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend available in'**
+  String get authResendWait;
+
+  /// No description provided for @authAutoFill.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-fill'**
+  String get authAutoFill;
+
+  /// No description provided for @authRememberMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember me'**
+  String get authRememberMe;
+
+  /// No description provided for @authAssignedTeacherId.
+  ///
+  /// In en, this message translates to:
+  /// **'Assigned teacher ID'**
+  String get authAssignedTeacherId;
+
+  /// No description provided for @authIdRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach a College ID image before submitting.'**
+  String get authIdRequired;
+
+  /// No description provided for @authTeacherSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit teacher registration'**
+  String get authTeacherSubmit;
+
+  /// No description provided for @campusMessagesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Campus messages'**
+  String get campusMessagesTitle;
+
+  /// No description provided for @campusSearchContacts.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by ID or name'**
+  String get campusSearchContacts;
+
+  /// No description provided for @campusNoContacts.
+  ///
+  /// In en, this message translates to:
+  /// **'No contacts found. Try another search.'**
+  String get campusNoContacts;
+
+  /// No description provided for @campusNoMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet. Write a message to start.'**
+  String get campusNoMessages;
+
+  /// No description provided for @campusWriteMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Write a message'**
+  String get campusWriteMessage;
+
+  /// No description provided for @campusSendMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Send message'**
+  String get campusSendMessage;
+
+  /// No description provided for @campusMessageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Message could not be sent. Your draft is preserved. Check your connection and retry.'**
+  String get campusMessageFailed;
+
+  /// No description provided for @studentUpcomingWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming work'**
+  String get studentUpcomingWork;
+
+  /// No description provided for @studentDueLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Due'**
+  String get studentDueLabel;
+
+  /// No description provided for @studentSelectDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Select date'**
+  String get studentSelectDate;
+
+  /// No description provided for @studentSubmissionNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Submission notes'**
+  String get studentSubmissionNotes;
+
+  /// No description provided for @studentMaxMarks.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum marks'**
+  String get studentMaxMarks;
+
+  /// No description provided for @studentFeedbackLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Feedback'**
+  String get studentFeedbackLabel;
+
+  /// No description provided for @studentUnreadLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread'**
+  String get studentUnreadLabel;
+
+  /// No description provided for @studentInstitutionResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Institutional results'**
+  String get studentInstitutionResults;
+
+  /// No description provided for @studentExternalResults.
+  ///
+  /// In en, this message translates to:
+  /// **'External board result'**
+  String get studentExternalResults;
+
+  /// No description provided for @studentRecentAttendance.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent attendance records'**
+  String get studentRecentAttendance;
+
+  /// No description provided for @studentPresent.
+  ///
+  /// In en, this message translates to:
+  /// **'Present'**
+  String get studentPresent;
+
+  /// No description provided for @studentLate.
+  ///
+  /// In en, this message translates to:
+  /// **'Late'**
+  String get studentLate;
+
+  /// No description provided for @studentAbsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Absent'**
+  String get studentAbsent;
+
+  /// No description provided for @studentExcused.
+  ///
+  /// In en, this message translates to:
+  /// **'Excused'**
+  String get studentExcused;
+
+  /// No description provided for @guideStudentsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Guide students'**
+  String get guideStudentsTitle;
+
+  /// No description provided for @guideAddStudent.
+  ///
+  /// In en, this message translates to:
+  /// **'Add student information'**
+  String get guideAddStudent;
+
+  /// No description provided for @guideRollLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'College student ID / roll'**
+  String get guideRollLabel;
+
+  /// No description provided for @guideCreateAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Also create a verified student account'**
+  String get guideCreateAccount;
+
+  /// No description provided for @guideInitialPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Initial password (minimum 8 characters)'**
+  String get guideInitialPassword;
+
+  /// No description provided for @guidePreRegistered.
+  ///
+  /// In en, this message translates to:
+  /// **'Pre-registered students'**
+  String get guidePreRegistered;
+
+  /// No description provided for @guideActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get guideActive;
+
+  /// No description provided for @guideWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get guideWaiting;
+
+  /// No description provided for @guideSaveStudent.
+  ///
+  /// In en, this message translates to:
+  /// **'Save student'**
+  String get guideSaveStudent;
+
+  /// No description provided for @guideRequiredFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the roll, name and a complete cohort.'**
+  String get guideRequiredFields;
+
+  /// No description provided for @guideSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Student record saved for roll auto-fill.'**
+  String get guideSaved;
+
+  /// No description provided for @guideAccountCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Student account created and verified.'**
+  String get guideAccountCreated;
+
+  /// No description provided for @teacherReviewed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviewed submissions'**
+  String get teacherReviewed;
+
+  /// No description provided for @academicFileRequirements.
+  ///
+  /// In en, this message translates to:
+  /// **'PDF, JPG, PNG, WebP, DOCX, PPTX or XLSX · up to 25 MB'**
+  String get academicFileRequirements;
 }
 
 class _AppLocalizationsDelegate

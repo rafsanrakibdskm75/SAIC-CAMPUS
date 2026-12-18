@@ -11,6 +11,8 @@ const userPill = document.getElementById('user-pill');
 let currentUser = null;
 let isTeacher = false;
 let currentLang = localStorage.getItem('saic_lang') || 'en';
+document.documentElement.lang = currentLang;
+SaicCore.observeWorkspace(content, currentLang);
 
 const BN_TABS = {
   overview: 'ড্যাশবোর্ড',
@@ -114,6 +116,8 @@ const views = {
     const acad = verified ? await api('students/me/academic').catch(() => null) : null;
 
     content.innerHTML = `
+      <section class="portal-overview-section" aria-labelledby="portal-actions-title">
+        <h2 id="portal-actions-title">${currentLang === 'bn' ? 'দ্রুত অ্যাকশন' : 'Quick actions'}</h2>
       <div class="quick-grid">
         <button type="button" class="quick-tile" onclick="loadTab('routine')">
           <span class="quick-tile-title">Class Routine →</span>
@@ -132,7 +136,10 @@ const views = {
           <span class="quick-tile-sub">Chat with teachers &amp; admin</span>
         </button>
       </div>
-      <div class="grid-3" style="margin-bottom:18px;">
+      </section>
+      <section class="portal-overview-section" aria-labelledby="portal-status-title">
+        <h2 id="portal-status-title">${currentLang === 'bn' ? 'শিক্ষার্থীর সংক্ষিপ্ত বিবরণ' : 'Student overview'}</h2>
+      <div class="grid-3">
         <div class="card"><p class="stat-lbl">Verification Status</p><p class="stat-val" style="font-size:18px;">${esc(currentUser.accountStatus)}</p></div>
         <div class="card"><p class="stat-lbl">Student ID</p><p class="stat-val" style="font-size:18px;">${esc(verif?.verifiedStudentIdNumber || verif?.studentIdNumber || '-')}</p></div>
         <div class="card"><p class="stat-lbl">Department / Section</p><p class="stat-val" style="font-size:18px;">${acad ? `${esc(acad.department_code)} · ${esc(acad.section_code)}` : 'Pending'}</p></div>
@@ -156,7 +163,8 @@ const views = {
               <h3>Academic Profile</h3>
               <p><strong>Program:</strong> ${esc(acad?.program_name)} &nbsp;|&nbsp; <strong>Department:</strong> ${esc(acad?.department_name)} &nbsp;|&nbsp; <strong>Session:</strong> ${esc(acad?.session_code)} &nbsp;|&nbsp; <strong>Batch:</strong> ${esc(acad?.batch_code)} &nbsp;|&nbsp; <strong>Section:</strong> ${esc(acad?.section_code)}</p>
             </div>`
-      }`;
+      }
+      </section>`;
 
     const rf = document.getElementById('resubmit-form');
     if (rf) {
@@ -398,9 +406,9 @@ const views = {
           <div class="card"><p class="stat-lbl">Present / Late</p><p class="stat-val">${present}</p></div>
           <div class="card"><p class="stat-lbl">Attendance Rate</p><p class="stat-val">${pct}%</p></div>
         </div>
-        <div class="card"><table><thead><tr><th>Date</th><th>Subject</th><th>Status</th><th>Remarks</th></tr></thead><tbody>
+        <div class="card"><div class="saic-table-region" role="region" aria-label="Attendance records" tabindex="0"><table><thead><tr><th>Date</th><th>Subject</th><th>Status</th><th>Remarks</th></tr></thead><tbody>
           ${data.records.map((r) => `<tr><td>${esc(r.session_date)}</td><td>${esc(r.subject_code)} ${esc(r.subject_name)}</td><td><span class="badge ${r.status === 'PRESENT' ? 'badge-ok' : r.status === 'ABSENT' ? 'badge-err' : 'badge-warn'}">${esc(r.status)}</span></td><td>${esc(r.remarks || '-')}</td></tr>`).join('') || '<tr><td colspan="4">No attendance records yet</td></tr>'}
-        </tbody></table></div>`;
+        </tbody></table></div></div>`;
       return;
     }
 
@@ -409,25 +417,47 @@ const views = {
       <div class="card">
         <h3>Record Class Attendance</h3>
         <div class="form-row">
-          <select id="att-offering">${classes.items.map((c) => `<option value="${c.subject_offering_id}" data-sec="${c.section_id}">${esc(c.subject_code)} — ${esc(c.section_code)}</option>`).join('')}</select>
-          <input type="date" id="att-date" value="${new Date().toISOString().slice(0, 10)}" />
+          <label class="saic-field"><span>Class</span><select id="att-offering">${classes.items.map((c) => `<option value="${c.subject_offering_id}" data-sec="${c.section_id}">${esc(c.subject_code)} — ${esc(c.section_code)}</option>`).join('')}</select></label>
+          <label class="saic-field"><span>Date</span><input type="date" id="att-date" value="${new Date().toISOString().slice(0, 10)}" /></label>
           <button class="btn btn-primary btn-sm" id="load-roster-btn">Load Students</button>
         </div>
+        <div id="att-feedback" class="saic-inline-feedback" role="status" hidden></div>
         <div id="roster-area"></div>
       </div>`;
 
+    const offeringSelect = document.getElementById('att-offering');
+    offeringSelect.addEventListener('change', () => {
+      document.getElementById('roster-area').replaceChildren();
+      SaicCore.setInlineFeedback(document.getElementById('att-feedback'));
+    });
+    document.getElementById('load-roster-btn').disabled = !offeringSelect.options.length;
     document.getElementById('load-roster-btn').onclick = async () => {
       const sel = document.getElementById('att-offering');
       const opt = sel.options[sel.selectedIndex];
       if (!opt) return;
-      const roster = await api(`teachers/me/classes/${opt.dataset.sec}`);
+      const offeringId = opt.value;
       const area = document.getElementById('roster-area');
+      const feedback = document.getElementById('att-feedback');
+      const loadButton = document.getElementById('load-roster-btn');
+      loadButton.disabled = true;
+      SaicCore.setInlineFeedback(feedback, 'Loading students…');
+      let roster;
+      try {
+        roster = await api(`teachers/me/classes/${opt.dataset.sec}`);
+        SaicCore.setInlineFeedback(feedback);
+      } catch (err) {
+        SaicCore.setInlineFeedback(feedback, err.message, 'err');
+        return;
+      } finally {
+        loadButton.disabled = false;
+      }
+      if (sel.value !== offeringId || !area.isConnected) return;
       area.innerHTML = `
         <form id="att-submit-form" style="margin-top:12px;">
-          <table><thead><tr><th>Student ID</th><th>Name</th><th>Status</th></tr></thead><tbody>
+          <div class="saic-table-region" role="region" aria-label="Class roster" tabindex="0"><table><thead><tr><th>Student ID</th><th>Name</th><th>Status</th></tr></thead><tbody>
             ${roster.students.map((s) => `<tr><td>${esc(s.student_id_number)}</td><td>${esc(s.full_name)}</td><td><select data-sid="${s.student_profile_id}"><option>PRESENT</option><option>ABSENT</option><option>LATE</option><option>EXCUSED</option></select></td></tr>`).join('') || '<tr><td colspan="3">No verified students in this section</td></tr>'}
-          </tbody></table>
-          <button type="submit" class="btn btn-primary btn-sm" style="margin-top:12px;">Save Attendance Session</button>
+          </tbody></table></div>
+          <button type="submit" class="btn btn-primary btn-sm" style="margin-top:12px;" ${roster.students.length ? '' : 'disabled'}>Save Attendance Session</button>
         </form>`;
       document.getElementById('att-submit-form').onsubmit = async (e) => {
         e.preventDefault();
@@ -435,15 +465,24 @@ const views = {
           studentProfileId: s.dataset.sid,
           status: s.value,
         }));
-        await api('teachers/me/attendance/sessions', {
-          method: 'POST',
-          body: JSON.stringify({
-            subjectOfferingId: sel.value,
-            sessionDate: document.getElementById('att-date').value,
-            records,
-          }),
-        });
-        alert('Attendance saved!');
+        const submit = e.currentTarget.querySelector('button[type="submit"]');
+        submit.disabled = true;
+        SaicCore.setInlineFeedback(feedback, 'Saving attendance…');
+        try {
+          await api('teachers/me/attendance/sessions', {
+            method: 'POST',
+            body: JSON.stringify({
+              subjectOfferingId: offeringId,
+              sessionDate: document.getElementById('att-date').value,
+              records,
+            }),
+          });
+          SaicCore.setInlineFeedback(feedback, 'Attendance saved!', 'ok');
+        } catch (err) {
+          SaicCore.setInlineFeedback(feedback, err.message, 'err');
+        } finally {
+          submit.disabled = false;
+        }
       };
     };
   },
@@ -512,13 +551,10 @@ const views = {
     if (mf) {
       mf.onsubmit = async (e) => {
         e.preventDefault();
-        try {
-          await api('teachers/me/materials', { method: 'POST', body: new FormData(mf) });
-          SaicCore.toast('Study material uploaded!');
-          loadTab('materials');
-        } catch (err) {
-          SaicCore.toast(err.message, 'err');
-        }
+        const saved = await SaicCore.runFormAction(mf, () =>
+          api('teachers/me/materials', { method: 'POST', body: new FormData(mf) }),
+          { pending: 'Uploading…', success: 'Material uploaded.' });
+        if (saved) { SaicCore.toast('Study material uploaded!'); loadTab('materials'); }
       };
     }
   },
@@ -577,26 +613,23 @@ const views = {
     if (cf) {
       cf.onsubmit = async (e) => {
         e.preventDefault();
-        try {
+        const saved = await SaicCore.runFormAction(cf, async () => {
           const fd = new FormData(cf);
           const rawDue = fd.get('dueAtUtc');
           if (rawDue) fd.set('dueAtUtc', new Date(String(rawDue)).toISOString());
           await api('teachers/me/assignments', { method: 'POST', body: fd });
-          loadTab('assignments');
-        } catch (err) {
-          alert(err.message);
-        }
+        }, { success: 'Assignment published.' });
+        if (saved) loadTab('assignments');
       };
     }
 
     document.querySelectorAll('.sub-form').forEach((form) => {
       form.onsubmit = async (e) => {
         e.preventDefault();
-        await api(`students/me/assignments/${form.dataset.id}/submit`, {
-          method: 'POST',
-          body: new FormData(form),
-        });
-        alert('Assignment submitted!');
+        await SaicCore.runFormAction(form, () =>
+          api(`students/me/assignments/${form.dataset.id}/submit`, {
+            method: 'POST', body: new FormData(form),
+          }), { pending: 'Submitting…', success: 'Assignment submitted.' });
       };
     });
   },
@@ -933,8 +966,9 @@ const views = {
         const getVal = (k) => Boolean(document.querySelector(`input[data-cat="${cat}"][data-k="${k}"]`)?.checked);
         return { category: cat, inAppEnabled: getVal('inAppEnabled'), pushEnabled: getVal('pushEnabled'), emailEnabled: getVal('emailEnabled') };
       });
-      await api('notifications/preferences', { method: 'PUT', body: JSON.stringify({ preferences }) });
-      alert('Notification preferences saved!');
+      await SaicCore.runFormAction(e.currentTarget, () =>
+        api('notifications/preferences', { method: 'PUT', body: JSON.stringify({ preferences }) }),
+        { success: 'Notification preferences saved.' });
     };
   },
 
@@ -1354,6 +1388,8 @@ window.openExamMarks = async (examId, sectionId, title, maxMarks) => {
   }
 };
 
+const portalMessageDrafts = new Map();
+
 window.openPortalThread = async (peerUserId, peerName) => {
   const box = document.getElementById('msg-thread-box');
   box.innerHTML = `<div style="padding:12px;">Loading chat with ${esc(peerName)}...</div>`;
@@ -1366,26 +1402,36 @@ window.openPortalThread = async (peerUserId, peerName) => {
         ${data.messages
           .map(
             (m) => `
-          <div style="align-self:${m.isMine ? 'flex-end' : 'flex-start'};max-width:82%;padding:9px 13px;border-radius:12px;font-size:13.5px;background:${m.isMine ? 'var(--saic-primary)' : '#f1f5f9'};color:${m.isMine ? '#fff' : '#0f172a'};">
+          <div class="workspace-message ${m.isMine ? 'workspace-message-mine' : ''}">
             <div>${esc(m.body)}</div>
             <div style="font-size:10.5px;opacity:0.75;margin-top:4px;">${esc(String(m.createdAt).slice(0, 16).replace('T', ' '))}</div>
           </div>`,
           )
           .join('') || '<p style="color:var(--saic-muted);">No messages yet. Say hello below!</p>'}
       </div>
-      <form id="portal-send-msg-form" style="display:flex;gap:8px;">
+      <form id="portal-send-msg-form" class="workspace-compose">
         <input name="body" required placeholder="Write a message..." autocomplete="off" style="flex:1;" />
         <button type="submit" class="btn btn-primary btn-sm">Send</button>
       </form>`;
     const sc = document.getElementById('msg-scroll');
     if (sc) sc.scrollTop = sc.scrollHeight;
-    document.getElementById('portal-send-msg-form').onsubmit = async (e) => {
+    const form = document.getElementById('portal-send-msg-form');
+    const input = form.elements.body;
+    input.value = portalMessageDrafts.get(peerUserId) || '';
+    input.addEventListener('input', () => portalMessageDrafts.set(peerUserId, input.value));
+    form.onsubmit = async (e) => {
       e.preventDefault();
-      const inp = e.target.querySelector('input[name="body"]');
-      const body = inp.value.trim();
+      const body = input.value.trim();
       if (!body) return;
-      await api('messages/send', { method: 'POST', body: JSON.stringify({ recipientUserId: peerUserId, body }) });
-      window.openPortalThread(peerUserId, peerName);
+      input.readOnly = true;
+      const sent = await SaicCore.runFormAction(form, () =>
+        api('messages/send', { method: 'POST', body: JSON.stringify({ recipientUserId: peerUserId, body }) }),
+        { pending: 'Sending…', success: 'Message sent.' });
+      input.readOnly = false;
+      if (sent) {
+        portalMessageDrafts.delete(peerUserId);
+        if (form.isConnected) window.openPortalThread(peerUserId, peerName);
+      }
     };
   } catch (err) {
     box.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
@@ -1692,16 +1738,21 @@ function pathForTab(tab) {
 
 async function loadTab(tab, updateUrl = true) {
   if (!views[tab]) tab = 'overview';
+  content.dataset.view = tab;
+  document.querySelectorAll('#portal-nav .nav-item').forEach((item) => {
+    if (item.dataset.tab === tab) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  });
   document.getElementById('sidebar')?.classList.remove('open');
   document.querySelectorAll('#portal-nav .nav-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   if (updateUrl && window.history?.replaceState) {
     window.history.replaceState(null, '', pathForTab(tab));
   }
-  content.innerHTML = '<div class="card">Loading...</div>';
+  content.innerHTML = `<div class="card saic-loading" role="status"><span class="saic-loading-indicator" aria-hidden="true"></span>${currentLang === 'bn' ? 'লোড হচ্ছে…' : 'Loading…'}</div>`;
   try {
     await views[tab]();
   } catch (err) {
-    content.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
+    SaicCore.showWorkspaceError(content, err, () => loadTab(tab, false), currentLang);
   }
 }
 
@@ -1726,6 +1777,9 @@ document.getElementById('logout-btn').addEventListener('click', async () => {
     } else {
       isTeacher = currentUser.roles.includes('TEACHER') && !currentUser.roles.includes('STUDENT');
     }
+    document.getElementById('workspace-kicker').textContent = currentLang === 'bn'
+      ? (isTeacher ? 'শিক্ষক পোর্টাল' : 'শিক্ষার্থী পোর্টাল')
+      : (isTeacher ? 'Teacher portal' : 'Student portal');
     const isGuideTeacher = Boolean(currentUser.isGuideTeacher) || (isAdminUser && isTeacher);
     userPill.textContent = `${currentUser.fullName} · ${currentUser.roles.join(', ')}${isGuideTeacher && !isAdminUser ? ' · Guide Teacher' : ''}${isAdminUser ? ` · Preview: ${isTeacher ? 'Teacher' : 'Student'}` : ''}`;
 
