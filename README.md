@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/readme-banner.svg" alt="SAIC CAMPUS Animated Banner" width="100%" />
+</p>
+
 # SAIC CAMPUS — Project Documentation
 
 > Central project reference for developers and AI coding assistants (Codex / Antigravity).
@@ -406,7 +410,16 @@ flutter test
 flutter build apk --debug
 ```
 
-## 14. Copyright & License
+## 14. Team & Maintainers
+
+| Name | Role | GitHub | Contact |
+| :--- | :--- | :--- | :--- |
+| **Md Nahidul Islam** | Co-Author & Core Developer | — | — |
+| **Mrh Rafi** | Co-Author & Core Developer | [@MrhRafi3](https://github.com/MrhRafi3) | `mrhrafi7@gmail.com` |
+
+---
+
+## 15. Copyright & License
 
 Copyright (c) 2026 **Md Nahidul Islam** and **Mrh Rafi**. All rights reserved.
 

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" fill="none">
+  <defs>
+    <linearGradient id="bannerBg" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#081124" />
+      <stop offset="50%" stop-color="#11244B" />
+      <stop offset="100%" stop-color="#1B366B" />
+    </linearGradient>
+    <radialGradient id="centerGlow" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#0B162C" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+    <linearGradient id="shimmer" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.1" />
+      <stop offset="45%" stop-color="#FDE68A" stop-opacity="0.95" />
+      <stop offset="55%" stop-color="#FDE68A" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.1" />
+      <animate attributeName="x1" values="-1200;1200" dur="4.5s" repeatCount="indefinite" />
+      <animate attributeName="x2" values="0;2400" dur="4.5s" repeatCount="indefinite" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="320" rx="20" fill="url(#bannerBg)" />
+  <rect width="1200" height="320" rx="20" fill="url(#centerGlow)" />
+  <rect x="2" y="2" width="1196" height="316" rx="18" stroke="url(#goldGrad)" stroke-opacity="0.28" stroke-width="2" />
+
+  <!-- Subtle animated tech grid dots -->
+  <g opacity="0.16" fill="#93C5FD">
+    <circle cx="960" cy="60" r="2" /><circle cx="1000" cy="60" r="2" /><circle cx="1040" cy="60" r="2" /><circle cx="1080" cy="60" r="2" /><circle cx="1120" cy="60" r="2" />
+    <circle cx="960" cy="100" r="2" /><circle cx="1000" cy="100" r="2" /><circle cx="1040" cy="100" r="2" /><circle cx="1080" cy="100" r="2" /><circle cx="1120" cy="100" r="2" />
+    <circle cx="960" cy="140" r="2" /><circle cx="1000" cy="140" r="2" /><circle cx="1040" cy="140" r="2" /><circle cx="1080" cy="140" r="2" /><circle cx="1120" cy="140" r="2" />
+    <circle cx="960" cy="180" r="2" /><circle cx="1000" cy="180" r="2" /><circle cx="1040" cy="180" r="2" /><circle cx="1080" cy="180" r="2" /><circle cx="1120" cy="180" r="2" />
+    <animate attributeName="opacity" values="0.10;0.24;0.10" dur="5s" repeatCount="indefinite" />
+  </g>
+
+  <!-- Animated Logo Mark (Left) -->
+  <g transform="translate(155, 160)">
+    <!-- Rotating dashed orbit -->
+    <circle cx="0" cy="0" r="92" stroke="#F59E0B" stroke-opacity="0.25" stroke-width="1.5" stroke-dasharray="8 8">
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="28s" repeatCount="indefinite" />
+    </circle>
+    <circle cx="0" cy="0" r="78" stroke="#60A5FA" stroke-opacity="0.2" stroke-width="1.2" stroke-dasharray="4 10">
+      <animateTransform attributeName="transform" type="rotate" from="360" to="0" dur="20s" repeatCount="indefinite" />
+    </circle>
+
+    <!-- Floating Hexagon SC Monogram -->
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0,-4;0,4;0,-4" dur="4s" repeatCount="indefinite" />
+      <polygon points="0,-62 54,-31 54,31 0,62 -54,31 -54,-31" fill="#FFFFFF" fill-opacity="0.06" stroke="url(#goldGrad)" stroke-width="4" stroke-linejoin="round" />
+      <polygon points="0,-44 10,-38 0,-32 -10,-38" fill="url(#goldGrad)">
+        <animate attributeName="opacity" values="0.7;1;0.7" dur="2.4s" repeatCount="indefinite" />
+      </polygon>
+      <text x="0" y="14" text-anchor="middle" fill="#FFFFFF" font-family="'Plus Jakarta Sans','Segoe UI',system-ui,sans-serif" font-size="40" font-weight="800" letter-spacing="2">SC</text>
+      <line x1="-24" y1="32" x2="24" y2="32" stroke="url(#goldGrad)" stroke-width="4" stroke-linecap="round" />
+    </g>
+  </g>
+
+  <!-- Title & Tagline -->
+  <g transform="translate(290, 95)">
+    <!-- Status Pill -->
+    <rect x="0" y="-32" width="248" height="26" rx="13" fill="#FFFFFF" fill-opacity="0.08" stroke="#F59E0B" stroke-opacity="0.35" stroke-width="1" />
+    <circle cx="16" cy="-19" r="4.5" fill="#22C55E">
+      <animate attributeName="opacity" values="1;0.35;1" dur="1.8s" repeatCount="indefinite" />
+    </circle>
+    <text x="28" y="-14.5" fill="#E2E8F0" font-family="'Segoe UI',system-ui,sans-serif" font-size="12" font-weight="600" letter-spacing="0.8">SIMT · MIRPUR-14, DHAKA</text>
+
+    <!-- Main Heading -->
+    <text x="0" y="34" fill="#FFFFFF" font-family="'Plus Jakarta Sans','Segoe UI',system-ui,sans-serif" font-size="48" font-weight="800" letter-spacing="1.5">SAIC CAMPUS</text>
+
+    <!-- Animated Gold Shimmer Divider -->
+    <rect x="0" y="52" width="520" height="3" rx="1.5" fill="url(#shimmer)" />
+
+    <!-- Subtitle -->
+    <text x="0" y="84" fill="#CBD5E1" font-family="'Segoe UI',system-ui,sans-serif" font-size="18" font-weight="500">
+      Unified Digital Campus Platform — Flutter Mobile · PHP 8.1+ API · Web Portal
+    </text>
+
+    <!-- Feature Pills -->
+    <g transform="translate(0, 108)">
+      <rect x="0" y="0" width="132" height="30" rx="8" fill="#1E3A8A" fill-opacity="0.6" stroke="#60A5FA" stroke-opacity="0.35" />
+      <text x="66" y="19.5" text-anchor="middle" fill="#DBEAFE" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" font-weight="600">Flutter Mobile</text>
+
+      <rect x="144" y="0" width="132" height="30" rx="8" fill="#1E3A8A" fill-opacity="0.6" stroke="#60A5FA" stroke-opacity="0.35" />
+      <text x="210" y="19.5" text-anchor="middle" fill="#DBEAFE" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" font-weight="600">PHP 8.1+ &amp; MySQL</text>
+
+      <rect x="288" y="0" width="132" height="30" rx="8" fill="#78350F" fill-opacity="0.45" stroke="#F59E0B" stroke-opacity="0.45" />
+      <text x="354" y="19.5" text-anchor="middle" fill="#FEF3C7" font-family="'Segoe UI',system-ui,sans-serif" font-size="12.5" font-weight="600">Web &amp; Admin Portal</text>
+    </g>
+  </g>
+</svg>
