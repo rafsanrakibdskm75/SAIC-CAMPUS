@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme/saic_tokens.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
+import '../../../core/widgets/role_shell_scaffold.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_states.dart';
@@ -19,7 +20,9 @@ enum _RoutineViewMode { daily, weekly }
 
 final studentRoutineProvider =
     FutureProvider<CachedResourceResult<List<RoutineEntryDto>>>((ref) async {
-      final userId = ref.watch(authControllerProvider.select((s) => s.user?.id));
+      final userId = ref.watch(
+        authControllerProvider.select((s) => s.user?.id),
+      );
       return ref
           .read(academicModulesRepositoryProvider)
           .fetchStudentRoutineCached(userId ?? '');
@@ -105,352 +108,396 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
         : ref.watch(studentRoutineProvider);
     final selectedWeekday = _weekdayEnumFor(_selectedDate);
     final todayWeekday = _weekdayEnumFor(DateTime.now());
+    final bottomDockClearance =
+        RoleShellScope.maybeOf(context)?.bottomDockClearance ?? 0;
 
     return Scaffold(
       appBar: SaicPortalAppBar(
         title: l10n.routineTabLabel,
         fullName: authState.user?.fullName,
+        avatarUrl: authState.user?.avatarUrl,
         onNotificationsPressed: widget.isTeacher
             ? null
             : () => context.go('/student/notices'),
-        onProfilePressed: () => context.go(profileRoute),
+        onProfilePressed: widget.isTeacher
+            ? () => context.go(profileRoute)
+            : () => RoleShellScope.maybeOf(context)?.openProfileDrawer?.call(),
       ),
       body: SaicLayeredBody(
         child: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () => widget.isTeacher
-              ? ref.refresh(teacherRoutineProvider.future)
-              : ref.refresh(studentRoutineProvider.future),
-          child: ListView(
-            padding: const EdgeInsets.all(SaicSpacing.md),
-            children: [
-              SegmentedButton<_RoutineViewMode>(
-                segments: [
-                  ButtonSegment<_RoutineViewMode>(
-                    value: _RoutineViewMode.daily,
-                    icon: const Icon(Icons.today_outlined),
-                    label: Text(l10n.dailyViewLabel),
-                  ),
-                  ButtonSegment<_RoutineViewMode>(
-                    value: _RoutineViewMode.weekly,
-                    icon: const Icon(Icons.view_week_outlined),
-                    label: Text(l10n.weeklyViewLabel),
-                  ),
-                ],
-                selected: <_RoutineViewMode>{_mode},
-                onSelectionChanged: (selection) {
-                  setState(() => _mode = selection.first);
-                },
+          bottom: false,
+          child: RefreshIndicator(
+            onRefresh: () => widget.isTeacher
+                ? ref.refresh(teacherRoutineProvider.future)
+                : ref.refresh(studentRoutineProvider.future),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                SaicSpacing.md,
+                SaicSpacing.md,
+                SaicSpacing.md,
+                SaicSpacing.md + bottomDockClearance,
               ),
-              const SizedBox(height: SaicSpacing.sm),
-
-              SaicSurfaceCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: SaicSpacing.xs,
-                  vertical: SaicSpacing.xxs,
-                ),
-                child: Column(
-                  children: [
-                    Tooltip(
-                      message: l10n.studentSelectDate,
-                      child: TextButton.icon(
-                        onPressed: _pickDate,
-                        icon: const Icon(Icons.calendar_month_outlined),
-                        label: Text(formattedDate, textAlign: TextAlign.center),
-                      ),
+              children: [
+                SegmentedButton<_RoutineViewMode>(
+                  segments: [
+                    ButtonSegment<_RoutineViewMode>(
+                      value: _RoutineViewMode.daily,
+                      icon: const Icon(Icons.today_outlined),
+                      label: Text(l10n.dailyViewLabel),
                     ),
-                    Text(AppConfig.defaultTimezone,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        IconButton(
-                          tooltip: MaterialLocalizations.of(context).previousPageTooltip,
-                          onPressed: () => _shiftDate(_mode == _RoutineViewMode.daily ? -1 : -7),
-                          icon: const Icon(Icons.chevron_left),
-                        ),
-                        TextButton(onPressed: _resetToday, child: Text(l10n.todayButtonLabel)),
-                        IconButton(
-                          tooltip: MaterialLocalizations.of(context).nextPageTooltip,
-                          onPressed: () => _shiftDate(_mode == _RoutineViewMode.daily ? 1 : 7),
-                          icon: const Icon(Icons.chevron_right),
-                        ),
-                      ],
+                    ButtonSegment<_RoutineViewMode>(
+                      value: _RoutineViewMode.weekly,
+                      icon: const Icon(Icons.view_week_outlined),
+                      label: Text(l10n.weeklyViewLabel),
                     ),
                   ],
+                  selected: <_RoutineViewMode>{_mode},
+                  onSelectionChanged: (selection) {
+                    setState(() => _mode = selection.first);
+                  },
                 ),
-              ),
-              const SizedBox(height: SaicSpacing.md),
+                const SizedBox(height: SaicSpacing.sm),
 
-              AnimatedSwitcher(
-                duration: SaicMotion.duration(context, SaicMotion.fast),
-                switchInCurve: SaicMotion.standardCurve,
-                switchOutCurve: Curves.easeInCubic,
-                child: KeyedSubtree(
-                  key: ValueKey<String>('${_mode.name}-$selectedWeekday'),
-                  child: routineAsync.when(
-                    data: (result) {
-                      final entries = result.data;
-                      final selectedDateIso = DateFormat(
-                        'yyyy-MM-dd',
-                      ).format(_selectedDate);
-                      final visible = _mode == _RoutineViewMode.daily
-                          ? entries
-                                .where((e) => e.weekday == selectedWeekday)
-                                .toList()
-                          : entries;
+                SaicSurfaceCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: SaicSpacing.xs,
+                    vertical: SaicSpacing.xxs,
+                  ),
+                  child: Column(
+                    children: [
+                      Tooltip(
+                        message: l10n.studentSelectDate,
+                        child: TextButton.icon(
+                          onPressed: _pickDate,
+                          icon: const Icon(Icons.calendar_month_outlined),
+                          label: Text(
+                            formattedDate,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        AppConfig.defaultTimezone,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          IconButton(
+                            tooltip: MaterialLocalizations.of(context)
+                                .previousPageTooltip,
+                            onPressed: () => _shiftDate(
+                              _mode == _RoutineViewMode.daily ? -1 : -7,
+                            ),
+                            icon: const Icon(Icons.chevron_left),
+                          ),
+                          TextButton(
+                            onPressed: _resetToday,
+                            child: Text(l10n.todayButtonLabel),
+                          ),
+                          IconButton(
+                            tooltip: MaterialLocalizations.of(context)
+                                .nextPageTooltip,
+                            onPressed: () => _shiftDate(
+                              _mode == _RoutineViewMode.daily ? 1 : 7,
+                            ),
+                            icon: const Icon(Icons.chevron_right),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: SaicSpacing.md),
 
-                      if (visible.isEmpty) {
+                AnimatedSwitcher(
+                  duration: SaicMotion.duration(context, SaicMotion.fast),
+                  switchInCurve: SaicMotion.standardCurve,
+                  switchOutCurve: Curves.easeInCubic,
+                  child: KeyedSubtree(
+                    key: ValueKey<String>('${_mode.name}-$selectedWeekday'),
+                    child: routineAsync.when(
+                      data: (result) {
+                        final entries = result.data;
+                        final selectedDateIso = DateFormat('yyyy-MM-dd')
+                            .format(_selectedDate);
+                        final visible = _mode == _RoutineViewMode.daily
+                            ? entries
+                                  .where((e) => e.weekday == selectedWeekday)
+                                  .toList()
+                            : entries;
+
+                        if (visible.isEmpty) {
+                          return Column(
+                            children: [
+                              if (result.isFromCache) ...[
+                                SaicSurfaceCard(
+                                  child: Text(
+                                    l10n.offlineCachedBanner,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall,
+                                  ),
+                                ),
+                                const SizedBox(height: SaicSpacing.sm),
+                              ],
+                              SaicEmptyState(
+                                icon: Icons.event_note_outlined,
+                                title: l10n.routineEmptyTitle,
+                                description: widget.isTeacher
+                                    ? l10n.teacherRoutineEmptyBody
+                                    : l10n.routineEmptyBody,
+                              ),
+                            ],
+                          );
+                        }
+
                         return Column(
                           children: [
                             if (result.isFromCache) ...[
                               SaicSurfaceCard(
-                                child: Text(
-                                  l10n.offlineCachedBanner,
-                                  style: Theme.of(context).textTheme.bodySmall,
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.cloud_off_outlined,
+                                      size: 16,
+                                    ),
+                                    const SizedBox(width: SaicSpacing.xs),
+                                    Expanded(
+                                      child: Text(
+                                        l10n.offlineCachedBanner,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                               const SizedBox(height: SaicSpacing.sm),
                             ],
-                            SaicEmptyState(
-                              icon: Icons.event_note_outlined,
-                              title: l10n.routineEmptyTitle,
-                              description: widget.isTeacher
-                                  ? l10n.teacherRoutineEmptyBody
-                                  : l10n.routineEmptyBody,
-                            ),
+                            ...visible.map((entry) {
+                              RoutineExceptionDto? activeException;
+                              if (_mode == _RoutineViewMode.daily) {
+                                for (final ex in entry.exceptions) {
+                                  if (ex.exceptionDate.startsWith(
+                                    selectedDateIso,
+                                  )) {
+                                    activeException = ex;
+                                    break;
+                                  }
+                                }
+                              } else if (entry.exceptions.isNotEmpty) {
+                                activeException = entry.exceptions.first;
+                              }
+
+                              final isCancelled =
+                                  activeException?.type == 'CANCELLED';
+                              final isRescheduled =
+                                  activeException?.type == 'RESCHEDULED';
+                              final displayTime =
+                                  isRescheduled &&
+                                      activeException?.overrideStartTime != null
+                                  ? '${activeException!.overrideStartTime} – ${activeException.overrideEndTime ?? entry.endTime}'
+                                  : '${entry.startTime} – ${entry.endTime}';
+                              final displayRoom =
+                                  isRescheduled &&
+                                      activeException?.overrideRoom != null &&
+                                      activeException!.overrideRoom!.isNotEmpty
+                                  ? activeException.overrideRoom!
+                                  : entry.room;
+
+                              return Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: SaicSpacing.xs,
+                                ),
+                                child: SaicSurfaceCard(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: SaicSpacing.xs,
+                                        runSpacing: SaicSpacing.xxs,
+                                        children: [
+                                          SaicStatusChip(
+                                            label: displayTime,
+                                            tone: isCancelled
+                                                ? SaicTone.danger
+                                                : isRescheduled
+                                                ? SaicTone.warning
+                                                : entry.weekday == todayWeekday
+                                                ? SaicTone.success
+                                                : SaicTone.info,
+                                          ),
+                                          SaicStatusChip(label: entry.weekday),
+                                          if (isCancelled)
+                                            SaicStatusChip(
+                                              label: l10n.classCancelledLabel,
+                                              tone: SaicTone.danger,
+                                            ),
+                                          if (isRescheduled)
+                                            SaicStatusChip(
+                                              label: l10n.classRescheduledLabel,
+                                              tone: SaicTone.warning,
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: SaicSpacing.xs),
+                                      Text(
+                                        '${entry.subjectCode} — ${entry.subjectName}',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                              decoration: isCancelled
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '$displayRoom • ${widget.isTeacher ? entry.sectionName : entry.teacherName}',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                      ),
+                                      if (activeException != null &&
+                                          activeException.reason != null &&
+                                          activeException
+                                              .reason!
+                                              .isNotEmpty) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${activeException.exceptionDate.substring(0, 10)}: ${activeException.reason}',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
                           ],
                         );
-                      }
-
-                      return Column(
-                        children: [
-                          if (result.isFromCache) ...[
-                            SaicSurfaceCard(
-                              child: Row(
-                            children: [
-                              const Icon(Icons.cloud_off_outlined, size: 16),
-                              const SizedBox(width: SaicSpacing.xs),
-                              Expanded(
-                                child: Text(
-                                  l10n.offlineCachedBanner,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ),
-                            ],
-                          ),
+                      },
+                      loading: () => const SaicLoadingView(),
+                      error: (err, _) => SaicErrorState(
+                        message: err.toString(),
+                        retryLabel: l10n.retryButton,
+                        onRetry: () => ref.invalidate(
+                          widget.isTeacher
+                              ? teacherRoutineProvider
+                              : studentRoutineProvider,
                         ),
-                        const SizedBox(height: SaicSpacing.sm),
-                      ],
-                      ...visible.map((entry) {
-                        RoutineExceptionDto? activeException;
-                        if (_mode == _RoutineViewMode.daily) {
-                          for (final ex in entry.exceptions) {
-                            if (ex.exceptionDate.startsWith(selectedDateIso)) {
-                              activeException = ex;
-                              break;
-                            }
-                          }
-                        } else if (entry.exceptions.isNotEmpty) {
-                          activeException = entry.exceptions.first;
-                        }
-
-                        final isCancelled =
-                            activeException?.type == 'CANCELLED';
-                        final isRescheduled =
-                            activeException?.type == 'RESCHEDULED';
-                        final displayTime = isRescheduled &&
-                                activeException?.overrideStartTime != null
-                            ? '${activeException!.overrideStartTime} – ${activeException.overrideEndTime ?? entry.endTime}'
-                            : '${entry.startTime} – ${entry.endTime}';
-                        final displayRoom = isRescheduled &&
-                                activeException?.overrideRoom != null &&
-                                activeException!.overrideRoom!.isNotEmpty
-                            ? activeException.overrideRoom!
-                            : entry.room;
-
-                        return Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: SaicSpacing.xs,
-                          ),
-                          child: SaicSurfaceCard(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: SaicSpacing.xs,
-                                  runSpacing: SaicSpacing.xxs,
-                                  children: [
-                                    SaicStatusChip(
-                                      label: displayTime,
-                                      tone: isCancelled
-                                          ? SaicTone.danger
-                                          : isRescheduled
-                                          ? SaicTone.warning
-                                          : entry.weekday == todayWeekday
-                                          ? SaicTone.success
-                                          : SaicTone.info,
-                                    ),
-                                    SaicStatusChip(label: entry.weekday),
-                                    if (isCancelled)
-                                      SaicStatusChip(
-                                        label: l10n.classCancelledLabel,
-                                        tone: SaicTone.danger,
-                                      ),
-                                    if (isRescheduled)
-                                      SaicStatusChip(
-                                        label: l10n.classRescheduledLabel,
-                                        tone: SaicTone.warning,
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: SaicSpacing.xs),
-                                Text(
-                                  '${entry.subjectCode} — ${entry.subjectName}',
-                                  style: Theme.of(context).textTheme.titleSmall
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                        decoration: isCancelled
-                                            ? TextDecoration.lineThrough
-                                            : null,
-                                      ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '$displayRoom • ${widget.isTeacher ? entry.sectionName : entry.teacherName}',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
-                                      ),
-                                ),
-                                if (activeException != null &&
-                                    activeException.reason != null &&
-                                    activeException.reason!.isNotEmpty) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${activeException.exceptionDate.substring(0, 10)}: ${activeException.reason}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onSurfaceVariant,
-                                        ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        );
-                      }),
-                    ],
-                  );
-                },
-                loading: () => const SaicLoadingView(),
-                error: (err, _) => SaicErrorState(
-                  message: err.toString(),
-                  retryLabel: l10n.retryButton,
-                  onRetry: () => ref.invalidate(
-                    widget.isTeacher
-                        ? teacherRoutineProvider
-                        : studentRoutineProvider,
-                  ),
-                ),
-              ),
-                ),
-              ),
-              const SizedBox(height: SaicSpacing.lg),
-
-              SaicSectionHeader(
-                title: widget.isTeacher
-                    ? l10n.assignedSubjectsCountLabel
-                    : l10n.enrolledSubjectsTitle,
-              ),
-              const SizedBox(height: SaicSpacing.xs),
-              if (widget.isTeacher)
-                ref
-                    .watch(teacherAssignmentsProvider)
-                    .when(
-                      data: (data) => data.assignments.isEmpty
-                          ? SaicSurfaceCard(child: Text(l10n.noClassesAssigned))
-                          : Column(
-                              children: data.assignments
-                                  .map(
-                                    (a) => Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: SaicSpacing.xs,
-                                      ),
-                                      child: SaicSurfaceCard(
-                                        child: ListTile(
-                                          contentPadding: EdgeInsets.zero,
-                                          title: Text(
-                                            '${a.subjectCode} — ${a.subjectName}',
-                                          ),
-                                          subtitle: Text(
-                                            '${a.sectionName} • ${a.termName}',
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                            ),
-                      loading: () => const SaicLoadingView(),
-                      error: (err, _) => SaicErrorState(
-                        message: err.toString(),
-                        retryLabel: l10n.retryButton,
-                        onRetry: () =>
-                            ref.invalidate(teacherAssignmentsProvider),
-                      ),
-                    )
-              else
-                ref
-                    .watch(studentOverviewProvider)
-                    .when(
-                      data: (overview) => overview.subjectOfferings.isEmpty
-                          ? SaicSurfaceCard(
-                              child: Text(l10n.noEnrolledSubjectsBody),
-                            )
-                          : Column(
-                              children: overview.subjectOfferings
-                                  .map(
-                                    (s) => Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: SaicSpacing.xs,
-                                      ),
-                                      child: SaicSurfaceCard(
-                                        child: ListTile(
-                                          contentPadding: EdgeInsets.zero,
-                                          title: Text(
-                                            '${s.subjectCode} — ${s.subjectName}',
-                                          ),
-                                          subtitle: Text(
-                                            '${overview.sectionName} • ${overview.termName}',
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                            ),
-                      loading: () => const SaicLoadingView(),
-                      error: (err, _) => SaicErrorState(
-                        message: err.toString(),
-                        retryLabel: l10n.retryButton,
-                        onRetry: () => ref.invalidate(studentOverviewProvider),
                       ),
                     ),
-            ],
+                  ),
+                ),
+                const SizedBox(height: SaicSpacing.lg),
+
+                SaicSectionHeader(
+                  title: widget.isTeacher
+                      ? l10n.assignedSubjectsCountLabel
+                      : l10n.enrolledSubjectsTitle,
+                ),
+                const SizedBox(height: SaicSpacing.xs),
+                if (widget.isTeacher)
+                  ref
+                      .watch(teacherAssignmentsProvider)
+                      .when(
+                        data: (data) => data.assignments.isEmpty
+                            ? SaicSurfaceCard(
+                                child: Text(l10n.noClassesAssigned),
+                              )
+                            : Column(
+                                children: data.assignments
+                                    .map(
+                                      (a) => Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: SaicSpacing.xs,
+                                        ),
+                                        child: SaicSurfaceCard(
+                                          child: ListTile(
+                                            contentPadding: EdgeInsets.zero,
+                                            title: Text(
+                                              '${a.subjectCode} — ${a.subjectName}',
+                                            ),
+                                            subtitle: Text(
+                                              '${a.sectionName} • ${a.termName}',
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                        loading: () => const SaicLoadingView(),
+                        error: (err, _) => SaicErrorState(
+                          message: err.toString(),
+                          retryLabel: l10n.retryButton,
+                          onRetry: () =>
+                              ref.invalidate(teacherAssignmentsProvider),
+                        ),
+                      )
+                else
+                  ref
+                      .watch(studentOverviewProvider)
+                      .when(
+                        data: (overview) => overview.subjectOfferings.isEmpty
+                            ? SaicSurfaceCard(
+                                child: Text(l10n.noEnrolledSubjectsBody),
+                              )
+                            : Column(
+                                children: overview.subjectOfferings
+                                    .map(
+                                      (s) => Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: SaicSpacing.xs,
+                                        ),
+                                        child: SaicSurfaceCard(
+                                          child: ListTile(
+                                            contentPadding: EdgeInsets.zero,
+                                            title: Text(
+                                              '${s.subjectCode} — ${s.subjectName}',
+                                            ),
+                                            subtitle: Text(
+                                              '${overview.sectionName} • ${overview.termName}',
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                        loading: () => const SaicLoadingView(),
+                        error: (err, _) => SaicErrorState(
+                          message: err.toString(),
+                          retryLabel: l10n.retryButton,
+                          onRetry: () =>
+                              ref.invalidate(studentOverviewProvider),
+                        ),
+                      ),
+              ],
+            ),
           ),
         ),
-      )
       ),
     );
   }

@@ -8,6 +8,7 @@ import '../../../core/network/dio_client.dart';
 import '../../authentication/application/auth_controller.dart';
 import '../../authentication/presentation/college_id_picker.dart';
 import '../../../core/widgets/saic_app_bar.dart';
+import 'student_avatar_picker.dart';
 
 class DigitalIdCardScreen extends ConsumerStatefulWidget {
   const DigitalIdCardScreen({super.key});
@@ -68,6 +69,36 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
     _bioCtrl.dispose();
     _rollCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleStudentAvatarAction(
+    Future<AvatarActionResult> Function(VoidCallback onProcessingStart) action,
+  ) async {
+    setState(() {
+      _message = null;
+    });
+    final result = await action(() {
+      if (mounted) {
+        setState(() => _busy = true);
+      }
+    });
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _isError = result.isError;
+      _message = result.message;
+    });
+  }
+
+  String _initials(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'SC';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
   Future<void> _uploadPhoto() async {
@@ -205,6 +236,8 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
     if (u == null) {
       return const Scaffold(body: Center(child: Text('Not signed in')));
     }
+    final isStudentOnly = !u.isTeacher;
+    final hasCustomAvatar = u.avatarUrl?.trim().isNotEmpty ?? false;
     final locked = u.idCardLocked;
     final scheme = Theme.of(context).colorScheme;
     final headerColor = Theme.of(context).brightness == Brightness.dark
@@ -218,259 +251,372 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
     final sessionVal = u.isTeacher
         ? (u.designation ?? 'Faculty')
         : (u.sessionCode ?? 'Not assigned');
+    final initials = _initials(u.fullName);
+
+    final avatarFallback = Text(
+      initials,
+      style: TextStyle(
+        fontSize: 30,
+        fontWeight: FontWeight.w800,
+        color: scheme.onPrimaryContainer,
+      ),
+    );
+
+    final avatarWidget = Container(
+      width: 88,
+      height: 88,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: scheme.primaryContainer,
+      ),
+      alignment: Alignment.center,
+      child: hasCustomAvatar
+          ? ClipOval(
+              child: Image.network(
+                u.avatarUrl!.trim(),
+                width: 88,
+                height: 88,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Center(child: avatarFallback),
+              ),
+            )
+          : avatarFallback,
+    );
 
     return Scaffold(
-      appBar: const SaicPageAppBar(title: Text('Digital ID Card & Profile')),
+      appBar: SaicPageAppBar(
+        title: Text(
+          isStudentOnly ? 'Digital Student ID' : 'Digital ID Card & Profile',
+        ),
+      ),
       body: SaicLayeredBody(
         child: ListView(
-        padding: const EdgeInsets.all(SaicSpacing.md),
-        children: [
-          // Digital College ID Card Preview
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 350),
-              child: Card(
-                clipBehavior: Clip.antiAlias,
-                elevation: 4,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(SaicSpacing.md),
+          children: [
+            // Digital College ID Card Preview
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 350),
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  elevation: 4,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
                         color: headerColor,
-                      child: Column(
-                        children: [
+                        child: Column(
+                          children: [
                             SaicBrandLogo(
-                            size: 44,
-                            borderRadius: 10,
+                              size: 44,
+                              borderRadius: 10,
                               fallbackColor: headerColor,
                               fallbackIconColor: SaicPalette.brandOrange,
-                            fallbackIconSize: 32,
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Saic Institute of Management & Technology (SIMT)',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13,
+                              fallbackIconSize: 32,
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${u.branchName ?? 'Mirpur-14'} Campus · ${u.isTeacher ? 'FACULTY ID' : 'STUDENT ID'}',
-                            style: const TextStyle(
-                                color: SaicPalette.brandOrange,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        children: [
-                          CircleAvatar(
-                            radius: 44,
-                              backgroundColor: scheme.primaryContainer,
-                            backgroundImage:
-                                  (u.avatarUrl != null &&
-                                      u.avatarUrl!.isNotEmpty)
-                                ? NetworkImage(u.avatarUrl!)
-                                : null,
-                              child:
-                                  (u.avatarUrl == null || u.avatarUrl!.isEmpty)
-                                ? Text(
-                                    u.fullName.isNotEmpty
-                                        ? u.fullName[0].toUpperCase()
-                                        : 'S',
-                                      style: TextStyle(
-                                      fontSize: 32,
-                                      fontWeight: FontWeight.w800,
-                                        color: scheme.onPrimaryContainer,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            u.fullName,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            dept,
-                            textAlign: TextAlign.center,
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Saic Institute of Management & Technology (SIMT)',
+                              textAlign: TextAlign.center,
                               style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                                color: scheme.primary,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          _IdRow('ID No', idNo),
-                          _IdRow(sessionLabel, sessionVal),
-                          _IdRow(
-                            'Blood Group',
-                            u.bloodGroup ?? 'Not Set',
-                            highlight: true,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      width: double.infinity,
-                        color: scheme.inverseSurface,
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 8,
-                        horizontal: 12,
-                      ),
-                      child: Text(
-                        locked
-                            ? '✓ Permanently Saved · Admin/Super Admin only to edit'
-                            : 'Preview · Tap Save Permanently below to lock ID Card',
-                        textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: scheme.onInverseSurface,
-                          fontSize: 11,
+                            const SizedBox(height: 2),
+                            Text(
+                              '${u.branchName ?? 'Mirpur-14'} Campus · ${u.isTeacher ? 'FACULTY ID' : 'STUDENT ID'}',
+                              style: const TextStyle(
+                                color: SaicPalette.brandOrange,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ],
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          children: [
+                            if (isStudentOnly)
+                              Semantics(
+                                button: true,
+                                label: 'Customize profile photo',
+                                child: Tooltip(
+                                  message: 'Customize profile photo',
+                                  child: InkWell(
+                                    onTap: _busy
+                                        ? null
+                                        : () => _handleStudentAvatarAction(
+                                            (onStart) =>
+                                                showStudentAvatarActionSheet(
+                                                  context,
+                                                  ref,
+                                                  hasCustomAvatar:
+                                                      hasCustomAvatar,
+                                                  onProcessingStart: onStart,
+                                                ),
+                                          ),
+                                    customBorder: const CircleBorder(),
+                                    child: avatarWidget,
+                                  ),
+                                ),
+                              )
+                            else
+                              avatarWidget,
+                            const SizedBox(height: 10),
+                            Text(
+                              u.fullName,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              dept,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.primary,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            _IdRow('ID No', idNo),
+                            _IdRow(sessionLabel, sessionVal),
+                            _IdRow(
+                              'Blood Group',
+                              u.bloodGroup ?? 'Not Set',
+                              highlight: true,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        width: double.infinity,
+                        color: scheme.inverseSurface,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 8,
+                          horizontal: 12,
+                        ),
+                        child: Text(
+                          isStudentOnly
+                              ? 'Official Digital Student ID · Read-only'
+                              : locked
+                              ? '✓ Permanently Saved · Admin/Super Admin only to edit'
+                              : 'Preview · Tap Save Permanently below to lock ID Card',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: scheme.onInverseSurface,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: (_busy || locked) ? null : _uploadPhoto,
-                icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                label: const Text('Upload Photo'),
-              ),
-              if (!locked)
-                FilledButton.icon(
-                  onPressed: _busy ? null : _lockIdCard,
-                  icon: const Icon(Icons.lock_outline, size: 18),
-                  label: const Text('Save Permanently'),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            const SizedBox(height: 12),
+            if (isStudentOnly) ...[
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  Text(
-                    'Edit Account Information',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _nameCtrl,
-                    readOnly: locked,
-                    decoration: const InputDecoration(
-                      labelText: 'Full Name',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: _bloodGroup,
-                    decoration: const InputDecoration(
-                      labelText: 'Blood Group',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: _bloodGroups
-                        .map(
-                          (bg) => DropdownMenuItem(
-                            value: bg,
-                              child: Text(
-                                bg.isEmpty ? 'Select Blood Group' : bg,
-                              ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: locked
+                  FilledButton.icon(
+                    onPressed: _busy
                         ? null
-                        : (v) => setState(() => _bloodGroup = v ?? ''),
+                        : () => _handleStudentAvatarAction(
+                            (onStart) => pickCropAndUploadStudentAvatar(
+                              context,
+                              ref,
+                              onUploadStarted: onStart,
+                            ),
+                          ),
+                    icon: const Icon(Icons.photo_library_outlined, size: 18),
+                    label: Text(
+                      hasCustomAvatar ? 'Replace Photo' : 'Add Photo',
+                    ),
                   ),
-                  const SizedBox(height: 10),
-                  if (u.isStudent) ...[
-                    TextField(
-                      controller: _rollCtrl,
-                      readOnly: locked,
-                      decoration: const InputDecoration(
-                        labelText: 'ID No / BTEB Board Roll',
-                        border: OutlineInputBorder(),
+                  if (hasCustomAvatar)
+                    OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => _handleStudentAvatarAction(
+                              (onStart) => confirmAndRemoveStudentAvatar(
+                                context,
+                                ref,
+                                onRemoveStarted: onStart,
+                              ),
+                            ),
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        size: 18,
+                        color: scheme.error,
+                      ),
+                      label: Text(
+                        'Remove Photo',
+                        style: TextStyle(color: scheme.error),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                  ],
-                  TextField(
-                    controller: _phoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'Phone Number',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _addressCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Address',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _bioCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Short Bio',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  if (_message != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      _message!,
-                      style: TextStyle(
-                        color: _isError
-                            ? Theme.of(context).colorScheme.error
-                              : SaicSemanticColors.resolve(
-                                  context,
-                                  SaicTone.success,
-                                ).foreground,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: _busy ? null : _saveProfile,
-                    child: Text(_busy ? 'Saving...' : 'Save Account Info'),
-                  ),
                 ],
               ),
-            ),
-          ),
-        ],
+              if (_busy) ...[
+                const SizedBox(height: 12),
+                const Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2.4),
+                  ),
+                ),
+              ],
+              if (_message != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _message!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _isError
+                        ? scheme.error
+                        : SaicSemanticColors.resolve(
+                            context,
+                            SaicTone.success,
+                          ).foreground,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ] else ...[
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _uploadPhoto,
+                    icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                    label: const Text('Upload Photo'),
+                  ),
+                  if (!locked)
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _lockIdCard,
+                      icon: const Icon(Icons.lock_outline, size: 18),
+                      label: const Text('Save Permanently'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Edit Account Information',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _nameCtrl,
+                        readOnly: locked,
+                        decoration: const InputDecoration(
+                          labelText: 'Full Name',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      DropdownButtonFormField<String>(
+                        initialValue: _bloodGroup,
+                        decoration: const InputDecoration(
+                          labelText: 'Blood Group',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: _bloodGroups
+                            .map(
+                              (bg) => DropdownMenuItem(
+                                value: bg,
+                                child: Text(
+                                  bg.isEmpty ? 'Select Blood Group' : bg,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: locked
+                            ? null
+                            : (v) => setState(() => _bloodGroup = v ?? ''),
+                      ),
+                      const SizedBox(height: 10),
+                      if (u.isStudent) ...[
+                        TextField(
+                          controller: _rollCtrl,
+                          readOnly: locked,
+                          decoration: const InputDecoration(
+                            labelText: 'ID No / BTEB Board Roll',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      TextField(
+                        controller: _phoneCtrl,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Phone Number',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _addressCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Address',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _bioCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Short Bio',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      if (_message != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          _message!,
+                          style: TextStyle(
+                            color: _isError
+                                ? Theme.of(context).colorScheme.error
+                                : SaicSemanticColors.resolve(
+                                    context,
+                                    SaicTone.success,
+                                  ).foreground,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: _busy ? null : _saveProfile,
+                        child: Text(_busy ? 'Saving...' : 'Save Account Info'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );

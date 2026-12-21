@@ -437,12 +437,6 @@ final class AuthRoutes
             AuthMiddleware::requireAuth(),
             $uploadAvatar,
             static function (Request $req): void {
-                $roles = $req->user['roles'] ?? [];
-                $isAdminActor = in_array('SUPER_ADMIN', $roles, true) || in_array('ADMIN', $roles, true);
-                if (!empty($req->user['idCardLocked']) && !$isAdminActor) {
-                    StorageService::removeFile($req->uploadedFile);
-                    Response::fail(403, 'ID_CARD_LOCKED', 'Your ID card photo is permanently saved. Only an Admin or Super Admin can change it.');
-                }
                 if (!$req->uploadedFile) {
                     Response::fail(400, 'VALIDATION_ERROR', 'Please choose a profile picture (JPG, PNG, or WebP)');
                 }
@@ -450,8 +444,43 @@ final class AuthRoutes
                     StorageService::removeFile($req->uploadedFile);
                     Response::fail(400, 'INVALID_FILE_SIGNATURE', 'Profile picture must be a valid JPG, PNG, or WebP image');
                 }
+                $previous = Db::queryOne('SELECT avatar_storage_key FROM users WHERE id = ?', [$req->user['id']]);
+                $oldKey = isset($previous['avatar_storage_key']) ? (string) $previous['avatar_storage_key'] : '';
                 $key = StorageService::toStorageKey((string) $req->uploadedFile['path']);
                 Db::execute('UPDATE users SET avatar_storage_key = ? WHERE id = ?', [$key, $req->user['id']]);
+                if ($oldKey !== '' && $oldKey !== $key) {
+                    try {
+                        $oldPath = StorageService::resolveStoragePath($oldKey);
+                        if (is_file($oldPath)) {
+                            @unlink($oldPath);
+                        }
+                    } catch (\Throwable) {
+                        // Ignore stale or missing previous avatar files.
+                    }
+                }
+                AuthMiddleware::invalidateUserAuthCache($req->user['id']);
+                $updated = AuthMiddleware::loadAuthUser($req->user['id'], (int) $req->user['tokenVersion']);
+                Response::ok(['user' => $updated]);
+            }
+        );
+
+        $router->delete(
+            '/api/v1/auth/me/avatar',
+            AuthMiddleware::requireAuth(),
+            static function (Request $req): void {
+                $previous = Db::queryOne('SELECT avatar_storage_key FROM users WHERE id = ?', [$req->user['id']]);
+                $oldKey = isset($previous['avatar_storage_key']) ? (string) $previous['avatar_storage_key'] : '';
+                Db::execute('UPDATE users SET avatar_storage_key = NULL WHERE id = ?', [$req->user['id']]);
+                if ($oldKey !== '') {
+                    try {
+                        $oldPath = StorageService::resolveStoragePath($oldKey);
+                        if (is_file($oldPath)) {
+                            @unlink($oldPath);
+                        }
+                    } catch (\Throwable) {
+                        // Ignore stale or missing previous avatar files.
+                    }
+                }
                 AuthMiddleware::invalidateUserAuthCache($req->user['id']);
                 $updated = AuthMiddleware::loadAuthUser($req->user['id'], (int) $req->user['tokenVersion']);
                 Response::ok(['user' => $updated]);

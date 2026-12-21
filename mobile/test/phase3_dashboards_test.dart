@@ -11,10 +11,12 @@ import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/core/storage/secure_token_storage.dart';
+import 'package:saic_campus/core/widgets/role_shell_scaffold.dart';
 import 'package:saic_campus/core/widgets/saic_app_bar.dart';
 import 'package:saic_campus/core/widgets/saic_cards.dart';
 import 'package:saic_campus/features/academic_modules/data/academic_modules_repository.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
+import 'package:saic_campus/features/dashboard/presentation/student_home_screen.dart';
 import 'package:saic_campus/features/profile/presentation/profile_screen.dart';
 import 'package:saic_campus/features/profile/presentation/student_profile_drawer.dart';
 
@@ -461,7 +463,7 @@ void main() {
         ),
       );
 
-      final dockRect = tester.getRect(find.byType(NavigationBar));
+      final dockRect = tester.getRect(find.byType(SaicFloatingLiquidNavBar));
       expect(dockRect.width, lessThan(tester.view.physicalSize.width));
       expect(dockRect.bottom, closeTo(tester.view.physicalSize.height - 4, 1));
 
@@ -471,7 +473,7 @@ void main() {
       addTearDown(tester.view.resetPadding);
       await tester.pumpAndSettle();
       expect(
-        tester.getRect(find.byType(NavigationBar)).bottom,
+        tester.getRect(find.byType(SaicFloatingLiquidNavBar)).bottom,
         closeTo(tester.view.physicalSize.height - 24, 1),
       );
       tester.view.viewPadding = FakeViewPadding.zero;
@@ -484,13 +486,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Diploma in Engineering'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('17/20'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -100));
       await tester.pumpAndSettle();
-      expect(find.text('85%'), findsOneWidget);
       expect(SaicScrollMotion.progress.value, greaterThan(0));
       final vectorPaint = tester.widget<CustomPaint>(
         find.byWidgetPredicate(
@@ -503,6 +500,14 @@ void main() {
         (vectorPaint.painter! as SaicHeaderVectorPainter).progress,
         SaicScrollMotion.progress.value,
       );
+      await tester.scrollUntilVisible(
+        find.text('17/20'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('85%'), findsOneWidget);
+      expect(SaicScrollMotion.progress.value, greaterThan(0));
       expect(
         find.byWidgetPredicate(
           (widget) => widget is LinearProgressIndicator && widget.value == 0.85,
@@ -525,7 +530,7 @@ void main() {
       expect(activeTabScroll.position.pixels, greaterThan(0));
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(SaicFloatingLiquidNavBar),
           matching: find.text('Home'),
         ),
       );
@@ -533,9 +538,13 @@ void main() {
       expect(activeTabScroll.position.pixels, closeTo(0, 1));
 
       // Student navigation keeps exactly the four primary destinations.
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(SaicFloatingLiquidNavBar), findsOneWidget);
       expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations,
+        tester
+            .widget<SaicFloatingLiquidNavBar>(
+              find.byType(SaicFloatingLiquidNavBar),
+            )
+            .destinations,
         hasLength(4),
       );
       expect(find.text('Routine'), findsWidgets);
@@ -543,7 +552,7 @@ void main() {
       expect(find.text('Notices'), findsWidgets);
       expect(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(SaicFloatingLiquidNavBar),
           matching: find.text('Profile'),
         ),
         findsNothing,
@@ -552,12 +561,14 @@ void main() {
       // Cross-role route guard prevents verified student from navigating to /teacher
       container.read(appRouterProvider).go('/teacher');
       await tester.pumpAndSettle();
-      expect(find.text('Student Portal'), findsOneWidget);
+      expect(find.byType(StudentHomeScreen), findsOneWidget);
+      expect(find.text('Student Portal'), findsNothing);
+      expect(find.text('Learn • Manage • Grow'), findsNothing);
 
       // Navigate to Routine tab -> shows empty Phase 4 notice & enrolled subject
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(SaicFloatingLiquidNavBar),
           matching: find.text('Routine'),
         ),
       );
@@ -567,7 +578,7 @@ void main() {
       // Navigate to Study Materials tab -> shows subject chip & Phase 5 empty state
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(SaicFloatingLiquidNavBar),
           matching: find.text('Materials'),
         ),
       );
@@ -578,7 +589,7 @@ void main() {
       // Navigate to Notices tab
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(SaicFloatingLiquidNavBar),
           matching: find.text('Notices'),
         ),
       );
@@ -588,13 +599,17 @@ void main() {
       // Profile is opened from the dashboard avatar drawer, not a tab.
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(SaicFloatingLiquidNavBar),
           matching: find.text('Home'),
         ),
       );
       await tester.pumpAndSettle();
       expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        tester
+            .widget<SaicFloatingLiquidNavBar>(
+              find.byType(SaicFloatingLiquidNavBar),
+            )
+            .selectedIndex,
         0,
       );
       await tester.tap(find.byTooltip('Profile'));
@@ -673,7 +688,7 @@ void main() {
       // Navigate to My Classes tab and inspect assigned class roster
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(SaicFloatingLiquidNavBar),
           matching: find.text('My Classes'),
         ),
       );
@@ -703,7 +718,7 @@ void main() {
 
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(SaicFloatingLiquidNavBar),
           matching: find.text('My Classes'),
         ),
       );
@@ -726,7 +741,7 @@ void main() {
       );
 
       expect(find.byType(NavigationRail), findsOneWidget);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(SaicFloatingLiquidNavBar), findsNothing);
     },
   );
 }

@@ -26,6 +26,7 @@ import '../../features/notifications/presentation/notification_preferences_scree
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/profile/presentation/digital_id_card_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
+import '../../features/profile/presentation/student_profile_drawer.dart';
 import '../../features/resources/presentation/study_materials_screen.dart';
 import '../../features/results/presentation/student_exam_schedule_screen.dart';
 import '../../features/results/presentation/student_results_screen.dart';
@@ -186,31 +187,47 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             state: state,
             from: resolveOrigin(state.pageKey, SaicCanopyOrigin.portal),
             to: SaicCanopyOrigin.portal,
-            child: RoleShellScaffold(
-              navigationShell: navigationShell,
-              destinations: [
-                RoleDestination(
-                  icon: Icons.home_outlined,
-                  selectedIcon: Icons.home,
-                  label: l10n.homeTabLabel,
-                ),
-                RoleDestination(
-                  icon: Icons.calendar_today_outlined,
-                  selectedIcon: Icons.calendar_today,
-                  label: l10n.routineTabLabel,
-                ),
-                RoleDestination(
-                  icon: Icons.menu_book_outlined,
-                  selectedIcon: Icons.menu_book,
-                  label: l10n.materialsTabLabel,
-                ),
-                RoleDestination(
-                  icon: Icons.campaign_outlined,
-                  selectedIcon: Icons.campaign,
-                  label: l10n.noticesTabLabel,
-                ),
-              ],
-              glassNavigation: true,
+            child: Consumer(
+              builder: (context, ref, _) {
+                final user = ref.watch(authControllerProvider).user;
+                return RoleShellScaffold(
+                  navigationShell: navigationShell,
+                  profileDrawer: user == null
+                      ? null
+                      : StudentProfileDrawer(
+                          user: user,
+                          onProfilePressed: () =>
+                              context.push('/student/profile'),
+                          onDigitalIdPressed: () =>
+                              context.push('/student/id-card'),
+                          onSecurityPressed: () =>
+                              context.push('/student/security'),
+                        ),
+                  destinations: [
+                    RoleDestination(
+                      icon: Icons.home_outlined,
+                      selectedIcon: Icons.home,
+                      label: l10n.homeTabLabel,
+                    ),
+                    RoleDestination(
+                      icon: Icons.calendar_today_outlined,
+                      selectedIcon: Icons.calendar_today,
+                      label: l10n.routineTabLabel,
+                    ),
+                    RoleDestination(
+                      icon: Icons.menu_book_outlined,
+                      selectedIcon: Icons.menu_book,
+                      label: l10n.materialsTabLabel,
+                    ),
+                    RoleDestination(
+                      icon: Icons.campaign_outlined,
+                      selectedIcon: Icons.campaign,
+                      label: l10n.noticesTabLabel,
+                    ),
+                  ],
+                  glassNavigation: true,
+                );
+              },
             ),
           );
         },
@@ -546,8 +563,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: 'issues',
-                builder: (context, state) =>
-                    const AdminLibraryIssuesScreen(),
+                builder: (context, state) => const AdminLibraryIssuesScreen(),
               ),
             ],
           ),

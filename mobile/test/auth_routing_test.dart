@@ -11,6 +11,7 @@ import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/core/storage/secure_token_storage.dart';
 import 'package:saic_campus/features/academic_modules/data/academic_modules_repository.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
+import 'package:saic_campus/features/dashboard/presentation/student_home_screen.dart';
 
 class _MockAuthRepository implements AuthRepository {
   _MockAuthRepository({required this.scenario});
@@ -261,15 +262,13 @@ class _EmptyAcademicModulesRepository implements AcademicModulesRepository {
 
   @override
   Future<CachedResourceResult<StudentAttendanceSummaryDto>>
-  fetchStudentAttendanceCached(String userId) async => CachedResourceResult(
-    data: await fetchStudentAttendance(),
-  );
+  fetchStudentAttendanceCached(String userId) async =>
+      CachedResourceResult(data: await fetchStudentAttendance());
 
   @override
   Future<CachedResourceResult<List<NoticeDto>>> fetchStudentNoticesCached(
     String userId,
-  ) async =>
-      const CachedResourceResult<List<NoticeDto>>(data: <NoticeDto>[]);
+  ) async => const CachedResourceResult<List<NoticeDto>>(data: <NoticeDto>[]);
 
   @override
   Future<Map<String, dynamic>> fetchNoticeDownload(String noticeId) async =>
@@ -418,7 +417,7 @@ void main() {
         _MockAuthRepository(scenario: 'pending_student'),
       );
       expect(find.text('Verification Pending'), findsOneWidget);
-      expect(find.text('Student Portal'), findsNothing);
+      expect(find.byType(StudentHomeScreen), findsNothing);
     },
   );
 
@@ -450,7 +449,8 @@ void main() {
         _MockAuthRepository(scenario: 'verified_student'),
       );
 
-      expect(find.text('Student Portal'), findsOneWidget);
+      expect(find.byType(StudentHomeScreen), findsOneWidget);
+      expect(find.text('Student Portal'), findsNothing);
       expect(find.text('Verified Student'), findsOneWidget);
       expect(find.textContaining('SAIC-2026-001'), findsOneWidget);
       expect(

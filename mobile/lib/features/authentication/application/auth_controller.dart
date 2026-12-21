@@ -21,16 +21,18 @@ class AuthState {
     this.errorCode,
   });
 
-  const AuthState.initializing()
-    : this(status: AuthSessionStatus.initializing);
+  const AuthState.initializing() : this(status: AuthSessionStatus.initializing);
 
-  const AuthState.unauthenticated({String? errorMessage, String? errorCode, bool isBusy = false})
-    : this(
-        status: AuthSessionStatus.unauthenticated,
-        errorMessage: errorMessage,
-        errorCode: errorCode,
-        isBusy: isBusy,
-      );
+  const AuthState.unauthenticated({
+    String? errorMessage,
+    String? errorCode,
+    bool isBusy = false,
+  }) : this(
+         status: AuthSessionStatus.unauthenticated,
+         errorMessage: errorMessage,
+         errorCode: errorCode,
+         isBusy: isBusy,
+       );
 
   const AuthState.authenticated({
     required UserSummaryDto user,
@@ -139,10 +141,18 @@ class AuthController extends Notifier<AuthState> {
     state = AuthState.authenticated(user: user, verificationStatus: verStatus);
   }
 
-  Future<bool> login({required String email, required String password, String? totpCode}) async {
+  Future<bool> login({
+    required String email,
+    required String password,
+    String? totpCode,
+  }) async {
     state = state.copyWith(isBusy: true, errorMessage: null);
     try {
-      final user = await _repo.login(email: email, password: password, totpCode: totpCode);
+      final user = await _repo.login(
+        email: email,
+        password: password,
+        totpCode: totpCode,
+      );
       VerificationStatusDto? verStatus;
       if (user.isStudent) {
         try {
@@ -157,7 +167,10 @@ class AuthController extends Notifier<AuthState> {
       );
       return true;
     } on AuthFailure catch (failure) {
-      state = AuthState.unauthenticated(errorMessage: failure.message, errorCode: failure.code);
+      state = AuthState.unauthenticated(
+        errorMessage: failure.message,
+        errorCode: failure.code,
+      );
       return false;
     } catch (_) {
       state = const AuthState.unauthenticated(
@@ -195,6 +208,19 @@ class AuthController extends Notifier<AuthState> {
         errorMessage: 'Student registration failed.',
       );
       return false;
+    }
+  }
+
+  /// Immediately updates the authenticated user in memory and local cache
+  /// (for example after uploading or removing a profile picture).
+  Future<void> updateCurrentUser(UserSummaryDto user) async {
+    state = state.copyWith(user: user);
+    try {
+      await ref
+          .read(secureTokenStorageProvider)
+          .saveCachedUserJson(jsonEncode(user.toJson()));
+    } catch (_) {
+      // Cache persistence is best-effort; in-memory state stays authoritative.
     }
   }
 

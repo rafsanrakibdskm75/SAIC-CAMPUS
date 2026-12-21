@@ -6,6 +6,7 @@ import '../../../app/theme/saic_tokens.dart';
 import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/download_launcher.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
+import '../../../core/widgets/role_shell_scaffold.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_lazy_list.dart';
@@ -72,215 +73,230 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
     final authState = ref.watch(authControllerProvider);
     final overviewAsync = ref.watch(studentOverviewProvider);
     final materialsAsync = ref.watch(studentMaterialsProvider);
+    final bottomDockClearance =
+        RoleShellScope.maybeOf(context)?.bottomDockClearance ?? 0;
+    final listPadding = EdgeInsets.fromLTRB(
+      SaicSpacing.md,
+      SaicSpacing.md,
+      SaicSpacing.md,
+      SaicSpacing.md + bottomDockClearance,
+    );
 
     return Scaffold(
       appBar: SaicPortalAppBar(
         title: l10n.studyMaterialsTitle,
         fullName: authState.user?.fullName,
+        avatarUrl: authState.user?.avatarUrl,
         onNotificationsPressed: () => context.go('/student/notices'),
-        onProfilePressed: () => context.go('/student/profile'),
+        onProfilePressed: () =>
+            RoleShellScope.maybeOf(context)?.openProfileDrawer?.call(),
       ),
       body: SaicLayeredBody(
         child: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(studentOverviewProvider);
-            ref.invalidate(studentMaterialsProvider);
-            await ref.read(studentOverviewProvider.future);
-            await ref.read(studentMaterialsProvider.future);
-          },
-          child: overviewAsync.when(
-            data: (overview) {
-              final offerings = overview.subjectOfferings;
-              final activeSelection =
-                  offerings.any((o) => o.id == _selectedOfferingId)
-                  ? _selectedOfferingId
-                  : null;
+          bottom: false,
+          child: RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(studentOverviewProvider);
+              ref.invalidate(studentMaterialsProvider);
+              await ref.read(studentOverviewProvider.future);
+              await ref.read(studentMaterialsProvider.future);
+            },
+            child: overviewAsync.when(
+              data: (overview) {
+                final offerings = overview.subjectOfferings;
+                final activeSelection =
+                    offerings.any((o) => o.id == _selectedOfferingId)
+                    ? _selectedOfferingId
+                    : null;
 
-              final headerWidgets = <Widget>[
-                if (_statusMessage != null) ...[
-                  SaicInlineFeedback(
-                    message: _statusMessage!,
-                    tone: _statusError ? SaicTone.danger : SaicTone.info,
-                  ),
-                  const SizedBox(height: SaicSpacing.sm),
-                ],
-                if (offerings.isNotEmpty) ...[
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        ChoiceChip(
-                          label: Text(l10n.allSubjectsFilter),
-                          selected: activeSelection == null,
-                          onSelected: (_) =>
-                              setState(() => _selectedOfferingId = null),
-                        ),
-                        ...offerings.map(
-                          (o) => Padding(
-                            padding: const EdgeInsets.only(
-                              left: SaicSpacing.xs,
-                            ),
-                            child: ChoiceChip(
-                              label: Text(o.subjectCode),
-                              selected: activeSelection == o.id,
-                              onSelected: (_) =>
-                                  setState(() => _selectedOfferingId = o.id),
-                            ),
-                          ),
-                        ),
-                      ],
+                final headerWidgets = <Widget>[
+                  if (_statusMessage != null) ...[
+                    SaicInlineFeedback(
+                      message: _statusMessage!,
+                      tone: _statusError ? SaicTone.danger : SaicTone.info,
                     ),
-                  ),
-                  const SizedBox(height: SaicSpacing.md),
-                ],
-              ];
-
-              return materialsAsync.when(
-                data: (materials) {
-                  final filtered = activeSelection == null
-                      ? materials
-                      : materials
-                            .where(
-                              (m) => m.subjectOfferingId == activeSelection,
-                            )
-                            .toList();
-
-                  return SaicLazyListView<StudyMaterialDto>(
-                    items: filtered,
-                    itemSpacing: SaicSpacing.xs,
-                    headerWidgets: headerWidgets,
-                    emptyWidget: Column(
-                      children: [
-                        SaicEmptyState(
-                          icon: Icons.folder_open_outlined,
-                          title: l10n.materialsEmptyTitle,
-                          description: l10n.materialsEmptyBody,
-                        ),
-                        if (offerings.isNotEmpty) ...[
-                          const SizedBox(height: SaicSpacing.lg),
-                          SaicSectionHeader(
-                            title: l10n.enrolledSubjectsTitle,
+                    const SizedBox(height: SaicSpacing.sm),
+                  ],
+                  if (offerings.isNotEmpty) ...[
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          ChoiceChip(
+                            label: Text(l10n.allSubjectsFilter),
+                            selected: activeSelection == null,
+                            onSelected: (_) =>
+                                setState(() => _selectedOfferingId = null),
                           ),
-                          const SizedBox(height: SaicSpacing.xs),
-                          ...offerings
+                          ...offerings.map(
+                            (o) => Padding(
+                              padding: const EdgeInsets.only(
+                                left: SaicSpacing.xs,
+                              ),
+                              child: ChoiceChip(
+                                label: Text(o.subjectCode),
+                                selected: activeSelection == o.id,
+                                onSelected: (_) =>
+                                    setState(() => _selectedOfferingId = o.id),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: SaicSpacing.md),
+                  ],
+                ];
+
+                return materialsAsync.when(
+                  data: (materials) {
+                    final filtered = activeSelection == null
+                        ? materials
+                        : materials
                               .where(
-                                (o) =>
-                                    activeSelection == null ||
-                                    o.id == activeSelection,
+                                (m) => m.subjectOfferingId == activeSelection,
                               )
-                              .map(
-                                (o) => Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: SaicSpacing.xs,
-                                  ),
-                                  child: SaicSurfaceCard(
-                                    child: Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.picture_as_pdf_outlined,
-                                        ),
-                                        const SizedBox(
-                                          width: SaicSpacing.sm,
-                                        ),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                '${o.subjectCode} — ${o.subjectName}',
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .titleSmall
-                                                    ?.copyWith(
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                    ),
-                                              ),
-                                              Text(
-                                                l10n.materialsEmptyTitle,
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .bodySmall
-                                                    ?.copyWith(
-                                                      color: Theme.of(context)
-                                                          .colorScheme
-                                                          .onSurfaceVariant,
-                                                    ),
-                                              ),
-                                            ],
+                              .toList();
+
+                    return SaicLazyListView<StudyMaterialDto>(
+                      items: filtered,
+                      padding: listPadding,
+                      itemSpacing: SaicSpacing.xs,
+                      headerWidgets: headerWidgets,
+                      emptyWidget: Column(
+                        children: [
+                          SaicEmptyState(
+                            icon: Icons.folder_open_outlined,
+                            title: l10n.materialsEmptyTitle,
+                            description: l10n.materialsEmptyBody,
+                          ),
+                          if (offerings.isNotEmpty) ...[
+                            const SizedBox(height: SaicSpacing.lg),
+                            SaicSectionHeader(
+                              title: l10n.enrolledSubjectsTitle,
+                            ),
+                            const SizedBox(height: SaicSpacing.xs),
+                            ...offerings
+                                .where(
+                                  (o) =>
+                                      activeSelection == null ||
+                                      o.id == activeSelection,
+                                )
+                                .map(
+                                  (o) => Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: SaicSpacing.xs,
+                                    ),
+                                    child: SaicSurfaceCard(
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.picture_as_pdf_outlined,
                                           ),
-                                        ),
-                                      ],
+                                          const SizedBox(width: SaicSpacing.sm),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  '${o.subjectCode} — ${o.subjectName}',
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .titleSmall
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                ),
+                                                Text(
+                                                  l10n.materialsEmptyTitle,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: Theme.of(context)
+                                                            .colorScheme
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
+                          ],
                         ],
-                      ],
-                    ),
-                    itemBuilder: (context, mat, index) {
-                      return SaicStaggeredEntrance(
-                        index: index,
-                        child: SaicSurfaceCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SaicDetailHeading(
-                                icon: Icons.description_outlined,
-                                title: mat.title,
-                                subtitle: mat.description,
-                                trailing: SaicStatusChip(label: mat.subjectCode, tone: SaicTone.info),
-                              ),
-                              const SizedBox(height: SaicSpacing.xs),
-                              Text(
-                                '${mat.originalFilename} • ${(mat.sizeBytes / 1024).ceil()} KB',
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: OutlinedButton.icon(
-                                  onPressed: _downloading.contains(mat.id) ? null : () => _requestDownload(mat),
-                                  icon: const Icon(Icons.download, size: 16),
-                                  label: Text(l10n.downloadMaterialButton),
+                      ),
+                      itemBuilder: (context, mat, index) {
+                        return SaicStaggeredEntrance(
+                          index: index,
+                          child: SaicSurfaceCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SaicDetailHeading(
+                                  icon: Icons.description_outlined,
+                                  title: mat.title,
+                                  subtitle: mat.description,
+                                  trailing: SaicStatusChip(
+                                    label: mat.subjectCode,
+                                    tone: SaicTone.info,
+                                  ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: SaicSpacing.xs),
+                                Text(
+                                  '${mat.originalFilename} • ${(mat.sizeBytes / 1024).ceil()} KB',
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                ),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: OutlinedButton.icon(
+                                    onPressed: _downloading.contains(mat.id)
+                                        ? null
+                                        : () => _requestDownload(mat),
+                                    icon: const Icon(Icons.download, size: 16),
+                                    label: Text(l10n.downloadMaterialButton),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                  );
-                },
-                loading: () => const SaicSkeletonLoader(),
-                error: (err, _) => ListView(
-                  padding: const EdgeInsets.all(SaicSpacing.md),
-                  children: [
-                    ...headerWidgets,
-                    SaicErrorState(
-                      message: err.toString(),
-                      retryLabel: l10n.retryButton,
-                      onRetry: () => ref.invalidate(studentMaterialsProvider),
-                    ),
-                  ],
-                ),
-              );
-            },
-            loading: () => const SaicSkeletonLoader(),
-            error: (err, _) => ListView(
-              padding: const EdgeInsets.all(SaicSpacing.md),
-              children: [
-                SaicErrorState(
-                  message: err.toString(),
-                  retryLabel: l10n.retryButton,
-                  onRetry: () => ref.invalidate(studentOverviewProvider),
-                ),
-              ],
+                        );
+                      },
+                    );
+                  },
+                  loading: () => const SaicSkeletonLoader(),
+                  error: (err, _) => ListView(
+                    padding: listPadding,
+                    children: [
+                      ...headerWidgets,
+                      SaicErrorState(
+                        message: err.toString(),
+                        retryLabel: l10n.retryButton,
+                        onRetry: () => ref.invalidate(studentMaterialsProvider),
+                      ),
+                    ],
+                  ),
+                );
+              },
+              loading: () => const SaicSkeletonLoader(),
+              error: (err, _) => ListView(
+                padding: listPadding,
+                children: [
+                  SaicErrorState(
+                    message: err.toString(),
+                    retryLabel: l10n.retryButton,
+                    onRetry: () => ref.invalidate(studentOverviewProvider),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      )
       ),
     );
   }

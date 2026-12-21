@@ -63,6 +63,8 @@ abstract final class SaicPalette {
   static const darkBlue = Color(0xFF67AFFF);
   static const darkHeader = Color(0xFF142B45);
   static const darkVector = Color(0xFF3C76A7);
+  static const darkGreenHeader = Color(0xFF0A2E1B);
+  static const darkGreenVector = Color(0xFF1A5737);
   static const lightVector = Color(0xFF2D8656);
 
   // Legacy names remain aliases while screens migrate to semantic tokens.

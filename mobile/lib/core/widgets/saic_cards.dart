@@ -268,7 +268,7 @@ class SaicDetailHeading extends StatelessWidget {
   }
 }
 
-/// Overlapping hero identity card matching the reference dashboard anchor.
+/// Overlapping or header-integrated hero identity card.
 class SaicHeroIdentityCard extends StatelessWidget {
   const SaicHeroIdentityCard({
     super.key,
@@ -276,6 +276,9 @@ class SaicHeroIdentityCard extends StatelessWidget {
     required this.fullName,
     required this.badgeLabel,
     this.verified = true,
+    this.avatarUrl,
+    this.avatarTooltip,
+    this.embeddedInHeader = false,
     this.leftIcon,
     this.leftCaption,
     this.leftValue,
@@ -290,6 +293,9 @@ class SaicHeroIdentityCard extends StatelessWidget {
   final String fullName;
   final String badgeLabel;
   final bool verified;
+  final String? avatarUrl;
+  final String? avatarTooltip;
+  final bool embeddedInHeader;
   final IconData? leftIcon;
   final String? leftCaption;
   final String? leftValue;
@@ -310,21 +316,193 @@ class SaicHeroIdentityCard extends StatelessWidget {
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
+  Widget _buildAvatar(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final trimmedUrl = avatarUrl?.trim() ?? '';
+    final fallback = Text(
+      _initials,
+      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+        color: scheme.onPrimaryContainer,
+        fontWeight: FontWeight.w800,
+      ),
+    );
+
+    final avatarCore = Container(
+      width: 68,
+      height: 68,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: scheme.primaryContainer,
+        border: Border.all(
+          color: scheme.primary.withValues(alpha: .22),
+          width: 2.5,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: trimmedUrl.isEmpty
+          ? fallback
+          : ClipOval(
+              child: Image.network(
+                trimmedUrl,
+                width: 63,
+                height: 63,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Center(child: fallback),
+              ),
+            ),
+    );
+
+    final badgedAvatar = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        avatarCore,
+        if (verified)
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.verified_rounded,
+                size: 20,
+                color: scheme.primary,
+              ),
+            ),
+          ),
+      ],
+    );
+
+    if (onAvatarTap == null) return badgedAvatar;
+
+    final tappable = Material(
+      color: Colors.transparent,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onAvatarTap,
+        customBorder: const CircleBorder(),
+        child: Padding(padding: const EdgeInsets.all(2), child: badgedAvatar),
+      ),
+    );
+
+    final tooltipLabel = avatarTooltip;
+    if (tooltipLabel != null && tooltipLabel.isNotEmpty) {
+      return Semantics(
+        button: true,
+        label: tooltipLabel,
+        child: Tooltip(message: tooltipLabel, child: tappable),
+      );
+    }
+    return Semantics(button: true, child: tappable);
+  }
+
+  Widget _buildLeftMeta(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (leftIcon != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(leftIcon, size: 20, color: scheme.primary),
+          ),
+          const SizedBox(width: SaicSpacing.xs),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (leftCaption != null)
+                Text(
+                  leftCaption!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              Text(
+                leftValue!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRightMeta(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (rightIcon != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(rightIcon, size: 22, color: scheme.primary),
+          ),
+          const SizedBox(width: SaicSpacing.xs),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                rightTitle!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              if (rightSubtitle != null && rightSubtitle!.isNotEmpty)
+                Text(
+                  rightSubtitle!,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final hasMetadataRow =
-        (leftValue != null && leftValue!.isNotEmpty) ||
-        (rightTitle != null && rightTitle!.isNotEmpty);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hasLeft = leftValue != null && leftValue!.isNotEmpty;
+    final hasRight = rightTitle != null && rightTitle!.isNotEmpty;
+    final hasMetadataRow = hasLeft || hasRight;
 
     return Card(
-      elevation: 4,
+      color: embeddedInHeader
+          ? (isDark
+                ? SaicSurfaceColors.darkContent
+                : SaicSurfaceColors.lightContent)
+          : null,
+      elevation: embeddedInHeader ? (isDark ? 0 : 3) : 4,
       shadowColor: Colors.black.withValues(
-        alpha: Theme.of(context).brightness == Brightness.dark ? .30 : .08,
+        alpha: isDark ? .28 : (embeddedInHeader ? .16 : .08),
       ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(SaicRadius.hero),
-        side: BorderSide(color: scheme.outlineVariant),
+        side: BorderSide(
+          color: embeddedInHeader && !isDark
+              ? Colors.white.withValues(alpha: .72)
+              : scheme.outlineVariant,
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(SaicSpacing.md),
@@ -335,52 +513,7 @@ class SaicHeroIdentityCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  GestureDetector(
-                    onTap: onAvatarTap,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Container(
-                          width: 68,
-                          height: 68,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: scheme.primaryContainer,
-                            border: Border.all(
-                              color: scheme.primary.withValues(alpha: .18),
-                              width: 2.5,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            _initials,
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(
-                                  color: scheme.onPrimaryContainer,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                          ),
-                        ),
-                        if (verified)
-                          Positioned(
-                            right: -2,
-                            bottom: -2,
-                            child: Container(
-                              padding: const EdgeInsets.all(2),
-                              decoration: BoxDecoration(
-                                color: scheme.surface,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.verified_rounded,
-                                size: 20,
-                                color: scheme.primary,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                  _buildAvatar(context),
                   const SizedBox(width: SaicSpacing.md),
                   Container(
                     width: 1,
@@ -431,111 +564,41 @@ class SaicHeroIdentityCard extends StatelessWidget {
               if (footerWidget != null)
                 footerWidget!
               else
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      if (leftValue != null && leftValue!.isNotEmpty)
-                        Expanded(
-                          flex: 5,
-                          child: Row(
-                            children: [
-                              if (leftIcon != null) ...[
-                                Icon(leftIcon, size: 20, color: scheme.primary),
-                                const SizedBox(width: SaicSpacing.xs),
-                              ],
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (leftCaption != null)
-                                      Text(
-                                        leftCaption!,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: scheme.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    Text(
-                                      leftValue!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelLarge
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (leftValue != null &&
-                          leftValue!.isNotEmpty &&
-                          rightTitle != null &&
-                          rightTitle!.isNotEmpty) ...[
-                        const SizedBox(width: SaicSpacing.xs),
-                        Container(width: 1, color: scheme.outlineVariant),
-                        const SizedBox(width: SaicSpacing.sm),
-                      ],
-                      if (rightTitle != null && rightTitle!.isNotEmpty)
-                        Expanded(
-                          flex: 6,
-                          child: Row(
-                            children: [
-                              if (rightIcon != null) ...[
-                                Icon(
-                                  rightIcon,
-                                  size: 22,
-                                  color: scheme.primary,
-                                ),
-                                const SizedBox(width: SaicSpacing.xs),
-                              ],
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      rightTitle!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelLarge
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    if (rightSubtitle != null &&
-                                        rightSubtitle!.isNotEmpty)
-                                      Text(
-                                        rightSubtitle!,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: scheme.onSurfaceVariant,
-                                            ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final scale =
+                        MediaQuery.textScalerOf(context).scale(14) / 14;
+                    final shouldStack =
+                        hasLeft &&
+                        hasRight &&
+                        constraints.maxWidth < 290 * scale;
+                    if (shouldStack) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildLeftMeta(context),
+                          const SizedBox(height: SaicSpacing.xs),
+                          _buildRightMeta(context),
+                        ],
+                      );
+                    }
+                    return IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          if (hasLeft)
+                            Expanded(flex: 5, child: _buildLeftMeta(context)),
+                          if (hasLeft && hasRight) ...[
+                            const SizedBox(width: SaicSpacing.xs),
+                            Container(width: 1, color: scheme.outlineVariant),
+                            const SizedBox(width: SaicSpacing.sm),
+                          ],
+                          if (hasRight)
+                            Expanded(flex: 6, child: _buildRightMeta(context)),
+                        ],
+                      ),
+                    );
+                  },
                 ),
             ],
           ],

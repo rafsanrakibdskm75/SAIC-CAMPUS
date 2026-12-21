@@ -12,6 +12,7 @@ class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
     super.key,
     required this.title,
     this.fullName,
+    this.avatarUrl,
     this.onNotificationsPressed,
     this.unreadNotificationsCount = 0,
     this.onProfilePressed,
@@ -20,6 +21,7 @@ class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   final String title;
   final String? fullName;
+  final String? avatarUrl;
   final VoidCallback? onNotificationsPressed;
   final int unreadNotificationsCount;
   final VoidCallback? onProfilePressed;
@@ -84,9 +86,8 @@ class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
               fullName!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Colors.white.withValues(alpha: .84),
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: Colors.white.withValues(alpha: .84)),
             ),
         ],
       ),
@@ -126,14 +127,12 @@ class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
             child: _CircleHeaderButton(
               tooltip: l10n.profileTabLabel,
               onPressed: onProfilePressed!,
-              child: Text(
-                _initials(fullName),
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: isDark
-                      ? SaicPalette.darkHeader
-                      : SaicPalette.brandGreenDark,
-                ),
+              child: _HeaderAvatar(
+                avatarUrl: avatarUrl,
+                initials: _initials(fullName),
+                textColor: isDark
+                    ? SaicPalette.darkHeader
+                    : SaicPalette.brandGreenDark,
               ),
             ),
           ),
@@ -271,10 +270,7 @@ class SaicPortalSliverAppBar extends StatelessWidget {
               Positioned(
                 left: 18,
                 right: 112,
-                top:
-                    MediaQuery.paddingOf(context).top +
-                    12 +
-                    (12 * expanded),
+                top: MediaQuery.paddingOf(context).top + 12 + (12 * expanded),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -309,9 +305,8 @@ class SaicPortalSliverAppBar extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle.lerp(
-                              Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
+                              Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
                               Theme.of(context).textTheme.headlineSmall
                                   ?.copyWith(
                                     fontWeight: FontWeight.w800,
@@ -481,7 +476,8 @@ abstract final class SaicScrollMotion {
     if (_activeScope != null) {
       _progressByScope[_activeScope!] = next;
     }
-    if ((progress.value - next).abs() > .012 || (next == 0 && progress.value != 0)) {
+    if ((progress.value - next).abs() > .012 ||
+        (next == 0 && progress.value != 0)) {
       progress.value = next;
     }
   }
@@ -507,6 +503,7 @@ class SaicHeaderVectorPainter extends CustomPainter {
     required this.surfaceColor,
     this.pose,
     this.showSurfaceNotch = true,
+    this.useGreenDarkPalette = false,
   });
 
   final bool compact;
@@ -515,9 +512,11 @@ class SaicHeaderVectorPainter extends CustomPainter {
   final Color surfaceColor;
   final SaicVectorPose? pose;
   final bool showSurfaceNotch;
+  final bool useGreenDarkPalette;
 
   SaicVectorPose get _resolvedPose =>
-      pose ?? (compact ? SaicVectorPose.portalCompact : SaicVectorPose.portalExpanded);
+      pose ??
+      (compact ? SaicVectorPose.portalCompact : SaicVectorPose.portalExpanded);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -527,6 +526,7 @@ class SaicHeaderVectorPainter extends CustomPainter {
       surfaceColor: surfaceColor,
       progress: progress,
       showSurfaceNotch: showSurfaceNotch,
+      useGreenDarkPalette: useGreenDarkPalette,
     ).paint(canvas, size);
   }
 
@@ -537,7 +537,8 @@ class SaicHeaderVectorPainter extends CustomPainter {
       dark != oldDelegate.dark ||
       surfaceColor != oldDelegate.surfaceColor ||
       pose != oldDelegate.pose ||
-      showSurfaceNotch != oldDelegate.showSurfaceNotch;
+      showSurfaceNotch != oldDelegate.showSurfaceNotch ||
+      useGreenDarkPalette != oldDelegate.useGreenDarkPalette;
 }
 
 class SaicLayeredBody extends StatelessWidget {
@@ -586,6 +587,38 @@ class SaicLayeredBody extends StatelessWidget {
   }
 }
 
+class _HeaderAvatar extends StatelessWidget {
+  const _HeaderAvatar({
+    required this.avatarUrl,
+    required this.initials,
+    required this.textColor,
+  });
+
+  final String? avatarUrl;
+  final String initials;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = avatarUrl?.trim() ?? '';
+    final fallback = Text(
+      initials,
+      style: Theme.of(context).textTheme.labelMedium
+          ?.copyWith(fontWeight: FontWeight.w800, color: textColor),
+    );
+    if (trimmed.isEmpty) return fallback;
+    return ClipOval(
+      child: Image.network(
+        trimmed,
+        width: 40,
+        height: 40,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Center(child: fallback),
+      ),
+    );
+  }
+}
+
 class _CircleHeaderButton extends StatelessWidget {
   const _CircleHeaderButton({
     required this.tooltip,
@@ -610,11 +643,7 @@ class _CircleHeaderButton extends StatelessWidget {
         child: InkWell(
           onTap: onPressed,
           customBorder: const CircleBorder(),
-          child: SizedBox(
-            width: 40,
-            height: 40,
-            child: Center(child: child),
-          ),
+          child: SizedBox(width: 40, height: 40, child: Center(child: child)),
         ),
       ),
     );

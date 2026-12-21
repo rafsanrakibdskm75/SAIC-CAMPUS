@@ -17,6 +17,7 @@ import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../authentication/application/auth_controller.dart';
 import '../../dashboard/presentation/student_home_screen.dart';
 import '../../teacher/presentation/teacher_home_screen.dart';
+import 'student_avatar_picker.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key, required this.isTeacher});
@@ -301,232 +302,252 @@ class ProfileScreen extends ConsumerWidget {
       appBar: SaicPortalAppBar(
         title: l10n.profileTabLabel,
         fullName: user?.fullName,
+        avatarUrl: user?.avatarUrl,
       ),
       body: SaicLayeredBody(
         child: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(SaicSpacing.md),
-          children: [
-            // Identity Header
-            SaicStaggeredEntrance(
-              index: 0,
-              child: SaicHeroIdentityCard(
-                greeting: user?.email ?? '',
-                fullName: user?.fullName ?? '',
-                badgeLabel: user?.accountStatus ?? '',
-                verified: user?.isVerified ?? false,
+          child: ListView(
+            padding: const EdgeInsets.all(SaicSpacing.md),
+            children: [
+              // Identity Header
+              SaicStaggeredEntrance(
+                index: 0,
+                child: SaicHeroIdentityCard(
+                  greeting: user?.email ?? '',
+                  fullName: user?.fullName ?? '',
+                  badgeLabel: user?.accountStatus ?? '',
+                  verified: user?.isVerified ?? false,
+                  avatarUrl: user?.avatarUrl,
+                  avatarTooltip: isTeacher ? null : 'Customize profile photo',
+                  onAvatarTap: isTeacher
+                      ? null
+                      : () async {
+                          final result = await showStudentAvatarActionSheet(
+                            context,
+                            ref,
+                            hasCustomAvatar:
+                                user?.avatarUrl?.trim().isNotEmpty ?? false,
+                          );
+                          if (!context.mounted || result.message == null) {
+                            return;
+                          }
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(result.message!)),
+                          );
+                        },
+                ),
               ),
-            ),
-            const SizedBox(height: SaicSpacing.lg),
+              const SizedBox(height: SaicSpacing.lg),
 
-            // Academic / Faculty Profile Info (from verified APIs only; zero College ID URLs)
-            SaicSectionHeader(title: l10n.academicDetailsTitle),
-            const SizedBox(height: SaicSpacing.xs),
-            if (isTeacher)
-              ref
-                  .watch(teacherAssignmentsProvider)
-                  .when(
-                    data: (data) => SaicSurfaceCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _KeyValueRow(
-                            label: l10n.designationLabel,
-                            value: data.designation,
-                          ),
-                          const Divider(height: SaicSpacing.md),
-                          _KeyValueRow(
-                            label: l10n.departmentLabel,
-                            value: data.departmentName,
-                          ),
-                          const Divider(height: SaicSpacing.md),
-                          _KeyValueRow(
-                            label: l10n.assignedSubjectsCountLabel,
-                            value: '${data.assignments.length}',
-                          ),
-                        ],
-                      ),
-                    ),
-                    loading: () => const SaicLoadingView(),
-                    error: (err, _) => SaicErrorState(
-                      message: err.toString(),
-                      retryLabel: l10n.retryButton,
-                      onRetry: () => ref.invalidate(teacherAssignmentsProvider),
-                    ),
-                  )
-            else ...[
-              ref
-                  .watch(studentOverviewProvider)
-                  .when(
-                    data: (overview) => SaicSurfaceCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _KeyValueRow(
-                            label: l10n.studentIdLabel,
-                            value:
-                                overview.verifiedStudentIdNumber ??
-                                overview.studentIdNumber,
-                          ),
-                          const Divider(height: SaicSpacing.md),
-                          _KeyValueRow(
-                            label: l10n.programLabel,
-                            value: overview.programName,
-                          ),
-                          const Divider(height: SaicSpacing.md),
-                          _KeyValueRow(
-                            label: l10n.departmentLabel,
-                            value: overview.departmentName,
-                          ),
-                          const Divider(height: SaicSpacing.md),
-                          _KeyValueRow(
-                            label: l10n.sessionLabel,
-                            value: overview.sessionName,
-                          ),
-                          const Divider(height: SaicSpacing.md),
-                          _KeyValueRow(
-                            label: l10n.termLabel,
-                            value: overview.termName,
-                          ),
-                          const Divider(height: SaicSpacing.md),
-                          _KeyValueRow(
-                            label: l10n.batchLabel,
-                            value:
-                                '${overview.batchName} (${overview.sectionName})',
-                          ),
-                        ],
-                      ),
-                    ),
-                    loading: () => const SaicLoadingView(),
-                    error: (err, _) => SaicErrorState(
-                      message: err.toString(),
-                      retryLabel: l10n.retryButton,
-                      onRetry: () => ref.invalidate(studentOverviewProvider),
-                    ),
-                  ),
+              // Academic / Faculty Profile Info (from verified APIs only; zero College ID URLs)
+              SaicSectionHeader(title: l10n.academicDetailsTitle),
               const SizedBox(height: SaicSpacing.xs),
-              Text(
-                l10n.privacyIdNotice,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-            const SizedBox(height: SaicSpacing.lg),
-
-            // Account Settings: Language & Theme
-            SaicSectionHeader(title: l10n.accountSettingsTitle),
-            const SizedBox(height: SaicSpacing.xs),
-            SaicSurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.languagePreferenceLabel,
-                    style: Theme.of(context).textTheme.labelLarge
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: SaicSpacing.xs),
-                  Wrap(
-                    spacing: SaicSpacing.xs,
-                    children: [
-                      ChoiceChip(
-                        label: Text(l10n.languageEnglish),
-                        selected: currentLocale.languageCode == 'en',
-                        onSelected: (_) => ref
-                            .read(localeControllerProvider.notifier)
-                            .setLocale(const Locale('en')),
-                      ),
-                      ChoiceChip(
-                        label: Text(l10n.languageBangla),
-                        selected: currentLocale.languageCode == 'bn',
-                        onSelected: (_) => ref
-                            .read(localeControllerProvider.notifier)
-                            .setLocale(const Locale('bn')),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: SaicSpacing.lg),
-                  Text(
-                    l10n.themePreferenceLabel,
-                    style: Theme.of(context).textTheme.labelLarge
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: SaicSpacing.xs),
-                  Wrap(
-                    spacing: SaicSpacing.xs,
-                    runSpacing: SaicSpacing.xxs,
-                    children: [
-                      for (final option in [
-                        (ThemeMode.system, l10n.themeSystemLabel),
-                        (ThemeMode.light, l10n.themeLightLabel),
-                        (ThemeMode.dark, l10n.themeDarkLabel),
-                      ])
-                        ChoiceChip(
-                          label: Text(option.$2),
-                          selected: currentTheme == option.$1,
-                          onSelected: (_) => ref
-                              .read(themeControllerProvider.notifier)
-                              .setThemeMode(option.$1),
+              if (isTeacher)
+                ref
+                    .watch(teacherAssignmentsProvider)
+                    .when(
+                      data: (data) => SaicSurfaceCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _KeyValueRow(
+                              label: l10n.designationLabel,
+                              value: data.designation,
+                            ),
+                            const Divider(height: SaicSpacing.md),
+                            _KeyValueRow(
+                              label: l10n.departmentLabel,
+                              value: data.departmentName,
+                            ),
+                            const Divider(height: SaicSpacing.md),
+                            _KeyValueRow(
+                              label: l10n.assignedSubjectsCountLabel,
+                              value: '${data.assignments.length}',
+                            ),
+                          ],
                         ),
-                    ],
+                      ),
+                      loading: () => const SaicLoadingView(),
+                      error: (err, _) => SaicErrorState(
+                        message: err.toString(),
+                        retryLabel: l10n.retryButton,
+                        onRetry: () =>
+                            ref.invalidate(teacherAssignmentsProvider),
+                      ),
+                    )
+              else ...[
+                ref
+                    .watch(studentOverviewProvider)
+                    .when(
+                      data: (overview) => SaicSurfaceCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _KeyValueRow(
+                              label: l10n.studentIdLabel,
+                              value:
+                                  overview.verifiedStudentIdNumber ??
+                                  overview.studentIdNumber,
+                            ),
+                            const Divider(height: SaicSpacing.md),
+                            _KeyValueRow(
+                              label: l10n.programLabel,
+                              value: overview.programName,
+                            ),
+                            const Divider(height: SaicSpacing.md),
+                            _KeyValueRow(
+                              label: l10n.departmentLabel,
+                              value: overview.departmentName,
+                            ),
+                            const Divider(height: SaicSpacing.md),
+                            _KeyValueRow(
+                              label: l10n.sessionLabel,
+                              value: overview.sessionName,
+                            ),
+                            const Divider(height: SaicSpacing.md),
+                            _KeyValueRow(
+                              label: l10n.termLabel,
+                              value: overview.termName,
+                            ),
+                            const Divider(height: SaicSpacing.md),
+                            _KeyValueRow(
+                              label: l10n.batchLabel,
+                              value:
+                                  '${overview.batchName} (${overview.sectionName})',
+                            ),
+                          ],
+                        ),
+                      ),
+                      loading: () => const SaicLoadingView(),
+                      error: (err, _) => SaicErrorState(
+                        message: err.toString(),
+                        retryLabel: l10n.retryButton,
+                        onRetry: () => ref.invalidate(studentOverviewProvider),
+                      ),
+                    ),
+                const SizedBox(height: SaicSpacing.xs),
+                Text(
+                  l10n.privacyIdNotice,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ],
+              const SizedBox(height: SaicSpacing.lg),
+
+              // Account Settings: Language & Theme
+              SaicSectionHeader(title: l10n.accountSettingsTitle),
+              const SizedBox(height: SaicSpacing.xs),
+              SaicSurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.languagePreferenceLabel,
+                      style: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: SaicSpacing.xs),
+                    Wrap(
+                      spacing: SaicSpacing.xs,
+                      children: [
+                        ChoiceChip(
+                          label: Text(l10n.languageEnglish),
+                          selected: currentLocale.languageCode == 'en',
+                          onSelected: (_) => ref
+                              .read(localeControllerProvider.notifier)
+                              .setLocale(const Locale('en')),
+                        ),
+                        ChoiceChip(
+                          label: Text(l10n.languageBangla),
+                          selected: currentLocale.languageCode == 'bn',
+                          onSelected: (_) => ref
+                              .read(localeControllerProvider.notifier)
+                              .setLocale(const Locale('bn')),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: SaicSpacing.lg),
+                    Text(
+                      l10n.themePreferenceLabel,
+                      style: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: SaicSpacing.xs),
+                    Wrap(
+                      spacing: SaicSpacing.xs,
+                      runSpacing: SaicSpacing.xxs,
+                      children: [
+                        for (final option in [
+                          (ThemeMode.system, l10n.themeSystemLabel),
+                          (ThemeMode.light, l10n.themeLightLabel),
+                          (ThemeMode.dark, l10n.themeDarkLabel),
+                        ])
+                          ChoiceChip(
+                            label: Text(option.$2),
+                            selected: currentTheme == option.$1,
+                            onSelected: (_) => ref
+                                .read(themeControllerProvider.notifier)
+                                .setThemeMode(option.$1),
+                          ),
+                      ],
+                    ),
+                    const Divider(height: SaicSpacing.lg),
+                    _KeyValueRow(
+                      label: l10n.defaultTimezoneLabel,
+                      value: AppConfig.defaultTimezone,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: SaicSpacing.md),
+
+              Wrap(
+                spacing: SaicSpacing.xs,
+                runSpacing: SaicSpacing.xs,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => context.push(
+                      isTeacher ? '/teacher/id-card' : '/student/id-card',
+                    ),
+                    icon: const Icon(Icons.credit_card_outlined, size: 18),
+                    label: const Text('Digital ID Card & Edit Info'),
                   ),
-                  const Divider(height: SaicSpacing.lg),
-                  _KeyValueRow(
-                    label: l10n.defaultTimezoneLabel,
-                    value: AppConfig.defaultTimezone,
+                  OutlinedButton.icon(
+                    onPressed: () => _openEditPhoneDialog(context, ref, l10n),
+                    icon: const Icon(Icons.phone_outlined, size: 18),
+                    label: Text(l10n.editPhoneButton),
+                  ),
+                  if (!isTeacher)
+                    OutlinedButton.icon(
+                      onPressed: () => _openSetBoardRollDialog(context, ref),
+                      icon: const Icon(Icons.badge_outlined, size: 18),
+                      label: const Text('Set Board Roll'),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        _openChangePasswordDialog(context, ref, l10n),
+                    icon: const Icon(Icons.lock_outline, size: 18),
+                    label: Text(l10n.changePasswordButton),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => context.push(
+                      isTeacher ? '/teacher/security' : '/student/security',
+                    ),
+                    icon: const Icon(Icons.shield_outlined, size: 18),
+                    label: const Text('Security & Verify Email'),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: SaicSpacing.md),
+              const SizedBox(height: SaicSpacing.md),
 
-            Wrap(
-              spacing: SaicSpacing.xs,
-              runSpacing: SaicSpacing.xs,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => context.push(
-                    isTeacher ? '/teacher/id-card' : '/student/id-card',
-                  ),
-                  icon: const Icon(Icons.credit_card_outlined, size: 18),
-                  label: const Text('Digital ID Card & Edit Info'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _openEditPhoneDialog(context, ref, l10n),
-                  icon: const Icon(Icons.phone_outlined, size: 18),
-                  label: Text(l10n.editPhoneButton),
-                ),
-                if (!isTeacher)
-                  OutlinedButton.icon(
-                    onPressed: () => _openSetBoardRollDialog(context, ref),
-                    icon: const Icon(Icons.badge_outlined, size: 18),
-                    label: const Text('Set Board Roll'),
-                  ),
-                OutlinedButton.icon(
-                  onPressed: () =>
-                      _openChangePasswordDialog(context, ref, l10n),
-                  icon: const Icon(Icons.lock_outline, size: 18),
-                  label: Text(l10n.changePasswordButton),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => context.push(
-                    isTeacher ? '/teacher/security' : '/student/security',
-                  ),
-                  icon: const Icon(Icons.shield_outlined, size: 18),
-                  label: const Text('Security & Verify Email'),
-                ),
-              ],
-            ),
-            const SizedBox(height: SaicSpacing.md),
-
-            OutlinedButton.icon(
-              onPressed: () => _confirmLogout(context, ref, l10n),
-              icon: const Icon(Icons.logout),
-              label: Text(l10n.signOutButton),
-            ),
-          ],
+              OutlinedButton.icon(
+                onPressed: () => _confirmLogout(context, ref, l10n),
+                icon: const Icon(Icons.logout),
+                label: Text(l10n.signOutButton),
+              ),
+            ],
+          ),
         ),
-      )
       ),
     );
   }
@@ -542,22 +563,26 @@ class _KeyValueRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final labelText = Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: scheme.onSurfaceVariant),
-          );
+      label,
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: scheme.onSurfaceVariant),
+    );
     final valueText = Text(
-            value,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(fontWeight: FontWeight.w600),
-          );
+      value,
+      style: Theme.of(context).textTheme.bodyMedium
+          ?.copyWith(fontWeight: FontWeight.w600),
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
         if (constraints.maxWidth < 300 * scale) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [labelText, const SizedBox(height: SaicSpacing.xxs), valueText],
+            children: [
+              labelText,
+              const SizedBox(height: SaicSpacing.xxs),
+              valueText,
+            ],
           );
         }
         return Row(
@@ -565,7 +590,10 @@ class _KeyValueRow extends StatelessWidget {
           children: [
             Expanded(flex: 2, child: labelText),
             const SizedBox(width: SaicSpacing.xs),
-            Expanded(flex: 3, child: Align(alignment: Alignment.topRight, child: valueText)),
+            Expanded(
+              flex: 3,
+              child: Align(alignment: Alignment.topRight, child: valueText),
+            ),
           ],
         );
       },

@@ -81,11 +81,32 @@ class StudentProfileDrawer extends StatelessWidget {
                       radius: 28,
                       backgroundColor: scheme.primaryContainer,
                       foregroundColor: scheme.onPrimaryContainer,
-                      child: Text(
-                        _initials,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
+                      child: (user.avatarUrl?.trim().isNotEmpty ?? false)
+                          ? ClipOval(
+                              child: Image.network(
+                                user.avatarUrl!.trim(),
+                                width: 56,
+                                height: 56,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Center(
+                                  child: Text(
+                                    _initials,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          color: scheme.onPrimaryContainer,
+                                        ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          : Text(
+                              _initials,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
                     ),
                     const SizedBox(width: SaicSpacing.md),
                     Expanded(

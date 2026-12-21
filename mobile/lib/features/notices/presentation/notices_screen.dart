@@ -7,6 +7,7 @@ import '../../../app/theme/saic_tokens.dart';
 import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/download_launcher.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
+import '../../../core/widgets/role_shell_scaffold.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_lazy_list.dart';
@@ -18,7 +19,9 @@ import '../../notifications/application/notifications_controller.dart';
 
 final studentNoticesProvider =
     FutureProvider<CachedResourceResult<List<NoticeDto>>>((ref) async {
-      final userId = ref.watch(authControllerProvider.select((s) => s.user?.id));
+      final userId = ref.watch(
+        authControllerProvider.select((s) => s.user?.id),
+      );
       return ref
           .read(academicModulesRepositoryProvider)
           .fetchStudentNoticesCached(userId ?? '');
@@ -101,9 +104,9 @@ class NoticesScreen extends ConsumerWidget {
                         .launchDownload((dl['downloadUrl'] as String?) ?? '');
                   } catch (err) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(err.toString())),
-                      );
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text(err.toString())));
                     }
                   }
                 },
@@ -129,135 +132,163 @@ class NoticesScreen extends ConsumerWidget {
         : studentNoticesProvider;
     final noticesAsync = ref.watch(activeProvider);
     final unreadCount = ref.watch(unreadNotificationCountProvider).value ?? 0;
+    final bottomDockClearance =
+        RoleShellScope.maybeOf(context)?.bottomDockClearance ?? 0;
+    final listPadding = EdgeInsets.fromLTRB(
+      SaicSpacing.md,
+      SaicSpacing.md,
+      SaicSpacing.md,
+      SaicSpacing.md + bottomDockClearance,
+    );
 
     return Scaffold(
       appBar: SaicPortalAppBar(
         title: l10n.noticesTitle,
         fullName: authState.user?.fullName,
+        avatarUrl: authState.user?.avatarUrl,
         unreadNotificationsCount: unreadCount,
         onNotificationsPressed: () => context.push(
           isTeacher ? '/teacher/notifications' : '/student/notifications',
         ),
-        onProfilePressed: () =>
-            context.go(isTeacher ? '/teacher/profile' : '/student/profile'),
+        onProfilePressed: isTeacher
+            ? () => context.go('/teacher/profile')
+            : () => RoleShellScope.maybeOf(context)?.openProfileDrawer?.call(),
       ),
       body: SaicLayeredBody(
         child: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(unreadNotificationCountProvider);
-            ref.invalidate(activeProvider);
-            await ref.read(activeProvider.future);
-          },
-          child: noticesAsync.when(
-            data: (result) {
-              final notices = result.data;
-              return SaicLazyListView<NoticeDto>(
-                items: notices,
-                itemSpacing: SaicSpacing.xs,
-                headerWidgets: [
-                  if (result.isFromCache)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: SaicSpacing.xs),
+          bottom: false,
+          child: RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(unreadNotificationCountProvider);
+              ref.invalidate(activeProvider);
+              await ref.read(activeProvider.future);
+            },
+            child: noticesAsync.when(
+              data: (result) {
+                final notices = result.data;
+                return SaicLazyListView<NoticeDto>(
+                  items: notices,
+                  padding: listPadding,
+                  itemSpacing: SaicSpacing.xs,
+                  headerWidgets: [
+                    if (result.isFromCache)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: SaicSpacing.xs),
+                        child: SaicSurfaceCard(
+                          child: Row(
+                            children: [
+                              const Icon(Icons.cloud_off_outlined, size: 16),
+                              const SizedBox(width: SaicSpacing.xs),
+                              Expanded(
+                                child: Text(
+                                  l10n.offlineCachedBanner,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                  emptyWidget: SaicEmptyState(
+                    icon: Icons.notifications_none_outlined,
+                    title: l10n.noticesEmptyTitle,
+                    description: l10n.noticesEmptyBody,
+                  ),
+                  itemBuilder: (context, notice, index) {
+                    final parsedDate = notice.publishedAtUtc != null
+                        ? DateTime.tryParse(notice.publishedAtUtc!)
+                        : null;
+                    final published = parsedDate != null
+                        ? DateFormat(
+                            'd MMM yyyy',
+                            Localizations.localeOf(context).languageCode,
+                          ).format(
+                            parsedDate.toUtc().add(const Duration(hours: 6)),
+                          )
+                        : '';
+                    return SaicStaggeredEntrance(
+                      index: index,
                       child: SaicSurfaceCard(
+                        onTap: () => _openDetail(context, ref, notice, l10n),
                         child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(Icons.cloud_off_outlined, size: 16),
-                            const SizedBox(width: SaicSpacing.xs),
+                            SaicIconBadge(
+                              icon: Icons.campaign_outlined,
+                              tone: _priorityTone(notice.priority),
+                            ),
+                            const SizedBox(width: SaicSpacing.sm),
                             Expanded(
-                              child: Text(
-                                l10n.offlineCachedBanner,
-                                style: Theme.of(context).textTheme.bodySmall,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: SaicSpacing.xs,
+                                    runSpacing: SaicSpacing.xxs,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      SaicStatusChip(
+                                        label: notice.priority,
+                                        tone: _priorityTone(notice.priority),
+                                      ),
+                                      SaicStatusChip(
+                                        label: notice.audienceType,
+                                      ),
+                                      if (published.isNotEmpty)
+                                        Text(
+                                          published,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall,
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: SaicSpacing.xs),
+                                  Text(
+                                    notice.title,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    notice.body,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ),
+                    );
+                  },
+                );
+              },
+              loading: () => const SaicSkeletonLoader(),
+              error: (err, _) => ListView(
+                padding: listPadding,
+                children: [
+                  SaicErrorState(
+                    message: err.toString(),
+                    retryLabel: l10n.retryButton,
+                    onRetry: () => ref.invalidate(activeProvider),
+                  ),
                 ],
-                emptyWidget: SaicEmptyState(
-                  icon: Icons.notifications_none_outlined,
-                  title: l10n.noticesEmptyTitle,
-                  description: l10n.noticesEmptyBody,
-                ),
-                itemBuilder: (context, notice, index) {
-                  final parsedDate = notice.publishedAtUtc != null
-                      ? DateTime.tryParse(notice.publishedAtUtc!)
-                      : null;
-                  final published = parsedDate != null
-                      ? DateFormat('d MMM yyyy', Localizations.localeOf(context).languageCode).format(
-                          parsedDate.toUtc().add(const Duration(hours: 6)),
-                        )
-                      : '';
-                  return SaicStaggeredEntrance(
-                    index: index,
-                    child: SaicSurfaceCard(
-                      onTap: () => _openDetail(context, ref, notice, l10n),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SaicIconBadge(
-                            icon: Icons.campaign_outlined,
-                            tone: _priorityTone(notice.priority),
-                          ),
-                          const SizedBox(width: SaicSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: SaicSpacing.xs,
-                                  runSpacing: SaicSpacing.xxs,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    SaicStatusChip(label: notice.priority, tone: _priorityTone(notice.priority)),
-                                    SaicStatusChip(label: notice.audienceType),
-                                    if (published.isNotEmpty)
-                                      Text(published, style: Theme.of(context).textTheme.labelSmall),
-                                  ],
-                                ),
-                                const SizedBox(height: SaicSpacing.xs),
-                                Text(
-                                  notice.title,
-                                  style: Theme.of(context).textTheme.titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  notice.body,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant,
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              );
-            },
-            loading: () => const SaicSkeletonLoader(),
-            error: (err, _) => ListView(
-              padding: const EdgeInsets.all(SaicSpacing.md),
-              children: [
-                SaicErrorState(
-                  message: err.toString(),
-                  retryLabel: l10n.retryButton,
-                  onRetry: () => ref.invalidate(activeProvider),
-                ),
-              ],
+              ),
             ),
           ),
         ),
-      )
       ),
     );
   }

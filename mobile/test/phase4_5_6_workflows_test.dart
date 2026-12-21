@@ -13,6 +13,7 @@ import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/core/storage/secure_token_storage.dart';
+import 'package:saic_campus/core/widgets/role_shell_scaffold.dart';
 import 'package:saic_campus/features/academic_modules/data/academic_modules_repository.dart';
 import 'package:saic_campus/features/academic_modules/presentation/document_file_picker.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
@@ -269,16 +270,14 @@ class _Phase456ModulesRepository implements AcademicModulesRepository {
 
   @override
   Future<CachedResourceResult<StudentAttendanceSummaryDto>>
-  fetchStudentAttendanceCached(String userId) async => CachedResourceResult(
-    data: await fetchStudentAttendance(),
-  );
+  fetchStudentAttendanceCached(String userId) async =>
+      CachedResourceResult(data: await fetchStudentAttendance());
 
   @override
   Future<CachedResourceResult<List<NoticeDto>>> fetchStudentNoticesCached(
     String userId,
-  ) async => CachedResourceResult<List<NoticeDto>>(
-    data: await fetchStudentNotices(),
-  );
+  ) async =>
+      CachedResourceResult<List<NoticeDto>>(data: await fetchStudentNotices());
 
   @override
   Future<Map<String, dynamic>> fetchNoticeDownload(String noticeId) async =>
@@ -666,7 +665,7 @@ void main() {
       // Routine tab -> switch to Weekly view to see SUNDAY entry
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(SaicFloatingLiquidNavBar),
           matching: find.text('Routine'),
         ),
       );
@@ -678,7 +677,7 @@ void main() {
       // Materials tab -> request download
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(SaicFloatingLiquidNavBar),
           matching: find.text('Materials'),
         ),
       );
@@ -728,16 +727,24 @@ void main() {
     (width: 360.0, scale: 2.0, bangla: true),
     (width: 840.0, scale: 1.0, bangla: false),
   ]) {
-    testWidgets('Teacher class roster adapts at ${scenario.width}px', (tester) async {
+    testWidgets('Teacher class roster adapts at ${scenario.width}px', (
+      tester,
+    ) async {
       final container = await _bootPhase456App(
-        tester, isTeacher: true, modulesRepo: _Phase456ModulesRepository(),
+        tester,
+        isTeacher: true,
+        modulesRepo: _Phase456ModulesRepository(),
       );
       tester.view.physicalSize = Size(scenario.width, 900);
       tester.platformDispatcher.textScaleFactorTestValue = scenario.scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       if (scenario.bangla) {
-        container.read(localeControllerProvider.notifier).setLocale(const Locale('bn'));
-        container.read(themeControllerProvider.notifier).setThemeMode(ThemeMode.dark);
+        container
+            .read(localeControllerProvider.notifier)
+            .setLocale(const Locale('bn'));
+        container
+            .read(themeControllerProvider.notifier)
+            .setThemeMode(ThemeMode.dark);
       }
       container.read(appRouterProvider).go('/teacher/classes');
       await tester.pumpAndSettle();
@@ -757,7 +764,7 @@ void main() {
     // Teacher Classes tab -> open class roster & submit attendance
     await tester.tap(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byType(SaicFloatingLiquidNavBar),
         matching: find.byIcon(Icons.class_outlined),
       ),
     );
@@ -786,12 +793,17 @@ void main() {
     expect(modulesRepo.submittedMarks?.first['marksObtained'], 61);
   });
 
-  testWidgets('Teacher can retry failed attendance without losing selections', (tester) async {
+  testWidgets('Teacher can retry failed attendance without losing selections', (
+    tester,
+  ) async {
     final repo = _Phase456ModulesRepository()..failAttendanceOnce = true;
     await _bootPhase456App(tester, isTeacher: true, modulesRepo: repo);
-    await tester.tap(find.descendant(
-      of: find.byType(NavigationBar), matching: find.byIcon(Icons.class_outlined),
-    ));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SaicFloatingLiquidNavBar),
+        matching: find.byIcon(Icons.class_outlined),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('CST-101'));
     await tester.pumpAndSettle();
@@ -812,10 +824,13 @@ void main() {
     expect(repo.submittedAttendanceOfferingId, 'off-1');
   });
 
-  testWidgets('Teacher retains marks and feedback after grading failure', (tester) async {
+  testWidgets('Teacher retains marks and feedback after grading failure', (
+    tester,
+  ) async {
     final repo = _Phase456ModulesRepository()..failGradeOnce = true;
     await _bootPhase456App(tester, isTeacher: true, modulesRepo: repo);
-    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/teacher/assignments');
+    GoRouter.of(tester.element(find.byType(Scaffold).first))
+        .go('/teacher/assignments');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Submissions (1)'));
     await tester.pumpAndSettle();
@@ -875,13 +890,21 @@ void main() {
     expect(modulesRepo.uploadedMaterialTitle, 'Chapter 2 Notes');
   });
 
-  testWidgets('Teacher retries material upload with the selected file', (tester) async {
+  testWidgets('Teacher retries material upload with the selected file', (
+    tester,
+  ) async {
     final repo = _Phase456ModulesRepository()..failUploadOnce = true;
-    await _bootPhase456App(tester, isTeacher: true, modulesRepo: repo,
+    await _bootPhase456App(
+      tester,
+      isTeacher: true,
+      modulesRepo: repo,
       documentPicker: () async => PickedAcademicDocument(
-        bytes: Uint8List.fromList([1, 2, 3]), filename: 'notes.pdf',
-      ));
-    GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/teacher/materials');
+        bytes: Uint8List.fromList([1, 2, 3]),
+        filename: 'notes.pdf',
+      ),
+    );
+    GoRouter.of(tester.element(find.byType(Scaffold).first))
+        .go('/teacher/materials');
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.upload_file));
     await tester.pumpAndSettle();

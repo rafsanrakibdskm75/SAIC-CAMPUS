@@ -183,6 +183,7 @@ class SaicVectorScenePainter extends CustomPainter {
     required this.surfaceColor,
     this.progress = 0,
     this.showSurfaceNotch = true,
+    this.useGreenDarkPalette = false,
   });
 
   final SaicVectorPose pose;
@@ -190,19 +191,25 @@ class SaicVectorScenePainter extends CustomPainter {
   final Color surfaceColor;
   final double progress;
   final bool showSurfaceNotch;
+  final bool useGreenDarkPalette;
 
   @override
   void paint(Canvas canvas, Size size) {
     final p = progress.clamp(0.0, 1.0);
-    final vectorPaint = Paint()
-      ..color = (dark ? SaicPalette.darkVector : SaicPalette.lightVector)
-          .withValues(alpha: .44);
+    final vectorColor = dark
+        ? (useGreenDarkPalette
+              ? SaicPalette.darkGreenVector
+              : SaicPalette.darkVector)
+        : SaicPalette.lightVector;
+    final vectorPaint = Paint()..color = vectorColor.withValues(alpha: .44);
     final accentPaint = Paint()
-      ..color = dark ? SaicPalette.darkBlue : SaicPalette.brandOrange;
+      ..color = dark && !useGreenDarkPalette
+          ? SaicPalette.darkBlue
+          : SaicPalette.brandOrange;
     final haloPaint = Paint()
-      ..color = (dark ? SaicPalette.darkBlue : Colors.white).withValues(
-        alpha: dark ? .10 : .08,
-      );
+      ..color =
+          (dark && !useGreenDarkPalette ? SaicPalette.darkBlue : Colors.white)
+              .withValues(alpha: dark ? .10 : .08);
 
     // 1. Orbital Halo (slow background parallax layer)
     canvas.drawCircle(
@@ -285,7 +292,8 @@ class SaicVectorScenePainter extends CustomPainter {
       dark != oldDelegate.dark ||
       surfaceColor != oldDelegate.surfaceColor ||
       progress != oldDelegate.progress ||
-      showSurfaceNotch != oldDelegate.showSurfaceNotch;
+      showSurfaceNotch != oldDelegate.showSurfaceNotch ||
+      useGreenDarkPalette != oldDelegate.useGreenDarkPalette;
 }
 
 /// Reusable solid-color vector canopy isolated in a [RepaintBoundary].
