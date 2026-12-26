@@ -1,0 +1,12 @@
+---
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home/miniearn/server.mytsbd.top
+    - /bin/mkdir -p "$DEPLOYPATH" "$DEPLOYPATH/src" "$DEPLOYPATH/public" "$DEPLOYPATH/scripts" "$DEPLOYPATH/database"
+    - /bin/cp -Rf backend-php/src/. "$DEPLOYPATH/src/"
+    - /bin/cp -Rf backend-php/public/. "$DEPLOYPATH/public/"
+    - /bin/cp -Rf backend-php/scripts/. "$DEPLOYPATH/scripts/"
+    - /bin/cp -f backend-php/index.php "$DEPLOYPATH/index.php"
+    - /bin/cp -f backend-php/.htaccess "$DEPLOYPATH/.htaccess"
+    - /bin/cp -f backend-php/database/schema.sql "$DEPLOYPATH/database/schema.sql"
+    - /bin/cp -f backend-php/database/migration-*.sql "$DEPLOYPATH/database/" 2>/dev/null || true
