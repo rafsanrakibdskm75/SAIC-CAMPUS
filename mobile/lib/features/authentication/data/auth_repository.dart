@@ -51,12 +51,16 @@ class StudentRegistrationInput {
     required this.programId,
     required this.departmentId,
     required this.sessionId,
+    this.sessionCode,
     this.termId,
-    required this.batchId,
-    required this.sectionId,
+    this.batchId,
+    this.sectionId,
     this.branchId,
+    this.bloodGroup,
     this.collegeIdBytes,
     this.collegeIdFilename,
+    this.avatarBytes,
+    this.avatarFilename,
   });
 
   final String fullName;
@@ -67,12 +71,16 @@ class StudentRegistrationInput {
   final String programId;
   final String departmentId;
   final String sessionId;
+  final String? sessionCode;
   final String? termId;
-  final String batchId;
-  final String sectionId;
+  final String? batchId;
+  final String? sectionId;
   final String? branchId;
+  final String? bloodGroup;
   final Uint8List? collegeIdBytes;
   final String? collegeIdFilename;
+  final Uint8List? avatarBytes;
+  final String? avatarFilename;
 }
 
 abstract interface class AuthRepository {
@@ -149,6 +157,7 @@ class ApiAuthRepository implements AuthRepository {
         '/auth/login',
         data: <String, dynamic>{
           'email': email.trim(),
+          'identifier': email.trim(),
           'password': password,
           // Mobile keeps users signed in across app restarts; the backend
           // defaults rememberMe to false for web sessions.
@@ -213,17 +222,28 @@ class ApiAuthRepository implements AuthRepository {
         'studentIdNumber': input.studentIdNumber.trim(),
         'programId': input.programId,
         'departmentId': input.departmentId,
-        'sessionId': input.sessionId,
+        if (input.sessionId.isNotEmpty) 'sessionId': input.sessionId,
+        if (input.sessionCode != null && input.sessionCode!.isNotEmpty)
+          'sessionCode': input.sessionCode,
         if (input.termId != null && input.termId!.isNotEmpty)
           'termId': input.termId,
-        'batchId': input.batchId,
-        'sectionId': input.sectionId,
+        if (input.batchId != null && input.batchId!.isNotEmpty)
+          'batchId': input.batchId,
+        if (input.sectionId != null && input.sectionId!.isNotEmpty)
+          'sectionId': input.sectionId,
         if (input.branchId != null && input.branchId!.isNotEmpty)
           'branchId': input.branchId,
+        if (input.bloodGroup != null && input.bloodGroup!.isNotEmpty)
+          'bloodGroup': input.bloodGroup,
         if (input.collegeIdBytes != null && input.collegeIdFilename != null)
           'collegeIdImage': MultipartFile.fromBytes(
             input.collegeIdBytes!,
             filename: input.collegeIdFilename!,
+          ),
+        if (input.avatarBytes != null && input.avatarFilename != null)
+          'avatar': MultipartFile.fromBytes(
+            input.avatarBytes!,
+            filename: input.avatarFilename!,
           ),
       });
       await _dio.post<Map<String, dynamic>>(

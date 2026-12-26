@@ -6,6 +6,7 @@ import '../../app/theme/saic_tokens.dart';
 import '../../l10n/app_localizations.dart';
 import '../motion/saic_motion_widgets.dart';
 import '../motion/saic_vector_scene.dart';
+import 'saic_brand_logo.dart';
 
 class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
   const SaicPortalAppBar({
@@ -282,10 +283,9 @@ class SaicPortalSliverAppBar extends StatelessWidget {
                         if (expanded > 0.25) ...[
                           Opacity(
                             opacity: ((expanded - 0.25) / 0.75).clamp(0.0, 1.0),
-                            child: const Icon(
-                              Icons.school_rounded,
-                              color: Colors.white,
-                              size: 32,
+                            child: const SaicBrandLogo(
+                              size: 36,
+                              borderRadius: 10,
                             ),
                           ),
                           const SizedBox(width: 10),

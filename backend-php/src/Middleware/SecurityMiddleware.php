@@ -466,13 +466,13 @@ final class SecurityMiddleware
 
     public static function validatePasswordStrength(string $password): ?string
     {
-        if (strlen($password) < 10) {
-            return 'Password must be at least 10 characters long';
+        if (strlen($password) < 8) {
+            return 'Password must be at least 8 characters long';
         }
         if (preg_match('/[A-Za-z]/', $password) !== 1 || preg_match('/\d/', $password) !== 1) {
             return 'Password must include at least one letter and one number';
         }
-        $common = ['password123', '1234567890', 'qwerty1234', 'bangladesh', 'saic123456', 'student123', 'teacher123', 'admin12345', 'iloveyou12', 'football12'];
+        $common = ['password123', '1234567890', 'qwerty1234', 'bangladesh', 'saic123456', 'student123', 'teacher123', 'admin12345', 'iloveyou12', 'football12', 'password', '12345678'];
         if (in_array(strtolower($password), $common, true)) {
             return 'That password is too common. Choose a different one';
         }

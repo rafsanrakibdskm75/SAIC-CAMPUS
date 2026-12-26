@@ -128,10 +128,7 @@ void main() {
         'SAIC-ID-CST-00000000-front.png',
       );
       expect(
-        buildStudentIdCardPngFileName(
-          idNumber: 'CST 00/12',
-          isBackSide: true,
-        ),
+        buildStudentIdCardPngFileName(idNumber: 'CST 00/12', isBackSide: true),
         'SAIC-ID-CST0012-back.png',
       );
     });
@@ -223,22 +220,25 @@ void main() {
       expect(find.text('22-23'), findsOneWidget);
       expect(find.text('O+'), findsOneWidget);
       expect(find.text('Authorized Signature'), findsOneWidget);
-      expect(find.text('Download Front (PNG)'), findsOneWidget);
+      expect(find.text('Download PDF (Front & Back)'), findsOneWidget);
 
-      // Export front side as PNG.
+      // Export both Front and Back sides as a single print-ready PDF.
       await tester.runAsync(() async {
-        await tester.tap(find.text('Download Front (PNG)'));
-        await Future<void>.delayed(const Duration(milliseconds: 250));
+        await tester.tap(find.text('Download PDF (Front & Back)'));
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 350));
       });
       await tester.pumpAndSettle();
 
-      expect(exportedFileName, 'SAIC-ID-CST-00000000-front.png');
+      expect(exportedFileName, 'SAIC-ID-CST-00000000-front-back.pdf');
       expect(exportedBytes, isNotNull);
-      expect(exportedBytes!.length, greaterThan(100));
-      // Verify PNG magic signature: 0x89 0x50 0x4E 0x47
-      expect(exportedBytes!.sublist(0, 4), <int>[0x89, 0x50, 0x4E, 0x47]);
+      expect(exportedBytes!.length, greaterThan(500));
+      // Verify PDF magic signature: %PDF-1.4
+      expect(String.fromCharCodes(exportedBytes!.sublist(0, 8)), '%PDF-1.4');
       expect(
-        find.text('ID Card PNG saved (SAIC-ID-CST-00000000-front.png).'),
+        find.text(
+          'ID Card PDF (Front & Back) saved (SAIC-ID-CST-00000000-front-back.pdf).',
+        ),
         findsOneWidget,
       );
 
@@ -255,7 +255,7 @@ void main() {
       );
       expect(find.text('M/3, Section-14'), findsOneWidget);
       expect(find.text('Web: simt.edu.bd'), findsOneWidget);
-      expect(find.text('Download Back (PNG)'), findsOneWidget);
+      expect(find.text('Download PDF (Front & Back)'), findsOneWidget);
 
       // Tap card again to flip back to Front side.
       await tester.tap(find.byKey(const Key('student-id-card-flip-target')));

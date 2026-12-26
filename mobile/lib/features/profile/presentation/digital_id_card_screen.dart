@@ -17,10 +17,7 @@ import 'widgets/student_id_card_exporter.dart';
 import 'widgets/student_id_card_widget.dart';
 
 class DigitalIdCardScreen extends StatefulWidget {
-  const DigitalIdCardScreen({
-    super.key,
-    this.onSaveIdCardPng,
-  });
+  const DigitalIdCardScreen({super.key, this.onSaveIdCardPng});
 
   /// Optional override for saving exported ID card PNG bytes (primarily used
   /// in widget tests).
@@ -51,7 +48,6 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
 
   String _bloodGroup = '';
   bool _busy = false;
-  bool _isCardBackVisible = false;
   String? _message;
   bool _isError = false;
   final GlobalKey _studentCardCaptureKey = GlobalKey();
@@ -105,33 +101,73 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
     }
   }
 
-  Future<void> _downloadStudentIdCardPng(String idNumber) async {
+  Future<void> _downloadStudentIdCardPdf(StudentIdCardData cardData) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _message = null;
       _isError = false;
     });
+
+    final frontKey = GlobalKey();
+    final backKey = GlobalKey();
+    OverlayEntry? offscreenEntry;
     try {
-      final pngBytes = await captureWidgetAsPng(_studentCardCaptureKey);
-      if (pngBytes == null || pngBytes.isEmpty) {
+      final overlay = Overlay.of(context, rootOverlay: true);
+      offscreenEntry = OverlayEntry(
+        builder: (_) => Positioned(
+          left: -10000,
+          top: 0,
+          child: IgnorePointer(
+            child: Material(
+              color: Colors.transparent,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  RepaintBoundary(
+                    key: frontKey,
+                    child: StudentIdCardFront(data: cardData),
+                  ),
+                  RepaintBoundary(
+                    key: backKey,
+                    child: StudentIdCardBack(data: cardData),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      overlay.insert(offscreenEntry);
+
+      // Schedule & wait one frame so both RepaintBoundaries lay out and paint.
+      WidgetsBinding.instance.scheduleFrame();
+      await WidgetsBinding.instance.endOfFrame;
+
+      final frontImg = await captureWidgetAsRgb(frontKey, pixelRatio: 2.0);
+      final backImg = await captureWidgetAsRgb(backKey, pixelRatio: 2.0);
+
+      offscreenEntry.remove();
+      offscreenEntry = null;
+
+      if (frontImg == null || backImg == null) {
         if (!mounted) return;
         setState(() {
           _isError = true;
-          _message = 'Could not render ID card image. Please try again.';
+          _message = 'Could not render ID card PDF. Please try again.';
         });
         return;
       }
-      final fileName = buildStudentIdCardPngFileName(
-        idNumber: idNumber,
-        isBackSide: _isCardBackVisible,
+
+      final pdfBytes = buildTwoSidedIdCardPdf(front: frontImg, back: backImg);
+      final fileName = buildStudentIdCardPdfFileName(
+        idNumber: cardData.idNumber,
       );
       final saver =
-          widget.onSaveIdCardPng ?? saveStudentIdCardPngWithFilePicker;
-      final savedPath = await saver(pngBytes, fileName);
+          widget.onSaveIdCardPng ?? saveStudentIdCardPdfWithFilePicker;
+      final savedPath = await saver(pdfBytes, fileName);
       if (!mounted) return;
       if (savedPath == null || savedPath.trim().isEmpty) {
-        // User cancelled the save dialog.
         setState(() {
           _isError = false;
           _message = null;
@@ -140,15 +176,16 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
       }
       setState(() {
         _isError = false;
-        _message = 'ID Card PNG saved ($fileName).';
+        _message = 'ID Card PDF (Front & Back) saved ($fileName).';
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _isError = true;
-        _message = 'Could not save ID card PNG. Please try again.';
+        _message = 'Could not save ID card PDF. Please try again.';
       });
     } finally {
+      offscreenEntry?.remove();
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -258,8 +295,7 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
         if (!mounted) return;
         setState(() {
           _isError = false;
-          _message =
-              'Submitted for Admin review! Your profile will update once approved.';
+          _message = 'Submitted for Admin review! Your profile will update once approved.';
         });
       }
     } on DioException catch (err) {
@@ -389,6 +425,23 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
           : avatarFallback,
     );
 
+    final studentCardData = StudentIdCardData(
+      fullName: u.fullName,
+      department: (u.departmentName?.trim().isNotEmpty ?? false)
+          ? u.departmentName!.trim()
+          : (u.departmentCode?.trim().isNotEmpty ?? false)
+          ? u.departmentCode!.trim()
+          : 'Not assigned',
+      idNumber: idNo,
+      session: u.sessionCode ?? 'Not assigned',
+      bloodGroup: (u.bloodGroup?.trim().isNotEmpty ?? false)
+          ? u.bloodGroup!.trim()
+          : 'Not Set',
+      validUpToYear: computeIdCardValidityYear(u.sessionCode),
+      avatarUrl: u.avatarUrl,
+      initials: initials,
+    );
+
     return Scaffold(
       appBar: SaicPageAppBar(
         title: Text(
@@ -408,29 +461,7 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
                         constraints: const BoxConstraints(maxWidth: 460),
                         child: FlippableStudentIdCard(
                           captureKey: _studentCardCaptureKey,
-                          onSideChanged: (isBack) {
-                            setState(() => _isCardBackVisible = isBack);
-                          },
-                          data: StudentIdCardData(
-                            fullName: u.fullName,
-                            department:
-                                (u.departmentName?.trim().isNotEmpty ?? false)
-                                ? u.departmentName!.trim()
-                                : (u.departmentCode?.trim().isNotEmpty ?? false)
-                                ? u.departmentCode!.trim()
-                                : 'Not assigned',
-                            idNumber: idNo,
-                            session: u.sessionCode ?? 'Not assigned',
-                            bloodGroup:
-                                (u.bloodGroup?.trim().isNotEmpty ?? false)
-                                ? u.bloodGroup!.trim()
-                                : 'Not Set',
-                            validUpToYear: computeIdCardValidityYear(
-                              u.sessionCode,
-                            ),
-                            avatarUrl: u.avatarUrl,
-                            initials: initials,
-                          ),
+                          data: studentCardData,
                         ),
                       ),
                     )
@@ -556,13 +587,9 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
                   FilledButton.icon(
                     onPressed: _busy
                         ? null
-                        : () => _downloadStudentIdCardPng(idNo),
-                    icon: const Icon(Icons.download_rounded, size: 18),
-                    label: Text(
-                      _isCardBackVisible
-                          ? 'Download Back (PNG)'
-                          : 'Download Front (PNG)',
-                    ),
+                        : () => _downloadStudentIdCardPdf(studentCardData),
+                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                    label: const Text('Download PDF (Front & Back)'),
                   ),
                   OutlinedButton.icon(
                     onPressed: _busy
@@ -788,9 +815,9 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.outlineVariant,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant,
                             ),
                           ),
                           child: QrImageView(
@@ -804,11 +831,12 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
                         Text(
                           l10n.idCardQrHint,
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
                         ),
                         const SizedBox(height: 12),
                         Divider(
@@ -824,11 +852,12 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
                         Text(
                           'SAIC Institute of Management and Technology · Mirpur-14, Dhaka',
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
                         ),
                       ],
                     ),

@@ -100,18 +100,18 @@ final class AuthRoutes
             '/api/v1/auth/login',
             SecurityMiddleware::authLoginLimiter(),
             static function (Request $req): void {
-                $emailRaw = (string) ($req->body['email'] ?? '');
+                $identifierRaw = trim((string) ($req->body['identifier'] ?? $req->body['email'] ?? ''));
                 $password = (string) ($req->body['password'] ?? '');
                 // Opt-in persistent sessions: default is a short 1-day refresh.
                 $rememberMe = array_key_exists('rememberMe', $req->body) ? (bool) $req->body['rememberMe'] : false;
 
-                if (!Validator::isEmail($emailRaw) || strlen($password) < 6) {
-                    Response::fail(400, 'VALIDATION_ERROR', 'Valid email and password are required');
+                if (strlen($identifierRaw) < 2 || strlen($password) < 6) {
+                    Response::fail(400, 'VALIDATION_ERROR', 'Email, phone number, or Student ID and password are required');
                 }
 
-                $email = strtolower(trim($emailRaw));
-                SecurityMiddleware::enforceLoginAccountLimit($req, $email);
-                $lockRetry = SecurityMiddleware::accountLockoutRetryAfter($email, $req->ip);
+                $identifierKey = strtolower($identifierRaw);
+                SecurityMiddleware::enforceLoginAccountLimit($req, $identifierKey);
+                $lockRetry = SecurityMiddleware::accountLockoutRetryAfter($identifierKey, $req->ip);
                 if ($lockRetry > 0) {
                     Response::setHeader('Retry-After', (string) $lockRetry);
                     Response::fail(
@@ -122,26 +122,44 @@ final class AuthRoutes
                     );
                 }
 
-                $user = Db::queryOne(
-                    'SELECT id, email, full_name, password_hash, account_status, token_version, is_active FROM users WHERE email = ?',
-                    [$email]
-                );
+                // Resolve user by Email, Phone Number, or Student ID Number
+                $user = null;
+                if (Validator::isEmail($identifierRaw)) {
+                    $user = Db::queryOne(
+                        'SELECT id, email, full_name, password_hash, account_status, token_version, is_active FROM users WHERE email = ?',
+                        [$identifierKey]
+                    );
+                } else {
+                    $digitsOnly = preg_replace('/\D+/', '', $identifierRaw) ?? '';
+                    $user = Db::queryOne(
+                        'SELECT u.id, u.email, u.full_name, u.password_hash, u.account_status, u.token_version, u.is_active
+                         FROM users u
+                         LEFT JOIN student_profiles sp ON sp.user_id = u.id
+                         WHERE sp.student_id_number = ?
+                            OR sp.verified_student_id_number = ?
+                            OR u.phone = ?
+                            OR (? <> "" AND REPLACE(REPLACE(REPLACE(COALESCE(u.phone, ""), " ", ""), "-", ""), "+", "") = ?)
+                         LIMIT 1',
+                        [$identifierRaw, $identifierRaw, $identifierRaw, $digitsOnly, $digitsOnly]
+                    );
+                }
+                $email = $user ? strtolower((string) $user['email']) : $identifierKey;
                 if (!$user || empty($user['is_active'])) {
                     // Spend the same bcrypt time as a real hash check so timing
-                    // does not reveal whether the email is registered.
+                    // does not reveal whether the account exists.
                     $timingOnly = password_verify($password, self::DUMMY_PASSWORD_HASH);
                     unset($timingOnly);
-                    SecurityMiddleware::recordFailedLogin($email, $req->ip);
+                    SecurityMiddleware::recordFailedLogin($identifierKey, $req->ip);
                     self::recordLoginAttempt($email, $req, false);
-                    Response::fail(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
+                    Response::fail(401, 'INVALID_CREDENTIALS', 'Invalid credentials or password');
                 }
                 if (!password_verify($password, (string) $user['password_hash'])) {
                     self::recordLoginAttempt($email, $req, false);
-                    $lockState = SecurityMiddleware::recordFailedLogin($email, $req->ip);
+                    $lockState = SecurityMiddleware::recordFailedLogin($identifierKey, $req->ip);
                     if ($lockState['justLocked'] && SecurityMiddleware::claimLockoutAlert($email)) {
                         MailTemplatesService::sendAccountLockoutAlert((string) $user['email'], (string) $user['full_name'], $req->ip);
                     }
-                    Response::fail(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
+                    Response::fail(401, 'INVALID_CREDENTIALS', 'Invalid credentials or password');
                 }
 
                 // Transparently upgrade legacy bcrypt cost-10 hashes on login.
@@ -165,12 +183,12 @@ final class AuthRoutes
                     $secret = SecretBox::decrypt((string) $mfa['secret_enc'], Env::requireSecret('JWT_ACCESS_SECRET'));
                     if (!TotpService::verify($secret, $totpCode)) {
                         self::recordLoginAttempt($email, $req, false);
-                        SecurityMiddleware::recordFailedLogin($email, $req->ip);
+                        SecurityMiddleware::recordFailedLogin($identifierKey, $req->ip);
                         Response::fail(401, 'MFA_INVALID', 'That authenticator code is not correct');
                     }
                 }
 
-                SecurityMiddleware::clearFailedLogins($email, $req->ip);
+                SecurityMiddleware::clearFailedLogins($identifierKey, $req->ip);
                 if ($user['account_status'] === 'SUSPENDED' || $user['account_status'] === 'DEACTIVATED') {
                     Response::fail(403, 'ACCOUNT_DISABLED', "Account is {$user['account_status']}");
                 }
@@ -852,19 +870,83 @@ final class AuthRoutes
                 $fullName = trim((string) ($b['fullName'] ?? ''));
                 $emailRaw = (string) ($b['email'] ?? '');
                 $password = (string) ($b['password'] ?? '');
-                $programId = (string) ($b['programId'] ?? '');
-                $departmentId = (string) ($b['departmentId'] ?? '');
-                $sessionId = (string) ($b['sessionId'] ?? '');
-                $batchId = (string) ($b['batchId'] ?? '');
-                $sectionId = (string) ($b['sectionId'] ?? '');
+                $programId = trim((string) ($b['programId'] ?? ''));
+                $departmentId = trim((string) ($b['departmentId'] ?? ''));
+                $sessionId = trim((string) ($b['sessionId'] ?? ''));
+                $sessionCode = trim((string) ($b['sessionCode'] ?? ''));
+                $batchId = trim((string) ($b['batchId'] ?? ''));
+                $sectionId = trim((string) ($b['sectionId'] ?? ''));
+                $bloodGroup = strtoupper(trim((string) ($b['bloodGroup'] ?? '')));
+                if ($bloodGroup !== '' && !in_array($bloodGroup, self::VALID_BLOOD_GROUPS, true)) {
+                    $bloodGroup = '';
+                }
 
+                // Resolve or create academic session when a canonical code (e.g. 22-23..26-27) is sent
+                if (!Validator::isUuid($sessionId) && $sessionCode !== '') {
+                    $existingSes = Db::queryOne(
+                        'SELECT id FROM academic_sessions WHERE code = ? OR code = ? OR name LIKE ? LIMIT 1',
+                        [$sessionCode, '20' . $sessionCode, '%' . $sessionCode . '%']
+                    );
+                    if ($existingSes) {
+                        $sessionId = (string) $existingSes['id'];
+                    } else {
+                        $inst = Db::queryOne('SELECT id FROM institutions WHERE is_active = 1 LIMIT 1');
+                        if ($inst) {
+                            $newSesId = Db::uuid();
+                            Db::execute(
+                                'INSERT INTO academic_sessions (id, institution_id, code, name, is_active) VALUES (?, ?, ?, ?, 1)',
+                                [$newSesId, $inst['id'], $sessionCode, 'Session ' . $sessionCode]
+                            );
+                            $sessionId = $newSesId;
+                        }
+                    }
+                }
+
+                $pwError = SecurityMiddleware::validatePasswordStrength($password);
                 if (
-                    mb_strlen($fullName) < 2 || !Validator::isEmail($emailRaw) || SecurityMiddleware::validatePasswordStrength($password) !== null ||
+                    mb_strlen($fullName) < 2 || !Validator::isEmail($emailRaw) || $pwError !== null ||
                     strlen($rawStudentId) < 2 || !Validator::isUuid($programId) || !Validator::isUuid($departmentId) ||
-                    !Validator::isUuid($sessionId) || !Validator::isUuid($batchId) || !Validator::isUuid($sectionId)
+                    !Validator::isUuid($sessionId)
                 ) {
                     StorageService::removeFile($req->uploadedFile);
-                    Response::fail(400, 'VALIDATION_ERROR', 'Please check all required student registration fields');
+                    Response::fail(400, 'VALIDATION_ERROR', $pwError ?? 'Please check all required student registration fields');
+                }
+
+                // Auto-resolve or create default Batch & Section when omitted by simplified registration
+                if (!Validator::isUuid($batchId)) {
+                    $existingBatch = Db::queryOne(
+                        'SELECT id FROM batches WHERE department_id = ? AND session_id = ? AND is_active = 1 ORDER BY code ASC LIMIT 1',
+                        [$departmentId, $sessionId]
+                    );
+                    if ($existingBatch) {
+                        $batchId = (string) $existingBatch['id'];
+                    } else {
+                        $deptRow = Db::queryOne('SELECT code FROM departments WHERE id = ?', [$departmentId]);
+                        $sesRow = Db::queryOne('SELECT code FROM academic_sessions WHERE id = ?', [$sessionId]);
+                        $dCode = preg_replace('/[^A-Za-z0-9]/', '', (string) ($deptRow['code'] ?? 'GEN')) ?: 'GEN';
+                        $sCode = preg_replace('/[^0-9-]/', '', (string) ($sesRow['code'] ?? '25-26')) ?: '25-26';
+                        $batchCode = substr(strtoupper($dCode) . '-' . $sCode, 0, 32);
+                        $batchId = Db::uuid();
+                        Db::execute(
+                            'INSERT INTO batches (id, department_id, session_id, code, name, is_active) VALUES (?, ?, ?, ?, ?, 1)',
+                            [$batchId, $departmentId, $sessionId, $batchCode, $batchCode]
+                        );
+                    }
+                }
+                if (!Validator::isUuid($sectionId)) {
+                    $existingSec = Db::queryOne(
+                        'SELECT id FROM sections WHERE batch_id = ? AND is_active = 1 ORDER BY code ASC LIMIT 1',
+                        [$batchId]
+                    );
+                    if ($existingSec) {
+                        $sectionId = (string) $existingSec['id'];
+                    } else {
+                        $sectionId = Db::uuid();
+                        Db::execute(
+                            'INSERT INTO sections (id, batch_id, code, name, is_active) VALUES (?, ?, ?, ?, 1)',
+                            [$sectionId, $batchId, 'A', 'Section A']
+                        );
+                    }
                 }
 
                 $settings = AdminRoutes::loadPlatformSettings();
@@ -879,6 +961,21 @@ final class AuthRoutes
                 if ($req->uploadedFile && !StorageService::verifyUploadedFileMagicBytes((string) $req->uploadedFile['path'], (string) $req->uploadedFile['mimetype'])) {
                     StorageService::removeFile($req->uploadedFile);
                     Response::fail(400, 'INVALID_FILE_SIGNATURE', 'Uploaded file must be a valid JPG, PNG, WebP, or PDF');
+                }
+
+                // Optional student avatar photo for Digital ID Card (uploaded as 'avatar' alongside collegeIdImage)
+                $avatarStorageKey = null;
+                if (isset($req->files['avatar']) && is_array($req->files['avatar']) && ((int) ($req->files['avatar']['error'] ?? UPLOAD_ERR_NO_FILE)) === UPLOAD_ERR_OK) {
+                    $avatarReq = clone $req;
+                    $avatarReq->uploadedFile = null;
+                    $uploadAvatar($avatarReq);
+                    if ($avatarReq->uploadedFile) {
+                        if (StorageService::verifyUploadedFileMagicBytes((string) $avatarReq->uploadedFile['path'], (string) $avatarReq->uploadedFile['mimetype'])) {
+                            $avatarStorageKey = StorageService::toStorageKey((string) $avatarReq->uploadedFile['path']);
+                        } else {
+                            StorageService::removeFile($avatarReq->uploadedFile);
+                        }
+                    }
                 }
 
                 $email = strtolower(trim($emailRaw));
@@ -911,16 +1008,18 @@ final class AuthRoutes
                     $sectionId,
                     $resolvedBranchId,
                     $resolvedTermId,
-                    $storageKey
+                    $storageKey,
+                    $bloodGroup,
+                    $avatarStorageKey
                 ): array {
                     $userId = Db::uuid();
                     $profileId = Db::uuid();
                     $verifId = Db::uuid();
 
                     Db::execute(
-                        "INSERT INTO users (id, email, phone, full_name, password_hash, account_status, is_active)
-                         VALUES (?, ?, ?, ?, ?, 'PENDING_VERIFICATION', 1)",
-                        [$userId, $email, $phone, $fullName, $passwordHash]
+                        "INSERT INTO users (id, email, phone, full_name, password_hash, blood_group, avatar_storage_key, account_status, is_active)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING_VERIFICATION', 1)",
+                        [$userId, $email, $phone, $fullName, $passwordHash, $bloodGroup !== '' ? $bloodGroup : null, $avatarStorageKey]
                     );
                     $studentRole = Db::queryOne('SELECT id FROM roles WHERE code = ?', ['STUDENT']);
                     if ($studentRole) {

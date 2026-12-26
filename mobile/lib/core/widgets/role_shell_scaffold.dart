@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme/saic_tokens.dart';
 import '../motion/saic_motion_widgets.dart';
 import 'saic_app_bar.dart';
+import 'saic_brand_logo.dart';
 
 class RoleDestination {
   const RoleDestination({
@@ -169,21 +170,9 @@ class _RoleShellScaffoldState extends State<RoleShellScaffold> {
               body: Row(
                 children: [
                   NavigationRail(
-                    leading: Padding(
-                      padding: const EdgeInsets.only(bottom: 20, top: 12),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.primary,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Icon(
-                          Icons.school_rounded,
-                          color: Theme.of(context).colorScheme.onPrimary,
-                          size: 22,
-                        ),
-                      ),
+                    leading: const Padding(
+                      padding: EdgeInsets.only(bottom: 20, top: 12),
+                      child: SaicBrandLogo(size: 40, borderRadius: 12),
                     ),
                     selectedIndex: widget.navigationShell.currentIndex,
                     onDestinationSelected: _onSelect,

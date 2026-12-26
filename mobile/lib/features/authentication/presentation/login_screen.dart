@@ -362,7 +362,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     SizedBox(height: isCompactHeight ? 18 : 26),
                                     TextField(
                                       controller: _emailController,
-                                      keyboardType: TextInputType.emailAddress,
+                                      keyboardType: TextInputType.text,
                                       textInputAction: TextInputAction.next,
                                       style: const TextStyle(
                                         color: SaicPalette.charcoal,
@@ -374,7 +374,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         AutofillHints.email,
                                       ],
                                       decoration: _fieldDecoration(
-                                        hintText: 'Student ID / Email',
+                                        hintText: 'Email / Phone / Student ID',
                                         prefixIcon: Icons.badge_outlined,
                                       ),
                                     ),

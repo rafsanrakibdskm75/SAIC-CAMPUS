@@ -86,10 +86,49 @@ final class IdCardPdfService
             $content .= "\nq 52 0 0 64 {$px} {$imgY} cm /Im1 Do Q";
         }
 
+        // Page 2: Back side with dynamic validity year & institute return info
+        $b = [];
+        $bRect = static function (float $x, float $y, float $rw, float $rh, string $rgb) use (&$b, $h): void {
+            $b[] = "{$rgb} rg {$x} " . ($h - $y - $rh) . " {$rw} {$rh} re f";
+        };
+        $bText = static function (string $s, float $x, float $y, float $size, string $rgb, bool $bold = false, string $align = 'left') use (&$b, $h): void {
+            $s = self::clean($s);
+            if ($s === '') {
+                return;
+            }
+            if ($align === 'center') {
+                $x -= self::textWidth($s, $size, $bold) / 2;
+            }
+            $font = $bold ? 'F2' : 'F1';
+            $b[] = "BT /{$font} {$size} Tf {$rgb} rg {$x} " . ($h - $y) . " Td (" . self::esc($s) . ") Tj ET";
+        };
+
+        $validYear = (int) date('Y') + 4;
+        if (preg_match('/\b(20\d{2})\b/', (string) ($d['detail'] ?? ''), $m) === 1) {
+            $validYear = (int) $m[1] + 4;
+        } elseif (preg_match('/\b(\d{2})\s*[-\/]\s*\d{2}\b/', (string) ($d['detail'] ?? ''), $m) === 1) {
+            $validYear = 2000 + (int) $m[1] + 4;
+        }
+
+        $bRect(0, 0, $w, $h, $white);
+        $bRect(0, 16, $w, 22, '0.06 0.06 0.06');
+        $bText("This ID Card is valid up to-{$validYear}", $w / 2, 30, 7.5, $white, true, 'center');
+        $bText('If found, please return this card to:', $w / 2, 74, 7.2, $ink, true, 'center');
+        $bText('Saic Institute of Management', $w / 2, 92, 8.2, $ink, true, 'center');
+        $bText('& Technology', $w / 2, 103, 8.2, $ink, true, 'center');
+        $bText('M/3, Section-14, Mirpur', $w / 2, 126, 7.2, $muted, false, 'center');
+        $bText('Dhaka-1216, Bangladesh', $w / 2, 138, 7.2, $muted, false, 'center');
+        $bText('Tel: 02-48040228', $w / 2, 154, 7.0, $muted, false, 'center');
+        $bText('Mobile: 01936006817-8', $w / 2, 166, 7.0, $muted, false, 'center');
+        $bRect(0, $h - 28, $w, 28, $olive);
+        $bText('Web: simt.edu.bd', $w / 2, $h - 11, 9.0, $white, true, 'center');
+        $backContent = implode("\n", $b);
+
         $objects = [];
         $objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-        $objects[2] = '<< /Type /Pages /Kids [3 0 R] /Count 1 >>';
+        $objects[2] = '<< /Type /Pages /Kids [3 0 R 8 0 R] /Count 2 >>';
         $resources = '<< /Font << /F1 5 0 R /F2 6 0 R >>' . ($jpeg !== null ? ' /XObject << /Im1 7 0 R >>' : '') . ' >>';
+        $backResources = '<< /Font << /F1 5 0 R /F2 6 0 R >> >>';
         $objects[3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {$w} {$h}] /Resources {$resources} /Contents 4 0 R >>";
         $objects[4] = '<< /Length ' . strlen($content) . " >>\nstream\n{$content}\nendstream";
         $objects[5] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
@@ -97,6 +136,8 @@ final class IdCardPdfService
         if ($jpeg !== null) {
             $objects[7] = "<< /Type /XObject /Subtype /Image /Width {$jpeg['w']} /Height {$jpeg['h']} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " . strlen($jpeg['data']) . " >>\nstream\n" . $jpeg['data'] . "\nendstream";
         }
+        $objects[8] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {$w} {$h}] /Resources {$backResources} /Contents 9 0 R >>";
+        $objects[9] = '<< /Length ' . strlen($backContent) . " >>\nstream\n{$backContent}\nendstream";
 
         $pdf = "%PDF-1.4\n";
         $offsets = [];

@@ -61,7 +61,7 @@ void main() {
 
       expect(find.text('SAIC CAMPUS'), findsOneWidget);
       expect(find.text('COLLEGE STUDENT PORTAL'), findsOneWidget);
-      expect(find.text('Student ID / Email'), findsOneWidget);
+      expect(find.text('Email / Phone / Student ID'), findsOneWidget);
       expect(find.text('Password'), findsOneWidget);
       expect(find.text('Demo'), findsOneWidget);
       expect(find.text('Forgot Password?'), findsOneWidget);

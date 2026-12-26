@@ -181,7 +181,8 @@ check('email', Validator::isEmail('a@b.edu.bd') && !Validator::isEmail('not-an-e
 check('uuid', Validator::isUuid('123e4567-e89b-12d3-a456-426614174000') && !Validator::isUuid('nope'));
 
 echo "Password policy + CSP nonce + cache mutate\n";
-check('short password rejected', SecurityMiddleware::validatePasswordStrength('abc12345') !== null);
+check('short password rejected', SecurityMiddleware::validatePasswordStrength('abc1234') !== null);
+check('8-char password with letter+number accepted', SecurityMiddleware::validatePasswordStrength('Abcd1234') === null);
 check('common password rejected', SecurityMiddleware::validatePasswordStrength('password123') !== null);
 $jwtClaims = Jwt::verify(Jwt::sign(['sub' => 'u1'], str_repeat('s', 40)), str_repeat('s', 40));
 check('totp rfc4226 vector', \SaicCampus\Services\TotpService::codeForCounter('12345678901234567890', 1) === '287082');
