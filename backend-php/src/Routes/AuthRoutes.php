@@ -790,7 +790,7 @@ final class AuthRoutes
             '/api/v1/auth/register/student',
             SecurityMiddleware::registerLimiter(),
             $uploadCollegeId,
-            static function (Request $req): void {
+            static function (Request $req) use ($uploadAvatar): void {
                 $rawStudentId = trim((string) ($req->body['studentIdNumber'] ?? ''));
                 $preReg = $rawStudentId !== ''
                     ? Db::queryOne('SELECT * FROM pre_registered_students WHERE student_id_number = ? AND claimed_by_user_id IS NULL LIMIT 1', [$rawStudentId])
