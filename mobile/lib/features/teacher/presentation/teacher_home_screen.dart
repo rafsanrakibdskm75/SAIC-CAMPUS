@@ -302,52 +302,75 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
                           ),
                           const SizedBox(height: SaicSpacing.md),
                           SaicSectionHeader(title: l10n.quickActionsTitle),
-                          const SizedBox(height: SaicSpacing.xs),
-                          if (canGradeExams) ...[
-                            SaicQuickActionTile(
-                              icon: Icons.grading_outlined,
-                              label: l10n.enterMarksButton,
-                              onTap: () => context.push('/teacher/exams'),
-                            ),
-                            const SizedBox(height: SaicSpacing.xs),
-                          ],
-                          if (user?.permissions.contains(
-                                'resource.manage',
-                              ) ??
-                              false) ...[
-                            SaicQuickActionTile(
-                              icon: Icons.menu_book_outlined,
-                              label: l10n.teacherMaterialsTitle,
-                              onTap: () => context.push('/teacher/materials'),
-                            ),
-                            const SizedBox(height: SaicSpacing.xs),
-                          ],
-                          if ((user?.permissions.contains(
-                                    'assignment.create',
-                                  ) ??
-                                  false) ||
-                              (user?.permissions.contains(
-                                    'assignment.grade',
-                                  ) ??
-                                  false)) ...[
-                            SaicQuickActionTile(
-                              icon: Icons.assignment_outlined,
-                              label: l10n.teacherAssignmentsTitle,
-                              onTap: () => context.push('/teacher/assignments'),
-                            ),
-                            const SizedBox(height: SaicSpacing.xs),
-                          ],
-                          SaicQuickActionTile(
-                            icon: Icons.chat_bubble_outline,
-                            label: l10n.campusMessagesTitle,
-                            onTap: () => context.push('/teacher/messages'),
-                          ),
-                          const SizedBox(height: SaicSpacing.xs),
-                          SaicQuickActionTile(
-                            icon: Icons.person_add_alt_1_outlined,
-                            label: l10n.guideStudentsTitle,
-                            onTap: () =>
-                                context.push('/teacher/guide-students'),
+                          const SizedBox(height: SaicSpacing.sm),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final teacherActions = <Widget>[
+                                if (canGradeExams)
+                                  SaicQuickActionTile(
+                                    icon: Icons.grading_outlined,
+                                    label: l10n.enterMarksButton,
+                                    onTap: () => context.push('/teacher/exams'),
+                                  ),
+                                if (user?.permissions.contains(
+                                      'resource.manage',
+                                    ) ??
+                                    false)
+                                  SaicQuickActionTile(
+                                    icon: Icons.menu_book_outlined,
+                                    label: l10n.teacherMaterialsTitle,
+                                    onTap: () =>
+                                        context.push('/teacher/materials'),
+                                  ),
+                                if ((user?.permissions.contains(
+                                          'assignment.create',
+                                        ) ??
+                                        false) ||
+                                    (user?.permissions.contains(
+                                          'assignment.grade',
+                                        ) ??
+                                        false))
+                                  SaicQuickActionTile(
+                                    icon: Icons.assignment_outlined,
+                                    label: l10n.teacherAssignmentsTitle,
+                                    onTap: () =>
+                                        context.push('/teacher/assignments'),
+                                  ),
+                                SaicQuickActionTile(
+                                  icon: Icons.chat_bubble_outline,
+                                  label: l10n.campusMessagesTitle,
+                                  onTap: () =>
+                                      context.push('/teacher/messages'),
+                                ),
+                                SaicQuickActionTile(
+                                  icon: Icons.person_add_alt_1_outlined,
+                                  label: l10n.guideStudentsTitle,
+                                  onTap: () =>
+                                      context.push('/teacher/guide-students'),
+                                ),
+                              ];
+                              final textScale =
+                                  MediaQuery.textScalerOf(context).scale(14) /
+                                  14;
+                              final columns =
+                                  constraints.maxWidth >= 840 * textScale
+                                  ? 3
+                                  : constraints.maxWidth >= 320 * textScale
+                                  ? 2
+                                  : 1;
+                              final tileWidth =
+                                  (constraints.maxWidth -
+                                      SaicSpacing.sm * (columns - 1)) /
+                                  columns;
+                              return Wrap(
+                                spacing: SaicSpacing.sm,
+                                runSpacing: SaicSpacing.sm,
+                                children: [
+                                  for (final action in teacherActions)
+                                    SizedBox(width: tileWidth, child: action),
+                                ],
+                              );
+                            },
                           ),
                           const SizedBox(height: SaicSpacing.lg),
                           SaicSectionHeader(

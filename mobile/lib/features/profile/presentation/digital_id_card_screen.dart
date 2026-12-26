@@ -13,9 +13,18 @@ import '../../authentication/application/auth_bloc.dart';
 import '../../authentication/presentation/college_id_picker.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import 'student_avatar_picker.dart';
+import 'widgets/student_id_card_exporter.dart';
+import 'widgets/student_id_card_widget.dart';
 
 class DigitalIdCardScreen extends StatefulWidget {
-  const DigitalIdCardScreen({super.key});
+  const DigitalIdCardScreen({
+    super.key,
+    this.onSaveIdCardPng,
+  });
+
+  /// Optional override for saving exported ID card PNG bytes (primarily used
+  /// in widget tests).
+  final StudentIdCardPngSaver? onSaveIdCardPng;
 
   @override
   State<DigitalIdCardScreen> createState() => _DigitalIdCardScreenState();
@@ -42,8 +51,10 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
 
   String _bloodGroup = '';
   bool _busy = false;
+  bool _isCardBackVisible = false;
   String? _message;
   bool _isError = false;
+  final GlobalKey _studentCardCaptureKey = GlobalKey();
 
   @override
   void initState() {
@@ -85,12 +96,61 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
         setState(() => _busy = true);
       }
     });
-    if (!mounted) return;
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _isError = result.isError;
+        _message = result.message;
+      });
+    }
+  }
+
+  Future<void> _downloadStudentIdCardPng(String idNumber) async {
+    if (_busy) return;
     setState(() {
-      _busy = false;
-      _isError = result.isError;
-      _message = result.message;
+      _busy = true;
+      _message = null;
+      _isError = false;
     });
+    try {
+      final pngBytes = await captureWidgetAsPng(_studentCardCaptureKey);
+      if (pngBytes == null || pngBytes.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _isError = true;
+          _message = 'Could not render ID card image. Please try again.';
+        });
+        return;
+      }
+      final fileName = buildStudentIdCardPngFileName(
+        idNumber: idNumber,
+        isBackSide: _isCardBackVisible,
+      );
+      final saver =
+          widget.onSaveIdCardPng ?? saveStudentIdCardPngWithFilePicker;
+      final savedPath = await saver(pngBytes, fileName);
+      if (!mounted) return;
+      if (savedPath == null || savedPath.trim().isEmpty) {
+        // User cancelled the save dialog.
+        setState(() {
+          _isError = false;
+          _message = null;
+        });
+        return;
+      }
+      setState(() {
+        _isError = false;
+        _message = 'ID Card PNG saved ($fileName).';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isError = true;
+        _message = 'Could not save ID card PNG. Please try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   String _initials(String name) {
@@ -163,24 +223,45 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
       _message = null;
     });
     try {
-      await dio.patch<Map<String, dynamic>>(
-        '/auth/me/profile',
-        data: <String, dynamic>{
-          if (!locked) 'fullName': _nameCtrl.text.trim(),
-          if (!locked) 'bloodGroup': _bloodGroup,
-          if (!locked && u.isStudent && _rollCtrl.text.trim().isNotEmpty)
-            'boardRoll': _rollCtrl.text.trim(),
-          'phone': _phoneCtrl.text.trim(),
-          'address': _addressCtrl.text.trim(),
-          'bio': _bioCtrl.text.trim(),
-        },
-      );
-      authBloc.add(const AuthRestoreRequested());
-      if (!mounted) return;
-      setState(() {
-        _isError = false;
-        _message = 'Account information saved!';
-      });
+      if (u.isAdmin) {
+        await dio.patch<Map<String, dynamic>>(
+          '/auth/me/profile',
+          data: <String, dynamic>{
+            if (!locked) 'fullName': _nameCtrl.text.trim(),
+            if (!locked) 'bloodGroup': _bloodGroup,
+            if (!locked && u.isStudent && _rollCtrl.text.trim().isNotEmpty)
+              'boardRoll': _rollCtrl.text.trim(),
+            'phone': _phoneCtrl.text.trim(),
+            'address': _addressCtrl.text.trim(),
+            'bio': _bioCtrl.text.trim(),
+          },
+        );
+        authBloc.add(const AuthRestoreRequested());
+        if (!mounted) return;
+        setState(() {
+          _isError = false;
+          _message = 'Account information saved!';
+        });
+      } else {
+        await dio.post<Map<String, dynamic>>(
+          '/auth/me/profile-update-request',
+          data: <String, dynamic>{
+            'fullName': _nameCtrl.text.trim(),
+            'bloodGroup': _bloodGroup,
+            if (u.isStudent && _rollCtrl.text.trim().isNotEmpty)
+              'studentIdNumber': _rollCtrl.text.trim(),
+            'phone': _phoneCtrl.text.trim(),
+            'address': _addressCtrl.text.trim(),
+            'bio': _bioCtrl.text.trim(),
+          },
+        );
+        if (!mounted) return;
+        setState(() {
+          _isError = false;
+          _message =
+              'Submitted for Admin review! Your profile will update once approved.';
+        });
+      }
     } on DioException catch (err) {
       if (!mounted) return;
       setState(() {
@@ -321,142 +402,149 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
             // Digital College ID Card Preview
             SaicStaggeredEntrance(
               index: 0,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 350),
-                  child: Card(
-                    clipBehavior: Clip.antiAlias,
-                    elevation: 4,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(SaicRadius.xl),
-                    ),
-                    child: Column(
-                      children: [
-                        Stack(
-                          children: [
-                            const Positioned.fill(
-                              child: SaicVectorCanopy(
-                                pose: SaicVectorPose.portalCompact,
-                              ),
+              child: isStudentOnly
+                  ? Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 460),
+                        child: FlippableStudentIdCard(
+                          captureKey: _studentCardCaptureKey,
+                          onSideChanged: (isBack) {
+                            setState(() => _isCardBackVisible = isBack);
+                          },
+                          data: StudentIdCardData(
+                            fullName: u.fullName,
+                            department:
+                                (u.departmentName?.trim().isNotEmpty ?? false)
+                                ? u.departmentName!.trim()
+                                : (u.departmentCode?.trim().isNotEmpty ?? false)
+                                ? u.departmentCode!.trim()
+                                : 'Not assigned',
+                            idNumber: idNo,
+                            session: u.sessionCode ?? 'Not assigned',
+                            bloodGroup:
+                                (u.bloodGroup?.trim().isNotEmpty ?? false)
+                                ? u.bloodGroup!.trim()
+                                : 'Not Set',
+                            validUpToYear: computeIdCardValidityYear(
+                              u.sessionCode,
                             ),
-                            Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
+                            avatarUrl: u.avatarUrl,
+                            initials: initials,
+                          ),
+                        ),
+                      ),
+                    )
+                  : Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 350),
+                        child: Card(
+                          clipBehavior: Clip.antiAlias,
+                          elevation: 4,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(SaicRadius.xl),
+                          ),
+                          child: Column(
+                            children: [
+                              Stack(
                                 children: [
-                                  SaicBrandLogo(
-                                    size: 44,
-                                    borderRadius: 10,
-                                    fallbackColor: headerColor,
-                                    fallbackIconColor: SaicPalette.brandOrange,
-                                    fallbackIconSize: 32,
-                                  ),
-                                  const SizedBox(height: 6),
-                                  const Text(
-                                    'Saic Institute of Management & Technology (SIMT)',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13,
+                                  const Positioned.fill(
+                                    child: SaicVectorCanopy(
+                                      pose: SaicVectorPose.portalCompact,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${u.branchName ?? 'Mirpur-14'} Campus · ${u.isTeacher ? 'FACULTY ID' : 'STUDENT ID'}',
-                                    style: const TextStyle(
-                                      color: SaicPalette.brandOrange,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 11,
+                                  Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      children: [
+                                        SaicBrandLogo(
+                                          size: 44,
+                                          borderRadius: 10,
+                                          fallbackColor: headerColor,
+                                          fallbackIconColor:
+                                              SaicPalette.brandOrange,
+                                          fallbackIconSize: 32,
+                                        ),
+                                        const SizedBox(height: 6),
+                                        const Text(
+                                          'Saic Institute of Management & Technology (SIMT)',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${u.branchName ?? 'Mirpur-14'} Campus · ${u.isTeacher ? 'FACULTY ID' : 'STUDENT ID'}',
+                                          style: const TextStyle(
+                                            color: SaicPalette.brandOrange,
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
-                          ],
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          children: [
-                            if (isStudentOnly)
-                              Semantics(
-                                button: true,
-                                label: 'Customize profile photo',
-                                child: Tooltip(
-                                  message: 'Customize profile photo',
-                                  child: InkWell(
-                                    onTap: _busy
-                                        ? null
-                                        : () => _handleStudentAvatarAction(
-                                            (onStart) =>
-                                                showStudentAvatarActionSheet(
-                                                  context,
-                                                  hasCustomAvatar:
-                                                      hasCustomAvatar,
-                                                  onProcessingStart: onStart,
-                                                ),
-                                          ),
-                                    customBorder: const CircleBorder(),
-                                    child: avatarWidget,
+                              Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  children: [
+                                    avatarWidget,
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      u.fullName,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    Text(
+                                      dept,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: scheme.primary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    _IdRow('ID No', idNo),
+                                    _IdRow(sessionLabel, sessionVal),
+                                    _IdRow(
+                                      'Blood Group',
+                                      u.bloodGroup ?? 'Not Set',
+                                      highlight: true,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                width: double.infinity,
+                                color: scheme.inverseSurface,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                  horizontal: 12,
+                                ),
+                                child: Text(
+                                  locked
+                                      ? '✓ Permanently Saved · Admin/Super Admin only to edit'
+                                      : 'Preview · Tap Save Permanently below to lock ID Card',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: scheme.onInverseSurface,
+                                    fontSize: 11,
                                   ),
                                 ),
-                              )
-                            else
-                              avatarWidget,
-                            const SizedBox(height: 10),
-                            Text(
-                              u.fullName,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
                               ),
-                            ),
-                            Text(
-                              dept,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.primary,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            _IdRow('ID No', idNo),
-                            _IdRow(sessionLabel, sessionVal),
-                            _IdRow(
-                              'Blood Group',
-                              u.bloodGroup ?? 'Not Set',
-                              highlight: true,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        width: double.infinity,
-                        color: scheme.inverseSurface,
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 8,
-                          horizontal: 12,
-                        ),
-                        child: Text(
-                          isStudentOnly
-                              ? 'Official Digital Student ID · Read-only'
-                              : locked
-                              ? '✓ Permanently Saved · Admin/Super Admin only to edit'
-                              : 'Preview · Tap Save Permanently below to lock ID Card',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: scheme.onInverseSurface,
-                            fontSize: 11,
+                            ],
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+                    ),
             ),
             const SizedBox(height: 12),
             if (isStudentOnly) ...[
@@ -466,6 +554,17 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
                 runSpacing: 8,
                 children: [
                   FilledButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => _downloadStudentIdCardPng(idNo),
+                    icon: const Icon(Icons.download_rounded, size: 18),
+                    label: Text(
+                      _isCardBackVisible
+                          ? 'Download Back (PNG)'
+                          : 'Download Front (PNG)',
+                    ),
+                  ),
+                  OutlinedButton.icon(
                     onPressed: _busy
                         ? null
                         : () => _handleStudentAvatarAction(

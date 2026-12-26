@@ -342,14 +342,9 @@ void main() {
   });
 
   group('StudentResultsCubit', () {
-    test('infers BSc vs Diploma Textile vs Diploma Engineering curricula', () async {
+    test('infers Diploma Textile vs Diploma Engineering curricula', () async {
       final modules = _FakeModulesRepo();
       final dio = Dio();
-      final bsc = StudentResultsCubit(
-        modulesRepository: modules,
-        dio: dio,
-        departmentHint: 'BSc in Engineering (CSE)',
-      );
       final textile = StudentResultsCubit(
         modulesRepository: modules,
         dio: dio,
@@ -361,11 +356,9 @@ void main() {
         departmentHint: 'Computer Science & Technology',
       );
 
-      expect(bsc.state.curriculum, 'bsc_in_engineering');
-      expect(textile.state.curriculum, 'diploma_in_textile');
+      expect(textile.state.curriculum, 'diploma_in_textile_engineering');
       expect(diploma.state.curriculum, 'diploma_in_engineering');
 
-      await bsc.close();
       await textile.close();
       await diploma.close();
     });

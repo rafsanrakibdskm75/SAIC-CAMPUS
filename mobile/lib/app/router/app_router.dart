@@ -32,6 +32,7 @@ import '../../features/notices/presentation/notices_screen.dart';
 import '../../features/notifications/presentation/notification_preferences_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/profile/presentation/digital_id_card_screen.dart';
+import '../../features/profile/presentation/edit_profile_request_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/student_profile_drawer.dart';
 import '../../features/resources/presentation/study_materials_screen.dart';
@@ -323,11 +324,31 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                         ),
                   ),
                   GoRoute(
+                    path: 'edit-profile',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const EditProfileRequestScreen(
+                            isTeacher: false,
+                          ),
+                        ),
+                  ),
+                  GoRoute(
                     path: 'id-card',
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
                           child: const DigitalIdCardScreen(),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'edit-profile',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const EditProfileRequestScreen(
+                            isTeacher: true,
+                          ),
                         ),
                   ),
                   GoRoute(
@@ -535,6 +556,16 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                         SaicRouteTransitions.layeredPush(
                           state: state,
                           child: const DigitalIdCardScreen(),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'edit-profile',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const EditProfileRequestScreen(
+                            isTeacher: true,
+                          ),
                         ),
                   ),
                   GoRoute(

@@ -7,6 +7,7 @@ import '../../../app/theme/saic_tokens.dart';
 import '../../../app/theme/theme_cubit.dart';
 import '../../../core/bloc/async_data_cubit.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/demo/saic_demo_session.dart';
 import '../../../core/localization/locale_cubit.dart';
 import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/api_error_helper.dart';
@@ -34,6 +35,9 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   AsyncDataCubit<StudentAcademicOverviewDto>? _studentOverviewCubit;
   AsyncDataCubit<TeacherAssignmentsResponseDto>? _teacherAssignmentsCubit;
+  Map<String, dynamic>? _pendingProfileRequest;
+  Map<String, dynamic>? _latestProfileRequest;
+  bool _cancellingRequest = false;
 
   @override
   void initState() {
@@ -49,6 +53,78 @@ class _ProfileScreenState extends State<ProfileScreen> {
         authRepo.fetchStudentAcademicOverview,
         fallbackErrorMessage: 'Unable to load academic details.',
       );
+    }
+    _loadProfileRequestStatus();
+  }
+
+  Future<void> _loadProfileRequestStatus() async {
+    if (SaicDemoSession.isActive) return;
+    try {
+      final dio = context.read<Dio>();
+      final res = await dio.get<Map<String, dynamic>>(
+        '/auth/me/profile-update-request',
+      );
+      final data = res.data?['data'] as Map<String, dynamic>?;
+      if (!mounted) return;
+      setState(() {
+        _pendingProfileRequest =
+            data?['pendingRequest'] as Map<String, dynamic>?;
+        _latestProfileRequest =
+            data?['latestRequest'] as Map<String, dynamic>?;
+      });
+    } catch (_) {
+      // Non-critical status banner; fail silently if offline.
+    }
+  }
+
+  Future<void> _refreshAll() async {
+    context.read<AuthBloc>().add(const AuthRestoreRequested());
+    await Future.wait([
+      _loadProfileRequestStatus(),
+      if (widget.isTeacher)
+        _teacherAssignmentsCubit?.load() ?? Future<void>.value()
+      else
+        _studentOverviewCubit?.load() ?? Future<void>.value(),
+    ]);
+  }
+
+  Future<void> _openEditFullProfile() async {
+    final route = widget.isTeacher
+        ? '/teacher/edit-profile'
+        : '/student/edit-profile';
+    final updated = await context.push<bool>(route);
+    if (updated == true && mounted) {
+      await _refreshAll();
+    }
+  }
+
+  Future<void> _cancelPendingRequest() async {
+    final id = _pendingProfileRequest?['id']?.toString();
+    if (id == null || id.isEmpty || _cancellingRequest) return;
+    setState(() => _cancellingRequest = true);
+    try {
+      await context.read<Dio>().delete<Map<String, dynamic>>(
+        '/auth/me/profile-update-request/$id',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pending profile request cancelled.')),
+      );
+      await _loadProfileRequestStatus();
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            SaicApiError.message(
+              err,
+              fallback: 'Unable to cancel pending request.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _cancellingRequest = false);
     }
   }
 
@@ -344,11 +420,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
               fullName: user?.fullName,
               avatarUrl: user?.avatarUrl,
             )
-          : SaicPageAppBar(title: Text(l10n.profileTabLabel)),
+          : SaicPageAppBar(
+              title: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.profileTabLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (user?.fullName != null && user!.fullName.isNotEmpty)
+                    Text(
+                      user.fullName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.80),
+                      ),
+                    ),
+                ],
+              ),
+            ),
       body: SaicLayeredBody(
         child: SafeArea(
           bottom: false,
-          child: ListView(
+          child: RefreshIndicator(
+            onRefresh: _refreshAll,
+            child: ListView(
             padding: EdgeInsets.fromLTRB(
               SaicSpacing.md,
               SaicSpacing.md,
@@ -383,6 +486,98 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             SnackBar(content: Text(result.message!)),
                           );
                         },
+                ),
+              ),
+              const SizedBox(height: SaicSpacing.md),
+
+              if (_pendingProfileRequest != null) ...[
+                SaicSurfaceCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.hourglass_top_rounded,
+                            size: 18,
+                            color: scheme.tertiary,
+                          ),
+                          const SizedBox(width: SaicSpacing.xs),
+                          Expanded(
+                            child: Text(
+                              'Profile Update Pending Admin Approval',
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: SaicSpacing.xxs),
+                      Text(
+                        '${((_pendingProfileRequest!['diff'] as List?) ?? const []).length} field(s) submitted for review. Your profile will update automatically once approved.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: SaicSpacing.xs),
+                      Wrap(
+                        spacing: SaicSpacing.xs,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _openEditFullProfile,
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text('View / Edit Request'),
+                          ),
+                          TextButton(
+                            onPressed: _cancellingRequest
+                                ? null
+                                : _cancelPendingRequest,
+                            child: Text(
+                              _cancellingRequest
+                                  ? 'Cancelling...'
+                                  : 'Cancel Request',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: SaicSpacing.md),
+              ] else if (_latestProfileRequest?['status'] == 'REJECTED') ...[
+                SaicSurfaceCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Last Profile Update Request Declined',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: scheme.error,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if ((_latestProfileRequest?['reviewNotes'] ?? '')
+                          .toString()
+                          .isNotEmpty) ...[
+                        const SizedBox(height: SaicSpacing.xxs),
+                        Text(
+                          'Admin note: ${_latestProfileRequest!['reviewNotes']}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: SaicSpacing.md),
+              ],
+
+              FilledButton.icon(
+                onPressed: _openEditFullProfile,
+                icon: const Icon(Icons.manage_accounts_outlined),
+                label: Text(
+                  _pendingProfileRequest != null
+                      ? 'Update Pending Profile Request'
+                      : 'Edit Full Profile (Admin Approval)',
                 ),
               ),
               const SizedBox(height: SaicSpacing.lg),
@@ -609,6 +804,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 label: Text(l10n.signOutButton),
               ),
             ],
+            ),
           ),
         ),
       ),
@@ -633,8 +829,9 @@ class _KeyValueRow extends StatelessWidget {
     );
     final valueText = Text(
       value,
+      textAlign: TextAlign.right,
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
       ),
     );
     return LayoutBuilder(

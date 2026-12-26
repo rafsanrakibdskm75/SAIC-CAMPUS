@@ -1,23 +1,18 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/config/app_config.dart';
-import '../../../core/localization/locale_cubit.dart';
+import '../../../app/theme/saic_tokens.dart';
+import '../../../core/demo/saic_demo_session.dart';
 import '../../../core/motion/saic_motion_widgets.dart';
-import '../../../core/motion/saic_route_transitions.dart';
-import '../../../core/motion/saic_vector_scene.dart';
-import '../../../core/network/api_error_helper.dart';
 import '../../../core/security/biometric_auth_service.dart';
-import '../../../core/storage/secure_token_storage.dart';
 import '../../../core/widgets/saic_brand_logo.dart';
 import '../../../core/widgets/saic_form_section.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../../app/theme/saic_tokens.dart';
 import '../application/auth_bloc.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -28,106 +23,33 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  static const _demoEmails = <String>{
-    'admin@saic.local',
-    'teacher@saic.local',
-    'student@saic.local',
-  };
-
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  bool _isDemoEmail = false;
   bool _showPassword = false;
-  bool _rememberMe = true;
-  BiometricCredential? _savedBio;
-  String? _bioError;
 
   @override
   void initState() {
     super.initState();
-    _emailController.addListener(_onEmailChanged);
-    _loadSavedSecurityPrefs();
+    _loadRememberedEmail();
   }
 
-  Future<void> _loadSavedSecurityPrefs() async {
-    final bio = context.read<BiometricAuthService>();
-    final remembered = await bio.readRememberedEmail();
-    final cred = await bio.readBiometricCredential();
-    if (!mounted) return;
-    if (remembered != null &&
-        remembered.isNotEmpty &&
-        _emailController.text.isEmpty) {
-      _emailController.text = remembered;
-    }
-    if (cred != null) {
-      setState(() => _savedBio = cred);
-    }
-  }
-
-  Future<void> _loginWithFingerprint() async {
-    final cred = _savedBio;
-    if (cred == null) return;
-    setState(() => _bioError = null);
-    final bio = context.read<BiometricAuthService>();
-    final dio = context.read<Dio>();
-    final tokenStorage = context.read<SecureTokenStorage>();
-    final authBloc = context.read<AuthBloc>();
-    final available = await bio.isBiometricAvailable();
-    if (!available) {
-      if (!mounted) return;
-      setState(
-        () => _bioError =
-            'Biometric verification is unavailable on this device. Please sign in with your password.',
-      );
-      return;
-    }
-    final passed = await bio.authenticate(
-      reason: 'Verify your fingerprint to sign in to SAIC CAMPUS',
-    );
-    if (!passed) {
-      if (!mounted) return;
-      setState(() => _bioError = 'Fingerprint authentication cancelled.');
-      return;
-    }
+  Future<void> _loadRememberedEmail() async {
     try {
-      final res = await dio.post<Map<String, dynamic>>(
-        '/auth/biometric/login',
-        data: {'email': cred.email, 'biometricToken': cred.token},
-      );
-      final data = res.data?['data'] as Map<String, dynamic>?;
-      final access = data?['accessToken'] as String?;
-      final refresh = data?['refreshToken'] as String?;
-      if (access != null && refresh != null) {
-        await tokenStorage.saveTokens(
-          accessToken: access,
-          refreshToken: refresh,
-        );
-        authBloc.add(const AuthRestoreRequested());
-      }
-    } catch (e) {
+      final bio = context.read<BiometricAuthService>();
+      final remembered = await bio.readRememberedEmail();
       if (!mounted) return;
-      setState(
-        () => _bioError = SaicApiError.message(
-          e,
-          fallback:
-              'Fingerprint login failed. Please sign in with your password.',
-        ),
-      );
-    }
-  }
-
-  void _onEmailChanged() {
-    if (!kDebugMode) return;
-    final normalized = _emailController.text.trim().toLowerCase();
-    final nextIsDemo = _demoEmails.contains(normalized);
-    if (nextIsDemo != _isDemoEmail) {
-      setState(() => _isDemoEmail = nextIsDemo);
+      if (remembered != null &&
+          remembered.isNotEmpty &&
+          _emailController.text.isEmpty) {
+        _emailController.text = remembered;
+      }
+    } catch (_) {
+      // Ignore secure storage read failures in headless/test environments.
     }
   }
 
   @override
   void dispose() {
-    _emailController.removeListener(_onEmailChanged);
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -136,13 +58,13 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _submit() async {
     final bio = context.read<BiometricAuthService>();
     final authBloc = context.read<AuthBloc>();
-    unawaited(
-      bio.saveRememberedEmail(_rememberMe ? _emailController.text : null),
-    );
+    unawaited(bio.saveRememberedEmail(_emailController.text.trim()));
+
     var ok = await authBloc.login(
       email: _emailController.text,
       password: _passwordController.text,
     );
+
     // Two-factor: server asks for the authenticator code, then retry.
     while (!ok &&
         mounted &&
@@ -189,423 +111,593 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!ok &&
           (authBloc.state.errorCode == 'MFA_INVALID' ||
               authBloc.state.errorCode == 'INVALID_MFA')) {
-        // Wrong code: ask again.
         continue;
       }
       break;
     }
   }
 
+  Future<void> _showDemoRoleDialog() async {
+    final authBloc = context.read<AuthBloc>();
+    final selectedRole = await showDialog<SaicDemoRole>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: SaicPalette.brandNavySoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.play_circle_outline_rounded,
+                      color: SaicPalette.brandNavy,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Demo Mode',
+                          style: Theme.of(dialogContext).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          'Preview the app UI without verification',
+                          style: Theme.of(dialogContext).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  dialogContext,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              _DemoRoleOptionTile(
+                icon: Icons.school_rounded,
+                title: 'As Student',
+                subtitle: 'Md. Sakib Hasan • SIMT-2025-002 (CST)',
+                onTap: () =>
+                    Navigator.of(dialogContext).pop(SaicDemoRole.student),
+              ),
+              const SizedBox(height: 10),
+              _DemoRoleOptionTile(
+                icon: Icons.co_present_rounded,
+                title: 'As Teacher',
+                subtitle: 'Engr. Arifur Rahman • Senior Lecturer (CST)',
+                onTap: () =>
+                    Navigator.of(dialogContext).pop(SaicDemoRole.teacher),
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (selectedRole != null && mounted) {
+      await authBloc.enterDemoMode(selectedRole);
+    }
+  }
+
+  InputDecoration _fieldDecoration({
+    required String hintText,
+    required IconData prefixIcon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: const TextStyle(
+        color: Color(0xFF7B8BA1),
+        fontSize: 14.5,
+        fontWeight: FontWeight.w500,
+      ),
+      filled: true,
+      fillColor: Colors.white,
+      prefixIcon: Icon(prefixIcon, color: const Color(0xFF6B7C93), size: 20),
+      suffixIcon: suffixIcon,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(
+          color: SaicPalette.brandAmberLink,
+          width: 1.6,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final authState = context.watch<AuthBloc>().state;
-    final currentLocale = context.watch<LocaleCubit>().state;
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenSize = MediaQuery.sizeOf(context);
-    final isWide = screenSize.width >= 760;
     final isCompactHeight = screenSize.height < 700;
-    final canopyHeight = SaicCanopyHeight.loginHero(context);
 
-    return Scaffold(
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: ColoredBox(
-              color: isDark
-                  ? SaicSurfaceColors.darkPage
-                  : SaicSurfaceColors.lightPage,
-            ),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: AnimatedContainer(
-              duration: SaicMotion.duration(context, SaicMotion.standard),
-              curve: SaicMotion.standardCurve,
-              height: canopyHeight,
-              child: const SaicVectorCanopy(pose: SaicVectorPose.loginHero),
-            ),
-          ),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: isWide ? 36 : 22,
-                  vertical: isCompactHeight ? 12 : 24,
-                ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight:
-                        constraints.maxHeight - (isCompactHeight ? 24 : 48),
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 460),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final topInset = MediaQuery.paddingOf(context).top;
+            final topBrandHeight = (constraints.maxHeight *
+                    (isCompactHeight ? 0.32 : 0.39))
+                .clamp(160.0, 340.0);
+            final minDomeHeight = math.max(
+              0.0,
+              constraints.maxHeight - topBrandHeight,
+            );
+
+            return SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Top pure-white brand showcase
+                  Container(
+                    height: topBrandHeight,
+                    color: Colors.white,
+                    alignment: Alignment.center,
+                    padding: EdgeInsets.fromLTRB(24, topInset + 8, 24, 8),
+                    child: SaicStaggeredEntrance(
+                      index: 0,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          SaicStaggeredEntrance(
-                            index: 0,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  width: 48,
-                                  height: 48,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: colorScheme.primary.withValues(
-                                          alpha: .20,
-                                        ),
-                                        blurRadius: 20,
-                                        offset: const Offset(0, 8),
-                                      ),
-                                    ],
-                                  ),
-                                  child: const SaicBrandLogo(
-                                    size: 48,
-                                    borderRadius: 14,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Container(
-                                  width: 1.5,
-                                  height: 34,
-                                  color: Colors.white.withValues(alpha: .42),
-                                ),
-                                const SizedBox(width: 12),
-                                Flexible(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        l10n.appTitle.toUpperCase(),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: textTheme.titleMedium?.copyWith(
-                                          letterSpacing: 1.4,
-                                          fontWeight: FontWeight.w800,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      Text(
-                                        l10n.portalTagline,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: textTheme.bodySmall?.copyWith(
-                                          color: Colors.white.withValues(
-                                            alpha: .86,
-                                          ),
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                          SaicCampusEmblem(
+                            size: isCompactHeight ? 78 : 112,
+                          ),
+                          SizedBox(height: isCompactHeight ? 8 : 14),
+                          Text(
+                            l10n.appTitle.toUpperCase(),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: SaicPalette.brandNavyDark,
+                              fontSize: isCompactHeight ? 22 : 25,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
+                              height: 1.1,
                             ),
                           ),
-                          SizedBox(height: isCompactHeight ? 16 : 30),
-                          SaicStaggeredEntrance(
-                            index: 1,
-                            child: ClipRRect(
-                            borderRadius: BorderRadius.circular(28),
-                            child: Container(
-                                padding: EdgeInsets.all(
-                                  isWide && !isCompactHeight ? 32 : 20,
-                                ),
-                                decoration: BoxDecoration(
-                                color: colorScheme.surface,
-                                  borderRadius: BorderRadius.circular(28),
-                                  border: Border.all(
-                                  color: colorScheme.outlineVariant,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                    color: colorScheme.shadow.withValues(
-                                        alpha: .09,
-                                      ),
-                                      blurRadius: 36,
-                                      offset: const Offset(0, 16),
-                                    ),
-                                  ],
-                                ),
-                                child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Container(
-                                      alignment: Alignment.center,
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 6,
-                                      ),
-                                      child: Text(
-                                        l10n.loginTitle,
-                                        textAlign: TextAlign.center,
-                                      style: textTheme.headlineSmall?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                        color: colorScheme.onSurface,
-                                            ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      l10n.loginSubtitle,
-                                      textAlign: TextAlign.center,
-                                      style: textTheme.bodyMedium?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    SizedBox(height: isCompactHeight ? 18 : 26),
-                                    TextField(
-                                      controller: _emailController,
-                                      keyboardType: TextInputType.emailAddress,
-                                      textInputAction: TextInputAction.next,
-                                      autofillHints: const [
-                                        AutofillHints.username,
-                                        AutofillHints.email,
-                                      ],
-                                      decoration: InputDecoration(
-                                        labelText: l10n.emailLabel,
-                                        prefixIcon: const Icon(
-                                          Icons.alternate_email_rounded,
-                                        ),
-                                      ),
-                                    ),
-                                    SizedBox(height: isCompactHeight ? 10 : 14),
-                                    TextField(
-                                      controller: _passwordController,
-                                      obscureText: !_showPassword,
-                                      textInputAction: TextInputAction.done,
-                                      onSubmitted: authState.isBusy
-                                          ? null
-                                          : (_) => _submit(),
-                                      autofillHints: const [
-                                        AutofillHints.password,
-                                      ],
-                                      decoration: InputDecoration(
-                                        labelText: l10n.passwordLabel,
-                                        helperText: _isDemoEmail
-                                            ? 'Local demo: any non-empty password'
-                                            : null,
-                                        prefixIcon: const Icon(
-                                          Icons.lock_outline_rounded,
-                                        ),
-                                        suffixIcon: IconButton(
-                                          tooltip: _showPassword
-                                              ? l10n.authHidePassword
-                                              : l10n.authShowPassword,
-                                          onPressed: () => setState(
-                                          () => _showPassword = !_showPassword,
-                                          ),
-                                          icon: Icon(
-                                            _showPassword
-                                                ? Icons.visibility_off_outlined
-                                                : Icons.visibility_outlined,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    if (authState.errorMessage != null) ...[
-                                      const SizedBox(height: 14),
-                                      SaicInlineFeedback(
-                                        message: authState.errorMessage!,
-                                        tone: SaicTone.danger,
-                                      ),
-                                    ],
-                                    if (_bioError != null) ...[
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        _bioError!,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .error,
-                                        ),
-                                      ),
-                                    ],
-                                    Wrap(
-                                      alignment: WrapAlignment.spaceBetween,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      spacing: 8,
-                                      runSpacing: 4,
-                                      children: [
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            SizedBox(
-                                              width: 24,
-                                              height: 24,
-                                              child: Checkbox(
-                                                value: _rememberMe,
-                                                materialTapTargetSize:
-                                                    MaterialTapTargetSize
-                                                        .shrinkWrap,
-                                                onChanged: (v) => setState(
-                                                  () => _rememberMe = v ?? true,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Flexible(
-                                              child: Text(
-                                                l10n.authRememberMe,
-                                                style: const TextStyle(fontSize: 12.5),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        if (_savedBio != null)
-                                          TextButton.icon(
-                                            style: TextButton.styleFrom(
-                                              minimumSize: Size.zero,
-                                            tapTargetSize: MaterialTapTargetSize
-                                                      .shrinkWrap,
-                                            padding: const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 2,
-                                                  ),
-                                            ),
-                                            onPressed: authState.isBusy
-                                                ? null
-                                                : _loginWithFingerprint,
-                                            icon: const Icon(
-                                              Icons.fingerprint,
-                                              size: 18,
-                                            ),
-                                            label: const Text(
-                                              'Fingerprint',
-                                              style: TextStyle(fontSize: 12.5),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    SizedBox(height: isCompactHeight ? 8 : 14),
-                                    SaicPressable(
-                                      enabled: !authState.isBusy,
-                                      child: FilledButton(
-                                        onPressed: authState.isBusy
-                                            ? null
-                                            : _submit,
-                                        child: authState.isBusy
-                                            ? const SizedBox.square(
-                                                dimension: 20,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                      strokeWidth: 2,
-                                                    ),
-                                              )
-                                            : Text(l10n.signInButton),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    OutlinedButton(
-                                      onPressed: authState.isBusy
-                                          ? null
-                                          : () => context.go('/register'),
-                                      child: Text(l10n.registerStudentLink),
-                                    ),
-                                    SizedBox(height: isCompactHeight ? 6 : 10),
-                                    Wrap(
-                                      alignment: WrapAlignment.spaceBetween,
-                                      spacing: 8,
-                                      runSpacing: 2,
-                                      children: [
-                                        TextButton(
-                                          style: TextButton.styleFrom(
-                                            minimumSize: Size.zero,
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                          ),
-                                          onPressed: authState.isBusy
-                                              ? null
-                                              : () => context.go(
-                                                  '/register-teacher',
-                                                ),
-                                          child: const Text(
-                                            'Teacher Signup',
-                                            style: TextStyle(fontSize: 12.5),
-                                          ),
-                                        ),
-                                        TextButton(
-                                          style: TextButton.styleFrom(
-                                            minimumSize: Size.zero,
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                          ),
-                                          onPressed: authState.isBusy
-                                              ? null
-                                              : () => context.go(
-                                                  '/forgot-password',
-                                                ),
-                                          child: const Text(
-                                            'Forgot Password?',
-                                            style: TextStyle(fontSize: 12.5),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    SizedBox(height: isCompactHeight ? 4 : 12),
-                                    Text(
-                                      '${l10n.defaultTimezoneLabel} (${AppConfig.defaultTimezone})',
-                                      textAlign: TextAlign.center,
-                                      style: textTheme.labelSmall?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'COLLEGE STUDENT PORTAL',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: SaicPalette.neutralGray,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 1.2,
                             ),
-                          ),
-                          ),
-                          SizedBox(height: isCompactHeight ? 10 : 20),
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 10,
-                            children: [
-                              ChoiceChip(
-                                label: Text(l10n.languageEnglish),
-                                selected: currentLocale.languageCode == 'en',
-                                onSelected: (_) => context
-                                    .read<LocaleCubit>()
-                                    .setLocale(const Locale('en')),
-                              ),
-                              ChoiceChip(
-                                label: Text(l10n.languageBangla),
-                                selected: currentLocale.languageCode == 'bn',
-                                onSelected: (_) => context
-                                    .read<LocaleCubit>()
-                                    .setLocale(const Locale('bn')),
-                              ),
-                            ],
                           ),
                         ],
                       ),
                     ),
                   ),
-                ),
-              ),
-            ),
-          ),
-        ],
+
+                  // Bottom curved deep-navy Sign In dome
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: minDomeHeight),
+                    child: CustomPaint(
+                      painter: const _LoginNavyArchPainter(),
+                      child: SafeArea(
+                        top: false,
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 440),
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                26,
+                                isCompactHeight ? 38 : 56,
+                                26,
+                                isCompactHeight ? 18 : 28,
+                              ),
+                              child: SaicStaggeredEntrance(
+                                index: 1,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                        Text(
+                                          l10n.loginTitle,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 24,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -0.2,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          'Enter your credentials to access your\nstudent account',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.80,
+                                            ),
+                                            fontSize: 13.5,
+                                            height: 1.4,
+                                            fontWeight: FontWeight.w400,
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          height: isCompactHeight ? 18 : 26,
+                                        ),
+                                        TextField(
+                                          controller: _emailController,
+                                          keyboardType:
+                                              TextInputType.emailAddress,
+                                          textInputAction: TextInputAction.next,
+                                          style: const TextStyle(
+                                            color: SaicPalette.charcoal,
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                          autofillHints: const [
+                                            AutofillHints.username,
+                                            AutofillHints.email,
+                                          ],
+                                          decoration: _fieldDecoration(
+                                            hintText: 'Student ID / Email',
+                                            prefixIcon: Icons.badge_outlined,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 14),
+                                        TextField(
+                                          controller: _passwordController,
+                                          obscureText: !_showPassword,
+                                          textInputAction: TextInputAction.done,
+                                          onSubmitted: authState.isBusy
+                                              ? null
+                                              : (_) => _submit(),
+                                          style: const TextStyle(
+                                            color: SaicPalette.charcoal,
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                          autofillHints: const [
+                                            AutofillHints.password,
+                                          ],
+                                          decoration: _fieldDecoration(
+                                            hintText: l10n.passwordLabel,
+                                            prefixIcon:
+                                                Icons.lock_outline_rounded,
+                                            suffixIcon: IconButton(
+                                              tooltip: _showPassword
+                                                  ? l10n.authHidePassword
+                                                  : l10n.authShowPassword,
+                                              onPressed: () => setState(
+                                                () => _showPassword =
+                                                    !_showPassword,
+                                              ),
+                                              icon: Icon(
+                                                _showPassword
+                                                    ? Icons
+                                                          .visibility_outlined
+                                                    : Icons
+                                                          .visibility_off_outlined,
+                                                color: const Color(0xFF6B7C93),
+                                                size: 20,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        if (authState.errorMessage != null) ...[
+                                          const SizedBox(height: 12),
+                                          SaicInlineFeedback(
+                                            message: authState.errorMessage!,
+                                            tone: SaicTone.danger,
+                                          ),
+                                        ],
+                                        const SizedBox(height: 10),
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            TextButton(
+                                              style: TextButton.styleFrom(
+                                                foregroundColor:
+                                                    SaicPalette.brandAmberLink,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 4,
+                                                      vertical: 4,
+                                                    ),
+                                                minimumSize: Size.zero,
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                              ),
+                                              onPressed: authState.isBusy
+                                                  ? null
+                                                  : _showDemoRoleDialog,
+                                              child: const Text(
+                                                'Demo',
+                                                style: TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                            TextButton(
+                                              style: TextButton.styleFrom(
+                                                foregroundColor:
+                                                    SaicPalette.brandAmberLink,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 4,
+                                                      vertical: 4,
+                                                    ),
+                                                minimumSize: Size.zero,
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                              ),
+                                              onPressed: authState.isBusy
+                                                  ? null
+                                                  : () => context.go(
+                                                      '/forgot-password',
+                                                    ),
+                                              child: const Text(
+                                                'Forgot Password?',
+                                                style: TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        SizedBox(
+                                          height: isCompactHeight ? 14 : 18,
+                                        ),
+                                        SaicPressable(
+                                          enabled: !authState.isBusy,
+                                          child: FilledButton(
+                                            style: FilledButton.styleFrom(
+                                              backgroundColor: Colors.white,
+                                              foregroundColor:
+                                                  SaicPalette.brandNavyDark,
+                                              disabledBackgroundColor:
+                                                  Colors.white.withValues(
+                                                    alpha: 0.72,
+                                                  ),
+                                              minimumSize: const Size.fromHeight(
+                                                50,
+                                              ),
+                                              shape: const StadiumBorder(),
+                                              elevation: 0,
+                                              textStyle: const TextStyle(
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            onPressed: authState.isBusy
+                                                ? null
+                                                : _submit,
+                                            child: authState.isBusy
+                                                ? const SizedBox.square(
+                                                    dimension: 20,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2.2,
+                                                          color: SaicPalette
+                                                              .brandNavyDark,
+                                                        ),
+                                                  )
+                                                : Text(l10n.signInButton),
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          height: isCompactHeight ? 14 : 20,
+                                        ),
+                                        Wrap(
+                                          alignment: WrapAlignment.center,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          children: [
+                                            Text(
+                                              "Don't have an account? ",
+                                              style: TextStyle(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.80,
+                                                ),
+                                                fontSize: 13,
+                                              ),
+                                            ),
+                                            GestureDetector(
+                                              onTap: authState.isBusy
+                                                  ? null
+                                                  : () =>
+                                                        context.go('/register'),
+                                              child: const Text(
+                                                'Sign Up',
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+            );
+          },
+        ),
       ),
     );
   }
+}
+
+class _DemoRoleOptionTile extends StatelessWidget {
+  const _DemoRoleOptionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: SaicPalette.brandNavy,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: Colors.white, size: 22),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 16,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Paints the deep-navy convex arch rising from the bottom of the Sign In
+/// screen, with a subtle lighter navy inner arc sheen along its upper crest.
+class _LoginNavyArchPainter extends CustomPainter {
+  const _LoginNavyArchPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final archDip = 52.0;
+
+    final mainPath = Path()
+      ..moveTo(0, archDip)
+      ..quadraticBezierTo(size.width / 2, -archDip * 0.65, size.width, archDip)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+
+    final mainPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [SaicPalette.brandNavy, SaicPalette.brandNavyDark],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+
+    canvas.drawPath(mainPath, mainPaint);
+
+    // Subtle soft arc sheen along the crest matching the mockup's depth
+    final sheenPath = Path()
+      ..moveTo(0, archDip + 8)
+      ..quadraticBezierTo(
+        size.width / 2,
+        -archDip * 0.45,
+        size.width,
+        archDip + 8,
+      )
+      ..lineTo(size.width, archDip + 22)
+      ..quadraticBezierTo(
+        size.width / 2,
+        -archDip * 0.2,
+        0,
+        archDip + 22,
+      )
+      ..close();
+
+    canvas.drawPath(
+      sheenPath,
+      Paint()..color = SaicPalette.brandNavyWave.withValues(alpha: 0.24),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

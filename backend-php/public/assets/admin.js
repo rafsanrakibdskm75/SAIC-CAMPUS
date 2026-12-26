@@ -39,6 +39,10 @@ const views = {
           <span class="quick-tile-title">Review Verifications →</span>
           <span class="quick-tile-sub">${k.pendingVerifications} pending student ID(s)</span>
         </button>
+        <button type="button" class="quick-tile" onclick="loadTab('profileRequests')">
+          <span class="quick-tile-title">Profile Edit Requests →</span>
+          <span class="quick-tile-sub">Review student &amp; teacher profile updates</span>
+        </button>
         <button type="button" class="quick-tile" onclick="loadTab('notices')">
           <span class="quick-tile-title">Publish / Manage Notices →</span>
           <span class="quick-tile-sub">Auto pop-up (High/Urgent) or Red Dot</span>
@@ -2902,6 +2906,421 @@ views.pushQueue = async () => {
       SaicCore.toast(err.message || 'Failed to process queue', 'err');
     }
   });
+};
+
+views.database = async () => {
+  titleEl.textContent = 'Database Schema & SQL Analyzer';
+  let data;
+  try {
+    data = await api('superadmin/database/inspect');
+  } catch (err) {
+    content.innerHTML = `<div class="card"><div class="alert alert-err">${esc(err.message || 'Super Admin access is required to inspect or sync the database.')}</div></div>`;
+    return;
+  }
+
+  const fmtBytes = (bytes) => {
+    const n = Number(bytes || 0);
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
+  let activeFilter = 'ALL';
+  let searchTerm = '';
+  let lastAnalyzeReport = null;
+
+  const render = () => {
+    const s = data?.summary || {};
+    const sqlFiles = Array.isArray(data?.sqlFiles) ? data.sqlFiles : [];
+    const tables = Array.isArray(data?.tables) ? data.tables : [];
+    const needsSync = Number(s.missingTables || 0) > 0 || Number(s.missingColumnsTables || 0) > 0;
+
+    const filteredTables = tables.filter((t) => {
+      if (activeFilter !== 'ALL' && t.status !== activeFilter) return false;
+      if (searchTerm) {
+        const hay = `${t.name} ${t.primarySourceFile || ''} ${(t.missingColumns || []).join(' ')}`.toLowerCase();
+        if (!hay.includes(searchTerm.toLowerCase())) return false;
+      }
+      return true;
+    });
+
+    const statusBadge = (status) => {
+      switch (status) {
+        case 'OK':
+          return '<span class="badge badge-ok">PRESENT</span>';
+        case 'MISSING':
+          return '<span class="badge badge-err">MISSING</span>';
+        case 'MISSING_COLUMNS':
+          return '<span class="badge badge-warn">MISSING COLUMNS</span>';
+        case 'EXTRA':
+          return '<span class="badge">EXTRA</span>';
+        default:
+          return `<span class="badge">${esc(status)}</span>`;
+      }
+    };
+
+    const fileBadge = (status) => {
+      switch (status) {
+        case 'APPLIED':
+          return '<span class="badge badge-ok">APPLIED</span>';
+        case 'PARTIAL':
+          return '<span class="badge badge-warn">PARTIAL</span>';
+        case 'PENDING':
+          return '<span class="badge badge-err">PENDING</span>';
+        case 'ROLLBACK_ONLY':
+          return '<span class="badge">ROLLBACK ONLY</span>';
+        default:
+          return `<span class="badge">${esc(status)}</span>`;
+      }
+    };
+
+    const analyzeHtml = lastAnalyzeReport
+      ? `<div class="card" style="margin-bottom:20px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <h3 style="margin:0;">Table Analysis Report</h3>
+            <span class="badge ${lastAnalyzeReport.warningCount ? 'badge-warn' : 'badge-ok'}">
+              Analyzed: ${Number(lastAnalyzeReport.analyzedCount || 0)} · OK: ${Number(lastAnalyzeReport.okCount || 0)} · Warnings: ${Number(lastAnalyzeReport.warningCount || 0)}
+            </span>
+          </div>
+          <div class="table-wrap" style="max-height:260px;overflow:auto;">
+            <table>
+              <thead><tr><th>Table</th><th>Type</th><th>Result</th></tr></thead>
+              <tbody>
+                ${(lastAnalyzeReport.results || []).map((r) => `<tr>
+                  <td><code>${esc(r.table)}</code></td>
+                  <td>${esc(r.msgType)}</td>
+                  <td><span class="badge ${r.ok ? 'badge-ok' : 'badge-warn'}">${esc(r.msgText)}</span></td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`
+      : '';
+
+    content.innerHTML = `
+      <div class="card" style="margin-bottom:18px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h3 style="margin:0;">Database: <code>${esc(data?.databaseName || 'MySQL')}</code></h3>
+            <p style="margin:4px 0 0;font-size:13px;color:var(--saic-muted);">
+              ${s.isHealthy
+                ? 'All expected tables and columns from your SQL files exist in the database.'
+                : `Detected ${Number(s.missingTables || 0)} missing table(s) and ${Number(s.missingColumnsTables || 0)} table(s) with missing columns. Click Auto-Create to sync safely without dropping any data.`}
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" id="db-auto-sync-btn" ${needsSync ? '' : 'disabled'}>
+              ${needsSync ? 'Auto-Create Missing Tables & Columns' : 'All Tables Up to Date'}
+            </button>
+            <button type="button" class="btn btn-outline" id="db-analyze-all-btn">Analyze All Tables</button>
+            <button type="button" class="btn btn-outline" id="db-rescan-btn">Re-scan</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-4" style="margin-bottom:20px;">
+        <div class="card"><p class="stat-lbl">Expected Tables</p><p class="stat-val">${Number(s.expectedTables || 0)}</p></div>
+        <div class="card"><p class="stat-lbl">Present (Complete)</p><p class="stat-val" style="color:var(--saic-ok,#16a34a);">${Number(s.okTables || 0)}</p></div>
+        <div class="card"><p class="stat-lbl">Missing Tables</p><p class="stat-val" style="color:${Number(s.missingTables || 0) > 0 ? 'var(--saic-err,#dc2626)' : 'inherit'};">${Number(s.missingTables || 0)}</p></div>
+        <div class="card"><p class="stat-lbl">Missing Columns / Extra</p><p class="stat-val">${Number(s.missingColumnsTables || 0)} / ${Number(s.extraTables || 0)}</p></div>
+      </div>
+
+      ${analyzeHtml}
+
+      <div class="card" style="margin-bottom:20px;">
+        <h3 style="margin-bottom:10px;">SQL Files Check (<code>backend-php/database/*.sql</code>)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>SQL File</th><th>Size</th><th>Tables (Present / Total)</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              ${sqlFiles.map((f) => `<tr>
+                <td><code>${esc(f.fileName)}</code></td>
+                <td>${fmtBytes(f.sizeBytes)}</td>
+                <td>${f.isRollback ? '—' : `${Number(f.presentTables || 0)} / ${Number(f.totalTables || 0)}`}</td>
+                <td>${fileBadge(f.status)}</td>
+                <td>
+                  ${!f.isRollback && Number(f.missingTables || 0) > 0
+                    ? `<button type="button" class="btn btn-primary btn-sm" data-db-sync-file="${esc(f.fileName)}">Create Missing (${Number(f.missingTables)})</button>`
+                    : '<span style="font-size:12px;color:var(--saic-muted);">—</span>'}
+                </td>
+              </tr>`).join('') || '<tr><td colspan="5">No SQL files found.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <h3 style="margin:0;">All Database Tables (${filteredTables.length} / ${tables.length})</h3>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <input type="search" id="db-table-search" value="${esc(searchTerm)}" placeholder="Filter table name..." style="width:200px;padding:6px 10px;font-size:13px;" />
+            ${[
+              ['ALL', 'All'],
+              ['MISSING', `Missing (${Number(s.missingTables || 0)})`],
+              ['MISSING_COLUMNS', `Missing Cols (${Number(s.missingColumnsTables || 0)})`],
+              ['OK', `Present (${Number(s.okTables || 0)})`],
+              ['EXTRA', `Extra (${Number(s.extraTables || 0)})`],
+            ].map(([key, label]) => `<button type="button" class="btn btn-sm ${activeFilter === key ? 'btn-primary' : 'btn-outline'}" data-db-filter="${key}">${label}</button>`).join('')}
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Table Name</th>
+                <th>Status</th>
+                <th>Source SQL</th>
+                <th>Columns</th>
+                <th>Rows / Size</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredTables.map((t) => {
+                const missCols = Array.isArray(t.missingColumns) && t.missingColumns.length
+                  ? `<div style="font-size:11.5px;color:var(--saic-err,#dc2626);margin-top:3px;">Missing: ${t.missingColumns.map((c) => `<code>${esc(c)}</code>`).join(', ')}</div>`
+                  : '';
+                const actionBtn = t.status === 'MISSING'
+                  ? `<button type="button" class="btn btn-primary btn-sm" data-db-sync-table="${esc(t.name)}">Auto-Create</button>`
+                  : t.status === 'MISSING_COLUMNS'
+                    ? `<button type="button" class="btn btn-primary btn-sm" data-db-sync-table="${esc(t.name)}">Add Missing Cols</button>`
+                    : `<button type="button" class="btn btn-outline btn-sm" data-db-analyze-table="${esc(t.name)}">Analyze</button>`;
+                return `<tr>
+                  <td><code>${esc(t.name)}</code>${missCols}</td>
+                  <td>${statusBadge(t.status)}</td>
+                  <td>${t.primarySourceFile ? `<code>${esc(t.primarySourceFile)}</code>` : '<span style="color:var(--saic-muted);">—</span>'}</td>
+                  <td>${t.exists ? `${Number(t.actualColumnCount || 0)} / ${Number(t.expectedColumnCount || 0)}` : `0 / ${Number(t.expectedColumnCount || 0)}`}</td>
+                  <td>${t.exists ? `${Number(t.rows || 0)} rows · ${fmtBytes(t.sizeBytes)}` : '—'}</td>
+                  <td>${actionBtn}</td>
+                </tr>`;
+              }).join('') || '<tr><td colspan="6">No tables match this filter.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+
+    const runSync = async (payload, btn) => {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Syncing...';
+      }
+      try {
+        const res = await api('superadmin/database/sync', {
+          method: 'POST',
+          body: JSON.stringify(payload || {}),
+        });
+        const created = (res?.createdTables || []).length;
+        const cols = (res?.addedColumns || []).length;
+        const errs = (res?.errors || []).length;
+        if (errs > 0) {
+          SaicCore.toast(`Sync finished with ${errs} error(s): ${res.errors[0]}`, 'err');
+        } else if (created > 0 || cols > 0) {
+          SaicCore.toast(`Synced! Created ${created} table(s) and added ${cols} column(s).`);
+        } else {
+          SaicCore.toast('Everything is already up to date.');
+        }
+        if (res?.inspection) {
+          data = res.inspection;
+          render();
+        } else {
+          loadTab('database');
+        }
+      } catch (err) {
+        SaicCore.toast(err.message || 'Database sync failed', 'err');
+        render();
+      }
+    };
+
+    const runAnalyze = async (tableName, btn) => {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Analyzing...';
+      }
+      try {
+        lastAnalyzeReport = await api('superadmin/database/analyze', {
+          method: 'POST',
+          body: JSON.stringify(tableName ? { table: tableName } : {}),
+        });
+        SaicCore.toast(`Analyzed ${lastAnalyzeReport.analyzedCount} table(s) — ${lastAnalyzeReport.okCount} OK.`);
+        render();
+      } catch (err) {
+        SaicCore.toast(err.message || 'Table analysis failed', 'err');
+        render();
+      }
+    };
+
+    document.getElementById('db-auto-sync-btn')?.addEventListener('click', (e) => runSync({}, e.currentTarget));
+    document.getElementById('db-analyze-all-btn')?.addEventListener('click', (e) => runAnalyze(null, e.currentTarget));
+    document.getElementById('db-rescan-btn')?.addEventListener('click', () => loadTab('database'));
+    document.getElementById('db-table-search')?.addEventListener('input', (e) => {
+      searchTerm = e.target.value || '';
+      render();
+      const el = document.getElementById('db-table-search');
+      if (el) {
+        el.focus();
+        el.setSelectionRange(searchTerm.length, searchTerm.length);
+      }
+    });
+    content.querySelectorAll('[data-db-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeFilter = btn.dataset.dbFilter || 'ALL';
+        render();
+      });
+    });
+    content.querySelectorAll('[data-db-sync-file]').forEach((btn) => {
+      btn.addEventListener('click', () => runSync({ sqlFile: btn.dataset.dbSyncFile }, btn));
+    });
+    content.querySelectorAll('[data-db-sync-table]').forEach((btn) => {
+      btn.addEventListener('click', () => runSync({ table: btn.dataset.dbSyncTable }, btn));
+    });
+    content.querySelectorAll('[data-db-analyze-table]').forEach((btn) => {
+      btn.addEventListener('click', () => runAnalyze(btn.dataset.dbAnalyzeTable, btn));
+    });
+  };
+
+  render();
+};
+
+views.profileRequests = async () => {
+  titleEl.textContent = 'Profile Update Requests';
+  let activeStatus = window._profileReqFilter || 'PENDING';
+
+  const loadAndRender = async () => {
+    window._profileReqFilter = activeStatus;
+    const data = await api(`admin/profile-update-requests?status=${encodeURIComponent(activeStatus)}`);
+    const items = data.items || [];
+    const counts = data.counts || { pending: 0, approved: 0, rejected: 0, total: 0 };
+
+    const statusBadgeClass = (s) => {
+      if (s === 'APPROVED') return 'badge-ok';
+      if (s === 'REJECTED') return 'badge-err';
+      if (s === 'PENDING') return 'badge-warn';
+      return '';
+    };
+
+    const filterBtn = (code, label, cnt) =>
+      `<button type="button" class="btn btn-sm ${activeStatus === code ? 'btn-primary' : 'btn-outline'}" data-pr-filter="${code}">${esc(label)} (${cnt})</button>`;
+
+    content.innerHTML = `
+      <div class="grid-4" style="margin-bottom:18px;">
+        <div class="card"><p class="stat-lbl">Pending Review</p><p class="stat-val">${counts.pending}</p></div>
+        <div class="card"><p class="stat-lbl">Approved</p><p class="stat-val">${counts.approved}</p></div>
+        <div class="card"><p class="stat-lbl">Rejected</p><p class="stat-val">${counts.rejected}</p></div>
+        <div class="card"><p class="stat-lbl">Total Requests</p><p class="stat-val">${counts.total}</p></div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${filterBtn('PENDING', 'Pending', counts.pending)}
+          ${filterBtn('APPROVED', 'Approved', counts.approved)}
+          ${filterBtn('REJECTED', 'Rejected', counts.rejected)}
+          ${filterBtn('ALL', 'All', counts.total)}
+        </div>
+        <button type="button" class="btn btn-sm btn-outline" id="pr-refresh-btn">Refresh</button>
+      </div>
+
+      ${items.length === 0
+        ? `<div class="card"><p style="color:var(--saic-muted);margin:0;">No ${esc(activeStatus.toLowerCase())} profile update requests found.</p></div>`
+        : items.map((req) => {
+            const u = req.user || {};
+            const diff = req.diff || [];
+            const isPending = req.status === 'PENDING';
+            return `
+              <div class="card" style="margin-bottom:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+                  <div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <strong style="font-size:15px;">${esc(u.fullName || 'Unknown User')}</strong>
+                      <span class="badge">${esc(req.roleType)}</span>
+                      <span class="badge ${statusBadgeClass(req.status)}">${esc(req.status)}</span>
+                    </div>
+                    <div style="font-size:12.5px;color:var(--saic-muted);margin-top:4px;">
+                      ${esc(u.email || '')}${u.uniqueId ? ` · ID: <strong>${esc(u.uniqueId)}</strong>` : ''} · Submitted: ${esc(String(req.createdAt || '').slice(0, 16).replace('T', ' '))}
+                    </div>
+                    ${req.reason ? `<div style="margin-top:6px;font-size:13px;"><strong>User Note:</strong> ${esc(req.reason)}</div>` : ''}
+                  </div>
+                  ${isPending
+                    ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
+                         <button type="button" class="btn btn-sm btn-primary" data-pr-act="approve" data-id="${esc(req.id)}">✓ Approve &amp; Update</button>
+                         <button type="button" class="btn btn-sm btn-danger" data-pr-act="reject" data-id="${esc(req.id)}">✕ Reject</button>
+                       </div>`
+                    : `<div style="font-size:12px;color:var(--saic-muted);text-align:right;">
+                         ${req.reviewerName ? `Reviewed by <strong>${esc(req.reviewerName)}</strong><br/>` : ''}
+                         ${req.reviewedAt ? esc(String(req.reviewedAt).slice(0, 16).replace('T', ' ')) : ''}
+                         ${req.reviewNotes ? `<div style="margin-top:4px;color:var(--saic-ink);">Note: ${esc(req.reviewNotes)}</div>` : ''}
+                       </div>`}
+                </div>
+
+                <table>
+                  <thead>
+                    <tr><th style="width:26%;">Field</th><th style="width:37%;">Current Value</th><th style="width:37%;">Requested Value</th></tr>
+                  </thead>
+                  <tbody>
+                    ${diff.map((d) => `
+                      <tr>
+                        <td><strong>${esc(d.label || d.field)}</strong></td>
+                        <td style="color:var(--saic-muted);">${d.oldValue ? esc(d.oldValue) : '<em>Empty</em>'}</td>
+                        <td><strong style="color:var(--saic-primary, #1d4ed8);">${d.newValue ? esc(d.newValue) : '<em>Clear</em>'}</strong></td>
+                      </tr>`).join('') || '<tr><td colspan="3">No field changes recorded</td></tr>'}
+                  </tbody>
+                </table>
+              </div>`;
+          }).join('')}
+    `;
+
+    document.getElementById('pr-refresh-btn')?.addEventListener('click', () => loadAndRender());
+    content.querySelectorAll('[data-pr-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeStatus = btn.getAttribute('data-pr-filter') || 'PENDING';
+        loadAndRender();
+      });
+    });
+
+    content.querySelectorAll('[data-pr-act="approve"]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        if (!window.confirm('Approve these profile changes and update the user account immediately?')) return;
+        btn.disabled = true;
+        btn.textContent = 'Approving...';
+        try {
+          await api(`admin/profile-update-requests/${encodeURIComponent(id)}/approve`, {
+            method: 'POST',
+            body: JSON.stringify({}),
+          });
+          SaicCore.toast('Profile changes approved and applied.');
+          loadAndRender();
+        } catch (err) {
+          SaicCore.toast(err.message || 'Failed to approve request', 'err');
+          loadAndRender();
+        }
+      });
+    });
+
+    content.querySelectorAll('[data-pr-act="reject"]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        const reviewNotes = window.prompt('Reason for rejecting this profile update (optional):');
+        if (reviewNotes === null) return;
+        btn.disabled = true;
+        btn.textContent = 'Rejecting...';
+        try {
+          await api(`admin/profile-update-requests/${encodeURIComponent(id)}/reject`, {
+            method: 'POST',
+            body: JSON.stringify({ reviewNotes: reviewNotes.trim() || null }),
+          });
+          SaicCore.toast('Profile update request rejected.');
+          loadAndRender();
+        } catch (err) {
+          SaicCore.toast(err.message || 'Failed to reject request', 'err');
+          loadAndRender();
+        }
+      });
+    });
+  };
+
+  await loadAndRender();
 };
 
 loadTab('dashboard');

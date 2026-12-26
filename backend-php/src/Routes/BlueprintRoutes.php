@@ -1375,6 +1375,51 @@ final class BlueprintRoutes
             Response::ok(['fileName' => $fileName, 'sizeBytes' => $size], 201);
         });
 
+        // Database Schema Inspector, SQL File Checker, Safe Auto-Sync & Table Analyzer (SUPER_ADMIN only)
+        $router->get('/api/v1/superadmin/database/inspect', $auth, $super, static function (Request $req): void {
+            Response::ok(\SaicCampus\Services\DatabaseSchemaService::inspect());
+        });
+
+        $router->post('/api/v1/superadmin/database/sync', $auth, $super, static function (Request $req): void {
+            $b = self::body($req);
+            $table = self::str($b, 'table') ?: null;
+            $sqlFile = self::str($b, 'sqlFile') ?: null;
+            $result = \SaicCampus\Services\DatabaseSchemaService::sync($table, $sqlFile);
+            AuditService::record(
+                $req->user['id'],
+                'DATABASE_SCHEMA_SYNC',
+                'database',
+                $table ?? ($sqlFile ?? 'all'),
+                [
+                    'createdTables' => $result['createdTables'] ?? [],
+                    'addedColumns' => $result['addedColumns'] ?? [],
+                    'errorCount' => count($result['errors'] ?? []),
+                ]
+            );
+            if (!($result['ok'] ?? false) && empty($result['createdTables']) && empty($result['addedColumns']) && !empty($result['error'])) {
+                Response::fail(400, 'SCHEMA_SYNC_REJECTED', (string) $result['error']);
+            }
+            Response::ok($result);
+        });
+
+        $router->post('/api/v1/superadmin/database/analyze', $auth, $super, static function (Request $req): void {
+            $b = self::body($req);
+            $table = self::str($b, 'table') ?: null;
+            $report = \SaicCampus\Services\DatabaseSchemaService::analyzeTables($table);
+            AuditService::record(
+                $req->user['id'],
+                'DATABASE_TABLES_ANALYZED',
+                'database',
+                $table ?? 'all',
+                [
+                    'analyzedCount' => $report['analyzedCount'],
+                    'okCount' => $report['okCount'],
+                    'warningCount' => $report['warningCount'],
+                ]
+            );
+            Response::ok($report);
+        });
+
         // -------------------------------------------------- Verified Student Services (Phase 5)
         $requireVerifiedStudentProfile = static function (Request $req): array {
             if (($req->user['accountStatus'] ?? '') !== 'VERIFIED') {

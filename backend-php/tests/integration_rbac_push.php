@@ -76,6 +76,7 @@ foreach ([
     'push_notification_jobs',
     'email_templates',
     'teacher_student_assignments',
+    'board_result_records',
 ] as $table) {
     $row = Db::queryOne(
         'SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
@@ -254,6 +255,63 @@ if ($program && $dept && $session && $batch && $section && $studentRole) {
         );
         $stillPending = Db::queryOne('SELECT status FROM push_notification_jobs WHERE id = ?', [$enqueuedId]);
         check('queued push job remains PENDING when FCM not configured', ($stillPending['status'] ?? '') === 'PENDING');
+
+        // 6. Board results migration/rollback & MySQL persistence check
+        $rollbackSql = (string) file_get_contents(dirname(__DIR__) . '/database/rollback-board-results.sql');
+        $migrateSql = (string) file_get_contents(dirname(__DIR__) . '/database/migration-board-results.sql');
+        Db::pdo()->exec($rollbackSql);
+        $afterDrop = Db::queryOne(
+            'SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
+            ['board_result_records']
+        );
+        check('board_result_records rollback drops table cleanly', $afterDrop === null);
+        Db::pdo()->exec($migrateSql);
+        $afterUp = Db::queryOne(
+            'SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
+            ['board_result_records']
+        );
+        check('board_result_records migration recreates table cleanly', $afterUp !== null);
+
+        $mysqlUpstreamHits = 0;
+        $mysqlPayload = [
+            'roll' => '712345',
+            'curriculumId' => 'diploma_in_engineering',
+            'regulation' => '2022',
+            'deptCode' => '66',
+            'institute' => ['name' => 'SAIC Institute', 'code' => '50123'],
+            'semesterResults' => [
+                ['semester' => 1, 'status' => 'passed', 'results' => [['gpa' => 3.80, 'date' => '2026-06-01', 'promotionType' => 'Regular', 'failedSubjects' => []]]],
+            ],
+            'currentFailedSubjects' => [],
+        ];
+        $mysqlSvc = new \SaicCampus\Services\BoardResultService(
+            upstreamFetcher: static function () use (&$mysqlUpstreamHits, &$mysqlPayload): array {
+                $mysqlUpstreamHits++;
+                return ['ok' => true, 'status' => 200, 'data' => $mysqlPayload, 'errorCode' => null, 'errorMessage' => null];
+            }
+        );
+        $m1 = $mysqlSvc->lookup('712345', 'diploma_in_engineering', '2022', false);
+        $m2 = $mysqlSvc->lookup('712345', 'diploma_in_engineering', '2022', false);
+        check('MySQL board_result_records cache hit avoids second upstream call', $m1['ok'] && $m2['ok'] && $mysqlUpstreamHits === 1 && ($m2['data']['cached'] ?? false) === true);
+        Db::execute('DELETE FROM board_result_records WHERE roll = ?', ['712345']);
+
+        // 7. DatabaseSchemaService MySQL inspect, auto-create missing table, and analyze
+        Db::pdo()->exec($rollbackSql);
+        $inspBefore = \SaicCampus\Services\DatabaseSchemaService::inspect();
+        check(
+            'DatabaseSchemaService detects dropped board_result_records as MISSING',
+            ($inspBefore['summary']['missingTables'] ?? 0) >= 1
+        );
+        $syncRes = \SaicCampus\Services\DatabaseSchemaService::sync('board_result_records');
+        check(
+            'DatabaseSchemaService auto-creates missing board_result_records table',
+            ($syncRes['ok'] ?? false) === true && in_array('board_result_records', $syncRes['createdTables'] ?? [], true)
+        );
+        $analyzeRes = \SaicCampus\Services\DatabaseSchemaService::analyzeTables('board_result_records');
+        check(
+            'DatabaseSchemaService analyzes board_result_records cleanly',
+            ($analyzeRes['analyzedCount'] ?? 0) === 1 && ($analyzeRes['okCount'] ?? 0) === 1
+        );
     } finally {
         Db::execute('DELETE FROM users WHERE id = ?', [$stuUserId]);
         if ($createdSectionId !== null) {

@@ -150,7 +150,7 @@ final class NotificationsRoutes
         $router->get(
             '/api/v1/admin/notifications/push-queue',
             AuthMiddleware::requireAuth(),
-            AuthMiddleware::requireAdminOrHigher(),
+            AuthMiddleware::requireAdminOrSuperAdmin(),
             static function (): void {
                 Response::ok(PushQueueService::queueStats());
             }
@@ -159,7 +159,7 @@ final class NotificationsRoutes
         $router->post(
             '/api/v1/admin/notifications/push-queue/process',
             AuthMiddleware::requireAuth(),
-            AuthMiddleware::requireAdminOrHigher(),
+            AuthMiddleware::requireAdminOrSuperAdmin(),
             static function (Request $req): void {
                 $limit = (int) ($req->body['limit'] ?? 50);
                 Response::ok(PushQueueService::processBatch($limit));

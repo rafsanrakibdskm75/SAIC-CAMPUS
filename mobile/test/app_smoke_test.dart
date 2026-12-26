@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saic_campus/app/app.dart';
 import 'package:saic_campus/core/bloc/saic_app_scope.dart';
 import 'package:saic_campus/core/database/app_database.dart';
+import 'package:saic_campus/core/localization/locale_cubit.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/core/storage/secure_token_storage.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
@@ -89,11 +90,18 @@ void main() {
       final memoryDb = AppDatabase(NativeDatabase.memory());
       addTearDown(memoryDb.close);
 
+      final localeCubit = LocaleCubit(
+        initialLocale: const Locale('en'),
+        hydrate: false,
+      );
+      addTearDown(localeCubit.close);
+
       await tester.pumpWidget(
         SaicAppScope(
           database: memoryDb,
           authRepository: _IdleAuthRepository(),
           tokenStorage: _TestSecureTokenStorage(),
+          localeCubit: localeCubit,
           hydratePreferences: false,
           autoCheckAppGate: false,
           child: const SaicCampusApp(),
@@ -103,9 +111,10 @@ void main() {
 
       expect(find.text('SAIC CAMPUS'), findsWidgets);
       expect(find.text('Sign In'), findsWidgets);
-      expect(find.textContaining('Asia/Dhaka'), findsOneWidget);
+      expect(find.text('Demo'), findsOneWidget);
+      expect(find.text('Forgot Password?'), findsOneWidget);
 
-      await tester.tap(find.text('বাংলা'));
+      localeCubit.setLocale(const Locale('bn'));
       await tester.pumpAndSettle();
 
       expect(find.text('সাইক ক্যাম্পাস'), findsOneWidget);

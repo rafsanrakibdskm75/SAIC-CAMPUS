@@ -136,7 +136,7 @@ class StudentProfileDrawer extends StatelessWidget {
                 const SizedBox(height: SaicSpacing.md),
                 SaicStatusChip(
                   label: l10n.verifiedBadge,
-                  tone: SaicTone.success,
+                  tone: SaicTone.info,
                   icon: Icons.verified_outlined,
                 ),
                 if (id != null && id.isNotEmpty) ...[

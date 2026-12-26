@@ -18,6 +18,7 @@ use SaicCampus\Routes\CampusRoutes;
 use SaicCampus\Routes\HealthRoutes;
 use SaicCampus\Routes\MessagesRoutes;
 use SaicCampus\Routes\NotificationsRoutes;
+use SaicCampus\Routes\ProfileRequestsRoutes;
 use SaicCampus\Routes\StudentsRoutes;
 use SaicCampus\Routes\TeachersRoutes;
 
@@ -87,6 +88,7 @@ try {
     NotificationsRoutes::register($router);
     AdminRoutes::register($router);
     BoardResultsRoutes::register($router);
+    ProfileRequestsRoutes::register($router);
     BlueprintRoutes::register($router);
 
     // Favicons

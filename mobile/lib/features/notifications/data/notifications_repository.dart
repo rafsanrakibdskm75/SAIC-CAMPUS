@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/demo/saic_demo_session.dart';
 import '../../../core/network/dto/notification_dtos.dart';
 
 class NotificationsRepository {
@@ -19,6 +20,32 @@ class NotificationsRepository {
     int page = 1,
     int limit = 30,
   }) async {
+    if (SaicDemoSession.isActive) {
+      final now = DateTime.now().toUtc();
+      return NotificationListResponseDto(
+        items: <AppNotificationDto>[
+          AppNotificationDto(
+            id: 'demo-notif-1',
+            category: 'NOTICE',
+            type: 'NOTICE_PUBLISHED',
+            title: 'Semester Final Exam Form Fill-up',
+            body:
+                'Complete your 4th Semester exam form fill-up at the academic office.',
+            createdAt: now.subtract(const Duration(hours: 2)),
+          ),
+          AppNotificationDto(
+            id: 'demo-notif-2',
+            category: 'ASSIGNMENT',
+            type: 'ASSIGNMENT_CREATED',
+            title: 'New Assignment: OOP Polymorphism Lab',
+            body: 'Due in 3 days • CST-401 Object Oriented Programming.',
+            createdAt: now.subtract(const Duration(hours: 5)),
+          ),
+        ],
+        unreadCount: 2,
+        total: 2,
+      );
+    }
     final cacheKey = AppDatabase.scopedKey(userId, 'notifications_p$page');
     try {
       final response = await _dio.get<Map<String, dynamic>>(
@@ -67,6 +94,7 @@ class NotificationsRepository {
   }
 
   Future<int> fetchUnreadCount() async {
+    if (SaicDemoSession.isActive) return 2;
     final response = await _dio.get<Map<String, dynamic>>(
       '/notifications/unread-count',
     );
@@ -75,10 +103,12 @@ class NotificationsRepository {
   }
 
   Future<void> markRead(String notificationId) async {
+    if (SaicDemoSession.isActive) return;
     await _dio.patch<void>('/notifications/$notificationId/read');
   }
 
   Future<void> markAllRead() async {
+    if (SaicDemoSession.isActive) return;
     await _dio.post<void>('/notifications/read-all');
   }
 

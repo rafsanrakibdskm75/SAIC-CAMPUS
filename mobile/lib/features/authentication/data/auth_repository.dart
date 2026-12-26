@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
+import '../../../core/demo/saic_demo_session.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/storage/secure_token_storage.dart';
@@ -107,6 +108,9 @@ class ApiAuthRepository implements AuthRepository {
 
   @override
   Future<UserSummaryDto?> restoreSession() async {
+    if (SaicDemoSession.isActive) {
+      return SaicDemoSession.userFor(SaicDemoSession.activeRole!);
+    }
     try {
       final token = await _tokenStorage.readAccessToken();
       if (token == null || token.isEmpty) {
@@ -266,6 +270,9 @@ class ApiAuthRepository implements AuthRepository {
 
   @override
   Future<StudentAcademicOverviewDto> fetchStudentAcademicOverview() async {
+    if (SaicDemoSession.isActive) {
+      return SaicDemoSession.studentOverview;
+    }
     try {
       final res = await _dio.get<Map<String, dynamic>>('/students/me/academic');
       final data = res.data?['data'] as Map<String, dynamic>;
@@ -277,6 +284,9 @@ class ApiAuthRepository implements AuthRepository {
 
   @override
   Future<TeacherAssignmentsResponseDto> fetchTeacherAssignments() async {
+    if (SaicDemoSession.isActive) {
+      return SaicDemoSession.teacherAssignments;
+    }
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '/teachers/me/assignments',
@@ -292,6 +302,9 @@ class ApiAuthRepository implements AuthRepository {
   Future<List<Map<String, dynamic>>> fetchTeacherClassRoster(
     String sectionId,
   ) async {
+    if (SaicDemoSession.isActive) {
+      return SaicDemoSession.teacherClassRoster;
+    }
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '/teachers/me/classes/$sectionId',

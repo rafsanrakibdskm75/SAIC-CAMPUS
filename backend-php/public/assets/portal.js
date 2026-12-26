@@ -974,11 +974,28 @@ const views = {
 
   async profile() {
     titleEl.textContent = 'My Profile & Digital ID Card';
+    const [reqData, catalog] = await Promise.all([
+      api('auth/me/profile-update-request').catch(() => null),
+      api('academics/catalog').catch(() => ({ programs: [], departments: [], sessions: [], terms: [], batches: [], sections: [], branches: [] })),
+    ]);
     const u = currentUser;
-    const locked = Boolean(u.idCardLocked) && !u.roles.includes('ADMIN') && !u.roles.includes('SUPER_ADMIN');
+    const isAdminUser = u.roles.includes('ADMIN') || u.roles.includes('SUPER_ADMIN');
+    const locked = Boolean(u.idCardLocked) && !isAdminUser;
+    const cp = reqData?.currentProfile || {};
+    const pendingReq = reqData?.pendingRequest || null;
+    const latestReq = reqData?.latestRequest || null;
+    const prefill = { ...cp, ...(pendingReq?.requestedChanges || {}) };
+
     const bloodOptions = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
-      .map((bg) => `<option value="${bg}" ${u.bloodGroup === bg ? 'selected' : ''}>${bg || 'Select Blood Group'}</option>`)
+      .map((bg) => `<option value="${bg}" ${(prefill.bloodGroup || u.bloodGroup || '') === bg ? 'selected' : ''}>${bg || 'Select Blood Group'}</option>`)
       .join('');
+    const mkOpts = (list, selectedId, placeholder) =>
+      `<option value="">${esc(placeholder)}</option>` +
+      (list || []).map((item) => {
+        const label = item.code ? `${item.code} — ${item.name}` : item.name;
+        return `<option value="${esc(item.id)}" ${String(selectedId || '') === String(item.id) ? 'selected' : ''}>${esc(label)}</option>`;
+      }).join('');
+
     const avatarHtml = u.avatarUrl
       ? `<img src="${esc(u.avatarUrl)}" alt="Profile Picture" style="width:74px;height:74px;border-radius:50%;object-fit:cover;border:2px solid var(--saic-primary);" />`
       : `<div style="width:74px;height:74px;border-radius:50%;background:var(--saic-primary);color:#fff;display:grid;place-items:center;font-size:26px;font-weight:800;">${esc((u.fullName || 'U')[0].toUpperCase())}</div>`;
@@ -987,11 +1004,33 @@ const views = {
     const sessionDisplay = u.sessionCode || (isTeacher ? (u.designation || 'Faculty') : 'Not assigned');
     const idDisplay = u.uniqueId || u.studentIdNumber || u.employeeCode || 'Pending';
 
+    const statusBannerHtml = pendingReq
+      ? `<div class="alert alert-warn" style="margin:8px 0 14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong>Pending Admin Approval</strong>
+            <button type="button" class="btn btn-sm btn-outline" id="cancel-profile-req-btn" data-id="${esc(pendingReq.id)}">Cancel Request</button>
+          </div>
+          <p style="margin:6px 0 6px;font-size:12.5px;">Your submitted profile changes are waiting for admin review. Live profile info will update automatically once approved.</p>
+          <ul style="margin:0;padding-left:18px;font-size:12px;">
+            ${(pendingReq.diff || []).map((d) => `<li><strong>${esc(d.label)}:</strong> ${esc(d.oldValue || 'Empty')} → <strong>${esc(d.newValue || 'Clear')}</strong></li>`).join('')}
+          </ul>
+        </div>`
+      : latestReq && latestReq.status === 'REJECTED'
+        ? `<div class="alert alert-err" style="margin:8px 0 14px;">
+            <strong>Last Profile Update Request Declined</strong>
+            ${latestReq.reviewNotes ? `<div style="margin-top:4px;font-size:12.5px;">Admin note: ${esc(latestReq.reviewNotes)}</div>` : ''}
+          </div>`
+        : latestReq && latestReq.status === 'APPROVED'
+          ? `<div class="alert alert-ok" style="margin:8px 0 14px;font-size:12.5px;">
+              Last profile update request was approved on ${esc(String(latestReq.reviewedAt || '').slice(0, 10))}.
+            </div>`
+          : '';
+
     content.innerHTML = `
       <div class="grid-2" style="align-items:start;">
         <div class="card">
           <h3>Account Information</h3>
-          ${locked ? '<div class="alert alert-ok" style="margin:8px 0 12px;">Your Digital ID Card is permanently saved. Only an Admin or Super Admin can modify Name, Photo, ID No, or Blood Group.</div>' : ''}
+          ${statusBannerHtml}
           <div style="display:flex;align-items:center;gap:16px;margin:14px 0 16px;flex-wrap:wrap;">
             ${avatarHtml}
             <div style="flex:1;min-width:180px;">
@@ -1014,7 +1053,7 @@ const views = {
           </div>
 
           <form id="profile-avatar-form" style="margin-bottom:16px;padding:12px;border-radius:10px;background:var(--saic-surface-alt);">
-            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:6px;">Profile Picture (used on your ID Card)</label>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:6px;">Profile Picture (instant update)</label>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <input type="file" name="avatar" accept=".jpg,.jpeg,.png,.webp" ${locked ? 'disabled' : 'required'} style="flex:1;min-width:180px;" />
               <button type="submit" class="btn btn-primary btn-sm" ${locked ? 'disabled' : ''}>Upload Photo</button>
@@ -1022,46 +1061,110 @@ const views = {
           </form>
 
           <form id="profile-info-form" style="display:flex;flex-direction:column;gap:10px;">
+            <p style="font-size:12px;color:var(--saic-muted);margin:0;">Edit any personal or academic field below and submit for Admin review. Changes apply after Admin approval.</p>
             <div class="form-row">
               <div>
                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Full Name</label>
-                <input name="fullName" value="${esc(u.fullName || '')}" ${locked ? 'readonly' : 'required'} />
+                <input name="fullName" value="${esc(prefill.fullName || u.fullName || '')}" required />
               </div>
               <div>
                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Blood Group</label>
-                <select name="bloodGroup" ${locked ? 'disabled' : ''}>${bloodOptions}</select>
+                <select name="bloodGroup">${bloodOptions}</select>
               </div>
             </div>
             <div class="form-row">
               <div>
                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Phone Number</label>
-                <input name="phone" value="${esc(u.phone || '')}" placeholder="01XXXXXXXXX" />
+                <input name="phone" value="${esc(prefill.phone || u.phone || '')}" placeholder="01XXXXXXXXX" />
               </div>
               <div>
                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Date of Birth</label>
-                <input name="dateOfBirth" type="date" value="${esc(u.dateOfBirth || '')}" />
+                <input name="dateOfBirth" type="date" value="${esc(prefill.dateOfBirth || u.dateOfBirth || '')}" />
               </div>
             </div>
             <div class="form-row">
               <div>
                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Address</label>
-                <input name="address" value="${esc(u.address || '')}" placeholder="Mirpur-14, Dhaka" />
+                <input name="address" value="${esc(prefill.address || u.address || '')}" placeholder="Mirpur-14, Dhaka" />
               </div>
               <div>
                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Short Bio</label>
-                <input name="bio" value="${esc(u.bio || '')}" placeholder="Short note..." />
+                <input name="bio" value="${esc(prefill.bio || u.bio || '')}" placeholder="Short note..." />
               </div>
             </div>
             ${
               !isTeacher
-                ? `<div>
-                    <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">BTEB Board Roll / ID No (auto-loads /student/results)</label>
-                    <input name="boardRoll" value="${esc(u.studentIdNumber || '')}" placeholder="e.g. 700123" ${locked ? 'readonly' : ''} />
+                ? `<div class="form-row">
+                    <div>
+                      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Student ID / BTEB Board Roll</label>
+                      <input name="studentIdNumber" value="${esc(prefill.studentIdNumber || u.studentIdNumber || '')}" placeholder="e.g. 700123" />
+                    </div>
+                    <div>
+                      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Guardian Phone</label>
+                      <input name="guardianPhone" value="${esc(prefill.guardianPhone || '')}" placeholder="01XXXXXXXXX" />
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div>
+                      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Program</label>
+                      <select name="programId">${mkOpts(catalog.programs, prefill.programId, 'Select Program')}</select>
+                    </div>
+                    <div>
+                      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Department</label>
+                      <select name="departmentId">${mkOpts(catalog.departments, prefill.departmentId, 'Select Department')}</select>
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div>
+                      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Session</label>
+                      <select name="sessionId">${mkOpts(catalog.sessions, prefill.sessionId, 'Select Session')}</select>
+                    </div>
+                    <div>
+                      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Batch</label>
+                      <select name="batchId">${mkOpts(catalog.batches, prefill.batchId, 'Select Batch')}</select>
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div>
+                      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Section</label>
+                      <select name="sectionId">${mkOpts(catalog.sections, prefill.sectionId, 'Select Section')}</select>
+                    </div>
+                    <div>
+                      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Branch</label>
+                      <select name="branchId">${mkOpts(catalog.branches, prefill.branchId, 'Select Branch')}</select>
+                    </div>
                   </div>`
-                : ''
+                : `<div class="form-row">
+                    <div>
+                      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Designation</label>
+                      <input name="designation" value="${esc(prefill.designation || u.designation || '')}" placeholder="Lecturer / Instructor" />
+                    </div>
+                    <div>
+                      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Qualification</label>
+                      <input name="qualification" value="${esc(prefill.qualification || '')}" placeholder="BSc / MSc in Engineering" />
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div>
+                      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Employee Code</label>
+                      <input name="employeeCode" value="${esc(prefill.employeeCode || u.employeeCode || '')}" placeholder="EMP-001" />
+                    </div>
+                    <div>
+                      <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Department</label>
+                      <select name="departmentId">${mkOpts(catalog.departments, prefill.departmentId, 'Select Department')}</select>
+                    </div>
+                  </div>
+                  <div>
+                    <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Branch</label>
+                    <select name="branchId">${mkOpts(catalog.branches, prefill.branchId, 'Select Branch')}</select>
+                  </div>`
             }
-            <div style="display:flex;align-items:center;gap:10px;margin-top:4px;">
-              <button type="submit" class="btn btn-primary btn-sm">Save Account Info</button>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Note for Admin (Optional)</label>
+              <input name="reason" value="${esc(pendingReq?.reason || '')}" placeholder="e.g. Correcting spelling or updated phone number" />
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;margin-top:4px;flex-wrap:wrap;">
+              <button type="submit" class="btn btn-primary btn-sm">${pendingReq ? 'Update Pending Request' : 'Submit for Admin Approval'}</button>
               <span id="profile-save-msg" style="font-size:12.5px;"></span>
             </div>
           </form>
@@ -1131,21 +1234,27 @@ const views = {
       }
     };
 
+    document.getElementById('cancel-profile-req-btn')?.addEventListener('click', async (e) => {
+      const id = e.currentTarget.getAttribute('data-id');
+      if (!confirm('Cancel your pending profile update request?')) return;
+      try {
+        await api(`auth/me/profile-update-request/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        SaicCore.toast('Pending request cancelled.');
+        loadTab('profile', false);
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
     document.getElementById('profile-info-form').onsubmit = async (e) => {
       e.preventDefault();
       const msg = document.getElementById('profile-save-msg');
-      msg.textContent = 'Saving...';
+      msg.style.color = '';
+      msg.textContent = 'Submitting for admin approval...';
       try {
         const payload = Object.fromEntries(new FormData(e.target).entries());
-        if (locked) {
-          delete payload.fullName;
-          delete payload.bloodGroup;
-          delete payload.boardRoll;
-        }
-        const res = await api('auth/me/profile', { method: 'PATCH', body: JSON.stringify(payload) });
-        currentUser = res.user;
-        localStorage.setItem('saic_user', JSON.stringify(currentUser));
-        userPill.textContent = `${currentUser.fullName} · ${currentUser.roles.join(', ')}${currentUser.isGuideTeacher ? ' · Guide Teacher' : ''}`;
+        const res = await api('auth/me/profile-update-request', { method: 'POST', body: JSON.stringify(payload) });
+        SaicCore.toast(res.message || 'Submitted for admin approval.');
         loadTab('profile', false);
       } catch (err) {
         msg.style.color = '#b91c1c';

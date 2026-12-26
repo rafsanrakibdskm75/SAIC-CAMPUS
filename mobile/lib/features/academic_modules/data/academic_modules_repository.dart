@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/demo/saic_demo_session.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../authentication/data/auth_repository.dart';
@@ -138,6 +139,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
 
   @override
   Future<List<RoutineEntryDto>> fetchStudentRoutine() async {
+    if (SaicDemoSession.isActive) return SaicDemoSession.routineEntries;
     try {
       final res = await _dio.get<Map<String, dynamic>>('/students/me/routine');
       final raw = _extractList(res.data?['data']);
@@ -152,6 +154,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
 
   @override
   Future<List<RoutineEntryDto>> fetchTeacherRoutine() async {
+    if (SaicDemoSession.isActive) return SaicDemoSession.routineEntries;
     try {
       final res = await _dio.get<Map<String, dynamic>>('/teachers/me/routine');
       final raw = _extractList(res.data?['data']);
@@ -166,6 +169,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
 
   @override
   Future<StudentAttendanceSummaryDto> fetchStudentAttendance() async {
+    if (SaicDemoSession.isActive) return SaicDemoSession.studentAttendance;
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '/students/me/attendance',
@@ -203,6 +207,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
 
   @override
   Future<List<NoticeDto>> fetchStudentNotices() async {
+    if (SaicDemoSession.isActive) return SaicDemoSession.notices;
     try {
       final res = await _dio.get<Map<String, dynamic>>('/students/me/notices');
       final raw = _extractList(res.data?['data']);
@@ -217,6 +222,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
 
   @override
   Future<List<NoticeDto>> fetchTeacherNotices() async {
+    if (SaicDemoSession.isActive) return SaicDemoSession.notices;
     try {
       final res = await _dio.get<Map<String, dynamic>>('/teachers/me/notices');
       final raw = _extractList(res.data?['data']);
@@ -233,6 +239,11 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
   Future<List<StudyMaterialDto>> fetchStudentMaterials({
     String? subjectOfferingId,
   }) async {
+    if (SaicDemoSession.isActive) {
+      final all = SaicDemoSession.studyMaterials;
+      if (subjectOfferingId == null || subjectOfferingId.isEmpty) return all;
+      return all.where((m) => m.subjectOfferingId == subjectOfferingId).toList();
+    }
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '/students/me/materials',
@@ -254,6 +265,11 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
   Future<List<StudyMaterialDto>> fetchTeacherMaterials({
     String? subjectOfferingId,
   }) async {
+    if (SaicDemoSession.isActive) {
+      final all = SaicDemoSession.studyMaterials;
+      if (subjectOfferingId == null || subjectOfferingId.isEmpty) return all;
+      return all.where((m) => m.subjectOfferingId == subjectOfferingId).toList();
+    }
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '/teachers/me/materials',
@@ -330,6 +346,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
 
   @override
   Future<List<StudentAssignmentDto>> fetchStudentAssignments() async {
+    if (SaicDemoSession.isActive) return SaicDemoSession.studentAssignments;
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '/students/me/assignments',
@@ -374,6 +391,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
 
   @override
   Future<List<Map<String, dynamic>>> fetchTeacherAssignments() async {
+    if (SaicDemoSession.isActive) return SaicDemoSession.teacherAssignmentMaps;
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '/teachers/me/assignments/list',
@@ -495,6 +513,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
 
   @override
   Future<List<StudentExamResultDto>> fetchStudentResults() async {
+    if (SaicDemoSession.isActive) return SaicDemoSession.studentResults;
     try {
       final res = await _dio.get<Map<String, dynamic>>('/students/me/results');
       final raw = _extractList(res.data?['data'], const ['results', 'items']);
@@ -509,6 +528,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
 
   @override
   Future<List<Map<String, dynamic>>> fetchTeacherExams() async {
+    if (SaicDemoSession.isActive) return SaicDemoSession.teacherExamMaps;
     try {
       final res = await _dio.get<Map<String, dynamic>>('/teachers/me/exams');
       final raw = _extractList(res.data?['data']);
@@ -579,6 +599,7 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
 
   @override
   Future<List<StudentExamScheduleDto>> fetchStudentExams() async {
+    if (SaicDemoSession.isActive) return SaicDemoSession.studentExams;
     try {
       final res = await _dio.get<Map<String, dynamic>>('/students/me/exams');
       final raw = _extractList(res.data?['data']);
@@ -596,6 +617,19 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
     String? departmentId,
     String? search,
   }) async {
+    if (SaicDemoSession.isActive) {
+      final list = SaicDemoSession.teacherDirectory;
+      final q = search?.trim().toLowerCase() ?? '';
+      if (q.isEmpty) return list;
+      return list
+          .where(
+            (t) =>
+                t.fullName.toLowerCase().contains(q) ||
+                t.designation.toLowerCase().contains(q) ||
+                t.departmentName.toLowerCase().contains(q),
+          )
+          .toList();
+    }
     try {
       final res = await _dio.get<Map<String, dynamic>>(
         '/students/me/teachers',
@@ -649,15 +683,35 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
   @override
   Future<CachedResourceResult<List<RoutineEntryDto>>> fetchStudentRoutineCached(
     String userId,
-  ) => _cache.fetchStudentRoutineCached(userId);
+  ) async {
+    if (SaicDemoSession.isActive) {
+      return CachedResourceResult<List<RoutineEntryDto>>(
+        data: SaicDemoSession.routineEntries,
+      );
+    }
+    return _cache.fetchStudentRoutineCached(userId);
+  }
 
   @override
   Future<CachedResourceResult<StudentAttendanceSummaryDto>>
-  fetchStudentAttendanceCached(String userId) =>
-      _cache.fetchStudentAttendanceCached(userId);
+  fetchStudentAttendanceCached(String userId) async {
+    if (SaicDemoSession.isActive) {
+      return CachedResourceResult<StudentAttendanceSummaryDto>(
+        data: SaicDemoSession.studentAttendance,
+      );
+    }
+    return _cache.fetchStudentAttendanceCached(userId);
+  }
 
   @override
   Future<CachedResourceResult<List<NoticeDto>>> fetchStudentNoticesCached(
     String userId,
-  ) => _cache.fetchStudentNoticesCached(userId);
+  ) async {
+    if (SaicDemoSession.isActive) {
+      return CachedResourceResult<List<NoticeDto>>(
+        data: SaicDemoSession.notices,
+      );
+    }
+    return _cache.fetchStudentNoticesCached(userId);
+  }
 }

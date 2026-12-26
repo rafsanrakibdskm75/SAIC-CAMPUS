@@ -40,9 +40,6 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final backgroundColor = isDark
-        ? SaicPalette.darkHeader
-        : SaicPalette.brandGreenDark;
     return Scaffold(
       body: SaicVectorCanopy(
         pose: SaicVectorPose.splash,
@@ -59,6 +56,7 @@ class _SplashScreenState extends State<SplashScreen>
                     width: 118,
                     height: 118,
                     decoration: BoxDecoration(
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(28),
                       boxShadow: [
                         BoxShadow(
@@ -68,13 +66,8 @@ class _SplashScreenState extends State<SplashScreen>
                         ),
                       ],
                     ),
-                    child: SaicBrandLogo(
-                      size: 112,
-                      borderRadius: 28,
-                      fallbackColor: backgroundColor,
-                      fallbackIconColor: SaicPalette.brandOrange,
-                      fallbackIconSize: 56,
-                    ),
+                    alignment: Alignment.center,
+                    child: const SaicCampusEmblem(size: 96),
                   ),
                 ),
                 const SizedBox(height: 24),

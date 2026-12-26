@@ -515,12 +515,6 @@ class SaicHeroIdentityCard extends StatelessWidget {
                 children: [
                   _buildAvatar(context),
                   const SizedBox(width: SaicSpacing.md),
-                  Container(
-                    width: 1,
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    color: scheme.outlineVariant,
-                  ),
-                  const SizedBox(width: SaicSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -547,7 +541,7 @@ class SaicHeroIdentityCard extends StatelessWidget {
                         const SizedBox(height: SaicSpacing.xs),
                         SaicStatusChip(
                           label: badgeLabel,
-                          tone: SaicTone.success,
+                          tone: SaicTone.info,
                           icon: Icons.check_circle_rounded,
                         ),
                       ],
@@ -608,8 +602,9 @@ class SaicHeroIdentityCard extends StatelessWidget {
   }
 }
 
-/// 2-column quick navigation tile with a soft-mint icon badge, bold title,
-/// concise subtitle, and subtle chevron.
+/// 2-column quick navigation tile featuring a deep-navy wavy top header with
+/// a crisp white icon and a clean white lower label area matching the SAIC
+/// CAMPUS redesign.
 class SaicQuickActionTile extends StatelessWidget {
   const SaicQuickActionTile({
     super.key,
@@ -627,61 +622,111 @@ class SaicQuickActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final text = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Text(
-          label,
-          style: Theme.of(context).textTheme.titleSmall
-              ?.copyWith(fontWeight: FontWeight.w700, height: 1.15),
-        ),
-        if (subtitle != null && subtitle!.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          Text(
-            subtitle!,
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ],
-      ],
-    );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardSurface = isDark
+        ? SaicSurfaceColors.darkContent
+        : SaicSurfaceColors.lightContent;
+
     return SaicSurfaceCard(
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(
-        horizontal: SaicSpacing.sm,
-        vertical: SaicSpacing.sm,
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-          if (constraints.maxWidth < 210 * scale) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      padding: EdgeInsets.zero,
+      semanticLabel: label,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 112),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+          SizedBox(
+            height: 58,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                SaicIconBadge(icon: icon, size: 42, iconSize: 21),
-                const SizedBox(height: SaicSpacing.xs),
-                text,
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _QuickTileWavePainter(
+                      primaryColor: isDark
+                          ? SaicPalette.darkHeader
+                          : SaicPalette.brandNavyDark,
+                      waveHighlightColor: isDark
+                          ? SaicPalette.darkVector
+                          : SaicPalette.brandNavyWave,
+                      surfaceColor: cardSurface,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 14,
+                  top: 13,
+                  child: Icon(icon, size: 22, color: Colors.white),
+                ),
               ],
-            );
-          }
-          return Row(
-            children: [
-              SaicIconBadge(icon: icon, size: 42, iconSize: 21),
-              const SizedBox(width: SaicSpacing.sm),
-              Expanded(child: text),
-              const SizedBox(width: 4),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: scheme.onSurfaceVariant,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
+                height: 1.2,
               ),
-            ],
-          );
-        },
+            ),
+          ),
+        ],
+      ),
       ),
     );
   }
+}
+
+class _QuickTileWavePainter extends CustomPainter {
+  const _QuickTileWavePainter({
+    required this.primaryColor,
+    required this.waveHighlightColor,
+    required this.surfaceColor,
+  });
+
+  final Color primaryColor;
+  final Color waveHighlightColor;
+  final Color surfaceColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Base deep-navy fill
+    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), Paint()..color = primaryColor);
+
+    // Mid-navy organic ribbon wave sweeping across right-to-left
+    final ribbonPath = Path()
+      ..moveTo(0, h * 0.72)
+      ..cubicTo(w * 0.34, h * 0.88, w * 0.56, h * 0.24, w, h * 0.42)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(
+      ribbonPath,
+      Paint()..color = waveHighlightColor.withValues(alpha: 0.72),
+    );
+
+    // Smooth white/surface S-wave carving out the lower edge
+    final cutoutPath = Path()
+      ..moveTo(0, h * 0.82)
+      ..cubicTo(w * 0.36, h * 1.02, w * 0.60, h * 0.36, w, h * 0.62)
+      ..lineTo(w, h + 1)
+      ..lineTo(0, h + 1)
+      ..close();
+    canvas.drawPath(cutoutPath, Paint()..color = surfaceColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant _QuickTileWavePainter oldDelegate) =>
+      primaryColor != oldDelegate.primaryColor ||
+      waveHighlightColor != oldDelegate.waveHighlightColor ||
+      surfaceColor != oldDelegate.surfaceColor;
 }
 
 /// Featured solid deep-green highlight card matching the reference "Today's

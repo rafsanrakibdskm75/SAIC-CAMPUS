@@ -7,21 +7,21 @@ abstract final class SaicTheme {
   static ThemeData light() {
     final colorScheme =
         ColorScheme.fromSeed(
-          seedColor: SaicPalette.sage,
+          seedColor: SaicPalette.brandNavy,
           brightness: Brightness.light,
         ).copyWith(
-          primary: SaicPalette.brandGreen,
+          primary: SaicPalette.brandNavy,
           onPrimary: Colors.white,
-          primaryContainer: SaicPalette.brandGreenSoft,
-          onPrimaryContainer: SaicPalette.brandGreenDark,
+          primaryContainer: SaicPalette.brandNavySoft,
+          onPrimaryContainer: SaicPalette.brandNavyDark,
           secondary: SaicPalette.brandOrange,
           onSecondary: SaicPalette.charcoal,
-          tertiary: const Color(0xFF2A64B7),
+          tertiary: SaicPalette.brandNavyWave,
           onTertiary: Colors.white,
           surface: SaicSurfaceColors.lightContent,
           onSurface: SaicPalette.charcoal,
           onSurfaceVariant: SaicPalette.neutralGray,
-          outline: const Color(0xFF89948D),
+          outline: const Color(0xFF8A99AE),
           outlineVariant: SaicPalette.lightBorder,
           error: const Color(0xFFB3261E),
           onError: Colors.white,

@@ -45,14 +45,16 @@ try {
     }
     $pdo->exec($schemaSql);
 
-    // Apply idempotent blueprint & Phase 5/6 module migrations
-    $blueprintPath = __DIR__ . DIRECTORY_SEPARATOR . 'migration-blueprint.sql';
-    if (is_file($blueprintPath)) {
-        $blueprintSql = file_get_contents($blueprintPath);
-        if ($blueprintSql === false) {
-            throw new RuntimeException("Could not read {$blueprintPath}");
+    // Apply idempotent blueprint & module migrations
+    foreach (['migration-blueprint.sql', 'migration-board-results.sql', 'migration-profile-requests.sql'] as $migrationFile) {
+        $migrationPath = __DIR__ . DIRECTORY_SEPARATOR . $migrationFile;
+        if (is_file($migrationPath)) {
+            $migrationSql = file_get_contents($migrationPath);
+            if ($migrationSql === false) {
+                throw new RuntimeException("Could not read {$migrationPath}");
+            }
+            $pdo->exec($migrationSql);
         }
-        $pdo->exec($blueprintSql);
     }
 
     // Idempotent column migrations for existing deployments

@@ -45,7 +45,7 @@ final class MessagesRoutes
 
     public static function register(Router $router): void
     {
-        $router->get('/api/v1/docs', AuthMiddleware::requireAuth(), static function (Request $req): void {
+        $router->get('/api/v1/docs', AuthMiddleware::requireAuth(), AuthMiddleware::requireSuperAdmin(), static function (Request $req): void {
             Response::ok([
                 'name' => 'SAIC CAMPUS Unified REST API (PHP + MySQL)',
                 'version' => 'v1',

@@ -430,6 +430,8 @@ class StudentExamResultDto {
     this.percentage,
     this.letterGrade,
     this.gradePoint,
+    this.examDate,
+    this.remarks,
   });
 
   final String examId;
@@ -443,6 +445,8 @@ class StudentExamResultDto {
   final bool gradingConfigured;
   final String? letterGrade;
   final num? gradePoint;
+  final String? examDate;
+  final String? remarks;
   final List<ExamComponentResultDto> components;
 
   factory StudentExamResultDto.fromJson(Map<String, dynamic> json) {
@@ -458,11 +462,13 @@ class StudentExamResultDto {
     final totalObt = rawObt is num ? rawObt : num.tryParse('${rawObt ?? ''}');
     final gp = rawGp is num ? rawGp : num.tryParse('${rawGp ?? ''}');
     final letter = (json['letterGrade'] ?? json['grade_letter']) as String?;
-    final pct =
-        (json['percentage'] as num?) ??
-        (totalObt != null && totalMax > 0
-            ? ((totalObt / totalMax) * 100)
-            : null);
+    final rawPct = json['percentage'];
+    final pct = rawPct is num
+        ? rawPct
+        : (num.tryParse('${rawPct ?? ''}') ??
+              (totalObt != null && totalMax > 0
+                  ? ((totalObt / totalMax) * 100)
+                  : null));
 
     return StudentExamResultDto(
       examId: (json['examId'] ?? json['exam_id'] ?? '') as String,
@@ -477,6 +483,9 @@ class StudentExamResultDto {
           json['gradingConfigured'] == true || letter != null || gp != null,
       letterGrade: letter,
       gradePoint: gp,
+      examDate: (json['examDate'] ?? json['exam_date'] ?? json['examDateUtc'])
+          as String?,
+      remarks: json['remarks'] as String?,
       components: rawComps
           .whereType<Map<String, dynamic>>()
           .map(ExamComponentResultDto.fromJson)

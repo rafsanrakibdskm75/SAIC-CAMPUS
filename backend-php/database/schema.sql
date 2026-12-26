@@ -958,3 +958,39 @@ CREATE TABLE IF NOT EXISTS user_mfa (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- BTEB Board Results persistent server cache (user-initiated refresh only)
+CREATE TABLE IF NOT EXISTS board_result_records (
+  id CHAR(36) PRIMARY KEY,
+  roll VARCHAR(16) NOT NULL,
+  curriculum VARCHAR(80) NOT NULL,
+  regulation VARCHAR(8) NOT NULL,
+  payload_json LONGTEXT NOT NULL,
+  content_hash CHAR(64) NOT NULL,
+  last_fetched_at DATETIME(3) NOT NULL,
+  last_changed_at DATETIME(3) NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_board_result_lookup (roll, curriculum, regulation),
+  INDEX idx_board_result_fetched (last_fetched_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- User Profile Update Requests (Student & Teacher full profile edits requiring Admin approval)
+CREATE TABLE IF NOT EXISTS profile_update_requests (
+  id CHAR(36) PRIMARY KEY,
+  user_id CHAR(36) NOT NULL,
+  role_type ENUM('STUDENT','TEACHER') NOT NULL,
+  current_snapshot_json LONGTEXT NOT NULL,
+  requested_changes_json LONGTEXT NOT NULL,
+  reason VARCHAR(500) NULL,
+  status ENUM('PENDING','APPROVED','REJECTED','CANCELLED') NOT NULL DEFAULT 'PENDING',
+  reviewer_user_id CHAR(36) NULL,
+  review_notes TEXT NULL,
+  reviewed_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX idx_pur_user_status (user_id, status, created_at),
+  INDEX idx_pur_status_created (status, created_at),
+  CONSTRAINT fk_pur_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_pur_reviewer FOREIGN KEY (reviewer_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

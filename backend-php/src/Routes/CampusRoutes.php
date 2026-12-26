@@ -1348,17 +1348,65 @@ final class CampusRoutes
                 if (!$sp) {
                     Response::ok(['results' => []]);
                 }
-                $results = Db::query(
-                    "SELECT em.marks_obtained, em.grade_letter, em.grade_point, em.remarks,
-                            e.title AS exam_title, e.max_marks, e.exam_date, s.code AS subject_code, s.name AS subject_name
+                $rows = Db::query(
+                    "SELECT em.id AS exam_mark_id, em.exam_id, em.marks_obtained, em.grade_letter, em.grade_point, em.remarks,
+                            e.title AS exam_title, e.max_marks, e.exam_date,
+                            s.code AS subject_code, s.name AS subject_name,
+                            t.name AS term_name,
+                            emc.written_marks, emc.mcq_marks, emc.practical_marks, emc.attendance_marks
                      FROM exam_marks em
                      JOIN exams e ON e.id = em.exam_id
                      JOIN subject_offerings o ON o.id = e.subject_offering_id
                      JOIN subjects s ON s.id = o.subject_id
+                     LEFT JOIN academic_terms t ON t.id = o.term_id
+                     LEFT JOIN exam_mark_components emc ON emc.exam_mark_id = em.id
                      WHERE em.student_profile_id = ? AND e.status = 'PUBLISHED'
                      ORDER BY e.exam_date DESC",
                     [$sp['id']]
                 );
+
+                $results = [];
+                foreach ($rows as $row) {
+                    $maxMarks = isset($row['max_marks']) ? (float) $row['max_marks'] : 0.0;
+                    $obtained = $row['marks_obtained'] !== null ? (float) $row['marks_obtained'] : null;
+                    $percentage = ($obtained !== null && $maxMarks > 0)
+                        ? round(($obtained / $maxMarks) * 100, 2)
+                        : null;
+
+                    $components = [];
+                    foreach ([
+                        'written_marks' => 'Written',
+                        'mcq_marks' => 'MCQ',
+                        'practical_marks' => 'Practical',
+                        'attendance_marks' => 'Attendance',
+                    ] as $col => $label) {
+                        if ($row[$col] !== null) {
+                            $components[] = [
+                                'name' => $label,
+                                'marksObtained' => (float) $row[$col],
+                                'maxMarks' => null,
+                            ];
+                        }
+                    }
+
+                    $results[] = [
+                        'exam_id' => $row['exam_id'],
+                        'exam_title' => $row['exam_title'],
+                        'subject_code' => $row['subject_code'],
+                        'subject_name' => $row['subject_name'],
+                        'term_name' => $row['term_name'] ?? '',
+                        'marks_obtained' => $obtained,
+                        'max_marks' => $maxMarks,
+                        'percentage' => $percentage,
+                        'grade_letter' => $row['grade_letter'],
+                        'grade_point' => $row['grade_point'] !== null ? (float) $row['grade_point'] : null,
+                        'gradingConfigured' => $row['grade_letter'] !== null || $row['grade_point'] !== null,
+                        'remarks' => $row['remarks'],
+                        'exam_date' => $row['exam_date'],
+                        'components' => $components,
+                    ];
+                }
+
                 Response::ok(['results' => $results]);
             }
         );

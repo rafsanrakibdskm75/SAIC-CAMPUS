@@ -124,6 +124,28 @@ check('dot in route is literal, not any-char', $hit === null);
 $router->dispatch($makeReq('/favicon.svg'));
 check('literal dotted route matches', $hit === 'favicon');
 
+echo "All route classes register cleanly\n";
+$bootRouter = new Router();
+$allRoutesOk = true;
+try {
+    \SaicCampus\Routes\HealthRoutes::register($bootRouter);
+    \SaicCampus\Routes\AuthRoutes::register($bootRouter);
+    \SaicCampus\Routes\AcademicsRoutes::register($bootRouter);
+    \SaicCampus\Routes\StudentsRoutes::register($bootRouter);
+    \SaicCampus\Routes\TeachersRoutes::register($bootRouter);
+    \SaicCampus\Routes\CampusRoutes::register($bootRouter);
+    \SaicCampus\Routes\MessagesRoutes::register($bootRouter);
+    \SaicCampus\Routes\NotificationsRoutes::register($bootRouter);
+    \SaicCampus\Routes\AdminRoutes::register($bootRouter);
+    \SaicCampus\Routes\BoardResultsRoutes::register($bootRouter);
+    \SaicCampus\Routes\ProfileRequestsRoutes::register($bootRouter);
+    \SaicCampus\Routes\BlueprintRoutes::register($bootRouter);
+} catch (Throwable $e) {
+    $allRoutesOk = false;
+    echo '  route registration error: ' . $e->getMessage() . "\n";
+}
+check('all route classes register without throwing', $allRoutesOk);
+
 echo "Uploads\n";
 check('extension from mime, not filename', StorageService::extensionForMime('image/png') === 'png'
     && StorageService::extensionForMime('application/x-php') === 'bin');
@@ -164,6 +186,257 @@ Cache::mutate($mutKey, static fn($p) => [['count' => 1], 60000]);
 $after = Cache::mutate($mutKey, static fn($p) => [['count' => (int) $p['count'] + 1], 60000]);
 check('cache mutate increments', $after['count'] === 2);
 Cache::delete($mutKey);
+
+echo "BoardResultService (user-initiated DB caching & content-hash updates)\n";
+check(
+    'textile curriculum alias normalizes to diploma_in_textile_engineering',
+    \SaicCampus\Services\BoardResultService::normalizeCurriculum('diploma_in_textile') === 'diploma_in_textile_engineering'
+);
+check(
+    'all 20 BTEB curriculums are supported',
+    count(\SaicCampus\Services\BoardResultService::BTEB_CURRICULUMS) === 20
+        && \SaicCampus\Services\BoardResultService::isSupportedCurriculum('diploma_in_textile_engineering')
+        && !\SaicCampus\Services\BoardResultService::isSupportedCurriculum('unknown_curriculum')
+);
+$rscArraySample = '5a:["$","$L5a",null,{"results":[{"roll":754281,"curriculumId":"diploma_in_engineering","regulation":2022,"semesterResults":[{"semester":1,"status":"passed","results":[{"gpa":3.45}]}]}]}]';
+$parsedArray = \SaicCampus\Services\BoardResultService::extractEmbeddedResultJson($rscArraySample, 'diploma_in_engineering', '2022');
+check('extracts current BTEB RSC results[] array format', is_array($parsedArray) && (string) ($parsedArray['roll'] ?? '') === '754281');
+$rscLegacySample = '{"result":{"roll":"700123","curriculumId":"diploma_in_engineering","regulation":"2022","semesterResults":[]}}';
+$parsedLegacy = \SaicCampus\Services\BoardResultService::extractEmbeddedResultJson($rscLegacySample, 'diploma_in_engineering', '2022');
+check('extracts legacy BTEB RSC result{} object format', is_array($parsedLegacy) && (string) ($parsedLegacy['roll'] ?? '') === '700123');
+
+$memStore = new class {
+    /** @var array<string, array<string, mixed>> */
+    public array $rows = [];
+
+    private function key(string $roll, string $curriculum, string $regulation): string
+    {
+        return "{$roll}|{$curriculum}|{$regulation}";
+    }
+
+    public function find(string $roll, string $curriculum, string $regulation): ?array
+    {
+        return $this->rows[$this->key($roll, $curriculum, $regulation)] ?? null;
+    }
+
+    public function insert(
+        string $id,
+        string $roll,
+        string $curriculum,
+        string $regulation,
+        string $payloadJson,
+        string $contentHash,
+        string $now
+    ): void {
+        $this->rows[$this->key($roll, $curriculum, $regulation)] = [
+            'id' => $id,
+            'roll' => $roll,
+            'curriculum' => $curriculum,
+            'regulation' => $regulation,
+            'payload_json' => $payloadJson,
+            'content_hash' => $contentHash,
+            'last_fetched_at' => $now,
+            'last_changed_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ];
+    }
+
+    public function updatePayload(string $id, string $payloadJson, string $contentHash, string $now): void
+    {
+        foreach ($this->rows as $k => $row) {
+            if ($row['id'] === $id) {
+                $this->rows[$k]['payload_json'] = $payloadJson;
+                $this->rows[$k]['content_hash'] = $contentHash;
+                $this->rows[$k]['last_fetched_at'] = $now;
+                $this->rows[$k]['last_changed_at'] = $now;
+                $this->rows[$k]['updated_at'] = $now;
+            }
+        }
+    }
+
+    public function touchFetchedAt(string $id, string $now): void
+    {
+        foreach ($this->rows as $k => $row) {
+            if ($row['id'] === $id) {
+                $this->rows[$k]['last_fetched_at'] = $now;
+            }
+        }
+    }
+};
+
+$upstreamCalls = 0;
+$fakeClock = '2026-12-01 10:00:00.000';
+$upstreamResponse = [
+    'ok' => true,
+    'status' => 200,
+    'data' => [
+        'roll' => '700123',
+        'curriculumId' => 'diploma_in_engineering',
+        'regulation' => '2022',
+        'deptCode' => '66',
+        'institute' => ['name' => 'SAIC Institute', 'code' => '50123'],
+        'semesterResults' => [
+            [
+                'semester' => 1,
+                'status' => 'passed',
+                'results' => [
+                    ['gpa' => 3.75, 'date' => '2026-06-01', 'promotionType' => 'Regular', 'failedSubjects' => []],
+                ],
+            ],
+        ],
+        'currentFailedSubjects' => [],
+    ],
+    'errorCode' => null,
+    'errorMessage' => null,
+];
+
+$boardSvc = new \SaicCampus\Services\BoardResultService(
+    upstreamFetcher: static function (string $roll, string $cur, string $reg) use (&$upstreamCalls, &$upstreamResponse): array {
+        $upstreamCalls++;
+        return $upstreamResponse;
+    },
+    store: $memStore,
+    clock: static function () use (&$fakeClock): string {
+        return $fakeClock;
+    }
+);
+
+// 1. Initial lookup (cache miss) -> contacts upstream once and persists to DB
+$r1 = $boardSvc->lookup('700123', 'diploma_in_engineering', '2022', false);
+check(
+    'initial lookup fetches upstream once and saves',
+    $r1['ok'] === true && $upstreamCalls === 1 && ($r1['data']['cached'] ?? true) === false && ($r1['data']['updated'] ?? false) === true
+);
+
+// 2. Normal lookup 30 days later -> MUST serve from DB without contacting BTEB
+$fakeClock = '2026-12-31 10:00:00.000';
+$r2 = $boardSvc->lookup('700123', 'diploma_in_engineering', '2022', false);
+check(
+    'subsequent normal lookup never contacts BTEB regardless of age',
+    $r2['ok'] === true
+        && $upstreamCalls === 1
+        && ($r2['data']['cached'] ?? false) === true
+        && ($r2['data']['updated'] ?? true) === false
+        && ($r2['data']['lastFetchedAt'] ?? '') === '2026-12-01T10:00:00.000Z'
+);
+
+// 3. Manual refresh with identical content (different key order) -> unchanged, preserves lastChangedAt, updates lastFetchedAt
+$upstreamResponse['data']['semesterResults'][0]['results'][0] = [
+    'failedSubjects' => [],
+    'promotionType' => 'Regular',
+    'date' => '2026-06-01',
+    'gpa' => 3.75,
+];
+$fakeClock = '2026-12-31 12:00:00.000';
+$r3 = $boardSvc->lookup('700123', 'diploma_in_engineering', '2022', true);
+check(
+    'manual refresh with unchanged result preserves lastChangedAt and updates lastFetchedAt only',
+    $r3['ok'] === true
+        && $upstreamCalls === 2
+        && ($r3['data']['cached'] ?? false) === true
+        && ($r3['data']['updated'] ?? true) === false
+        && ($r3['data']['lastFetchedAt'] ?? '') === '2026-12-31T12:00:00.000Z'
+        && ($r3['data']['lastChangedAt'] ?? '') === '2026-12-01T10:00:00.000Z'
+);
+
+// 4. Manual refresh with changed semester GPA -> updates payload, hash, and lastChangedAt
+$upstreamResponse['data']['semesterResults'][] = [
+    'semester' => 2,
+    'status' => 'passed',
+    'results' => [
+        ['gpa' => 3.92, 'date' => '2026-12-20', 'promotionType' => 'Regular', 'failedSubjects' => []],
+    ],
+];
+$fakeClock = '2026-12-31 14:00:00.000';
+$r4 = $boardSvc->lookup('700123', 'diploma_in_engineering', '2022', true);
+check(
+    'manual refresh with changed semester updates DB and bumps lastChangedAt',
+    $r4['ok'] === true
+        && $upstreamCalls === 3
+        && ($r4['data']['cached'] ?? true) === false
+        && ($r4['data']['updated'] ?? false) === true
+        && count($r4['data']['semesterResults'] ?? []) === 2
+        && ($r4['data']['lastChangedAt'] ?? '') === '2026-12-31T14:00:00.000Z'
+);
+
+// 5. Manual refresh when upstream fails -> safely returns cached result with stale=true and refreshError
+$upstreamResponse = [
+    'ok' => false,
+    'status' => 502,
+    'data' => null,
+    'errorCode' => 'UPSTREAM_UNREACHABLE',
+    'errorMessage' => 'BTEB temporarily unreachable',
+];
+$fakeClock = '2026-12-31 15:00:00.000';
+$r5 = $boardSvc->lookup('700123', 'diploma_in_engineering', '2022', true);
+check(
+    'upstream failure on refresh retains cached data with stale=true and refreshError',
+    $r5['ok'] === true
+        && ($r5['data']['cached'] ?? false) === true
+        && ($r5['data']['stale'] ?? false) === true
+        && ($r5['data']['updated'] ?? true) === false
+        && ($r5['data']['refreshError'] ?? '') === 'BTEB temporarily unreachable'
+        && count($r5['data']['semesterResults'] ?? []) === 2
+        && ($r5['data']['lastFetchedAt'] ?? '') === '2026-12-31T14:00:00.000Z'
+);
+
+// 6. Invalid/malformed/mismatched-roll payload never overwrites valid cached data
+$upstreamResponse = [
+    'ok' => true,
+    'status' => 200,
+    'data' => ['roll' => '999999', 'semesterResults' => []],
+    'errorCode' => null,
+    'errorMessage' => null,
+];
+$r6 = $boardSvc->lookup('700123', 'diploma_in_engineering', '2022', true);
+check(
+    'invalid/mismatched payload never overwrites cached data',
+    $r6['ok'] === true
+        && ($r6['data']['stale'] ?? false) === true
+        && ($r6['data']['roll'] ?? '') === '700123'
+        && count($r6['data']['semesterResults'] ?? []) === 2
+);
+
+// 7. Invalid payload on uncached roll is rejected and not stored
+$r7 = $boardSvc->lookup('888888', 'diploma_in_engineering', '2022', false);
+check(
+    'invalid payload on uncached roll fails and is not persisted',
+    $r7['ok'] === false && $memStore->find('888888', 'diploma_in_engineering', '2022') === null
+);
+
+echo "DatabaseSchemaService (SQL scanning, missing tables/columns, rollback protection)\n";
+$scan = \SaicCampus\Services\DatabaseSchemaService::scanSqlDirectory();
+check('scans database SQL files and finds schema.sql', count($scan['files']) >= 3 && isset($scan['expectedTables']['users']) && isset($scan['expectedTables']['board_result_records']));
+$rollbackMarked = false;
+foreach ($scan['files'] as $sf) {
+    if ($sf['fileName'] === 'rollback-board-results.sql') {
+        $rollbackMarked = $sf['isRollback'] === true && $sf['tables'] === [];
+    }
+}
+check('rollback SQL files are flagged and excluded from expected tables', $rollbackMarked);
+
+$mockInspect = \SaicCampus\Services\DatabaseSchemaService::inspect(
+    databaseDir: null,
+    liveTablesOverride: [
+        'users' => ['name' => 'users', 'engine' => 'InnoDB', 'rows' => 5, 'sizeBytes' => 16384, 'collation' => 'utf8mb4_unicode_ci'],
+        'custom_extra_table' => ['name' => 'custom_extra_table', 'engine' => 'InnoDB', 'rows' => 1, 'sizeBytes' => 16384, 'collation' => 'utf8mb4_unicode_ci'],
+    ],
+    liveColumnsOverride: [
+        'users' => ['id', 'email'], // intentionally missing remaining columns
+        'custom_extra_table' => ['id'],
+    ],
+    dbNameOverride: 'saic_test'
+);
+check(
+    'inspect classifies MISSING, MISSING_COLUMNS, and EXTRA tables accurately',
+    ($mockInspect['summary']['missingTables'] ?? 0) >= 1
+        && ($mockInspect['summary']['missingColumnsTables'] ?? 0) === 1
+        && ($mockInspect['summary']['extraTables'] ?? 0) === 1
+        && ($mockInspect['summary']['isHealthy'] ?? true) === false
+);
+$rollbackSync = \SaicCampus\Services\DatabaseSchemaService::sync(null, 'rollback-board-results.sql');
+check('sync refuses rollback SQL files', ($rollbackSync['ok'] ?? true) === false);
 
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);

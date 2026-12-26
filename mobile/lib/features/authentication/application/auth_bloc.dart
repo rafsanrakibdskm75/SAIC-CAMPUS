@@ -7,6 +7,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/demo/saic_demo_session.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/network/network_client.dart';
 import '../../../core/storage/secure_token_storage.dart';
@@ -172,6 +173,16 @@ final class AuthLogoutRequested extends AuthEvent {
   final Completer<void>? completer;
 }
 
+final class AuthDemoLoginRequested extends AuthEvent {
+  const AuthDemoLoginRequested({required this.role, this.completer});
+
+  final SaicDemoRole role;
+  final Completer<bool>? completer;
+
+  @override
+  List<Object?> get props => [role];
+}
+
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   AuthBloc({
     required AuthRepository repository,
@@ -190,6 +201,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<AuthVerificationResubmitted>(_onResubmitVerification, transformer: droppable());
     on<AuthSessionExpired>(_onSessionExpired, transformer: droppable());
     on<AuthLogoutRequested>(_onLogout, transformer: droppable());
+    on<AuthDemoLoginRequested>(_onDemoLogin, transformer: droppable());
 
     _sessionExpiredSub = networkClient?.onSessionExpired.listen((_) {
       if (!isClosed) {
@@ -259,6 +271,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   Future<void> logout() {
     final completer = Completer<void>();
     add(AuthLogoutRequested(completer: completer));
+    return completer.future;
+  }
+
+  /// Enters offline UI preview mode as Student or Teacher without verification.
+  Future<bool> enterDemoMode(SaicDemoRole role) {
+    final completer = Completer<bool>();
+    add(AuthDemoLoginRequested(role: role, completer: completer));
     return completer.future;
   }
 
@@ -497,13 +516,39 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     Emitter<AuthState> emit,
   ) async {
     final prevUserId = state.user?.id;
-    try {
-      await _pushService.unregisterOnLogout();
-    } catch (_) {}
-    await _repo.logout();
-    await _clearUserCacheBestEffort(prevUserId);
+    final wasDemo = SaicDemoSession.isActive;
+    SaicDemoSession.clear();
+    if (!wasDemo) {
+      try {
+        await _pushService.unregisterOnLogout();
+      } catch (_) {}
+      await _repo.logout();
+      await _clearUserCacheBestEffort(prevUserId);
+    }
     emit(const AuthState.unauthenticated());
     event.completer?.complete();
+  }
+
+  Future<void> _onDemoLogin(
+    AuthDemoLoginRequested event,
+    Emitter<AuthState> emit,
+  ) async {
+    SaicDemoSession.activate(event.role);
+    final demoUser = SaicDemoSession.userFor(event.role);
+    emit(
+      AuthState.authenticated(
+        user: demoUser,
+        verificationStatus: event.role == SaicDemoRole.student
+            ? const VerificationStatusDto(
+                accountStatus: 'VERIFIED',
+                studentIdNumber: 'SIMT-2025-002',
+                verifiedStudentIdNumber: 'SIMT-2025-002',
+                latestStatus: 'VERIFIED',
+              )
+            : null,
+      ),
+    );
+    event.completer?.complete(true);
   }
 
   @override
