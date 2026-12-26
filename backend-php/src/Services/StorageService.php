@@ -250,6 +250,7 @@ final class StorageService
         return hash_equals($expected, (string) ($sig ?? ''));
     }
 
+    /** @param array<string, mixed>|null $uploadedFile */
     public static function removeFile(?array $uploadedFile): void
     {
         if ($uploadedFile && !empty($uploadedFile['path']) && is_file((string) $uploadedFile['path'])) {

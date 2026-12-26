@@ -12,8 +12,11 @@ Options -Indexes
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
-    # Block direct web access to sensitive files, archives, and internal directories
-    RewriteRule ^(\.env|config\.php|env\.php|composer\.json|router\.php|install\.php) - [F,L,NC]
+    # Block direct web access to sensitive files, archives, and internal directories.
+    # install.php is intentionally reachable for the one-time web installer; it is
+    # disabled unless INSTALL_SECRET is set and locks itself after first use.
+    # Delete install.php from the server once setup is complete.
+    RewriteRule ^(\.env|config\.php|env\.php|composer\.json|router\.php) - [F,L,NC]
     RewriteRule ^(src|database|storage|tests|scripts)/ - [F,L,NC]
     RewriteRule \.(zip|tar|gz|sql|bak|md|neon|log|lock)$ - [F,L,NC]
 

@@ -137,7 +137,7 @@
         <h3>Official BTEB Website</h3>
         <p style="margin-bottom:14px;">Notices, academic calendar, exam routines, and official PDF publications from BTEB.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-primary btn-sm" onclick="loadBoardSite('https://bteb.gov.bd', 'Official BTEB Website (bteb.gov.bd)')">Load Below</button>
+          <button class="btn btn-primary btn-sm" data-board-site="https://bteb.gov.bd" data-board-label="Official BTEB Website (bteb.gov.bd)">Load Below</button>
           <a href="https://bteb.gov.bd" target="_blank" rel="noreferrer" class="btn btn-outline btn-sm">Open New Tab ↗</a>
         </div>
       </div>
@@ -145,7 +145,7 @@
         <h3>BTEB Results Zone</h3>
         <p style="margin-bottom:14px;">Direct web view of BTEB Results Zone for individual &amp; institute results.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-primary btn-sm" onclick="loadBoardSite('https://btebresultszone.com/results', 'BTEB Results Zone')">Load Below</button>
+          <button class="btn btn-primary btn-sm" data-board-site="https://btebresultszone.com/results" data-board-label="BTEB Results Zone">Load Below</button>
           <a href="https://btebresultszone.com/results" target="_blank" rel="noreferrer" class="btn btn-outline btn-sm">Open New Tab ↗</a>
         </div>
       </div>
@@ -153,7 +153,7 @@
         <h3>BTEB Admission Portal</h3>
         <p style="margin-bottom:14px;">Official Diploma admission portal, registration info, and board circulars.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-primary btn-sm" onclick="loadBoardSite('https://btebadmission.gov.bd', 'BTEB Admission Portal')">Load Below</button>
+          <button class="btn btn-primary btn-sm" data-board-site="https://btebadmission.gov.bd" data-board-label="BTEB Admission Portal">Load Below</button>
           <a href="https://btebadmission.gov.bd" target="_blank" rel="noreferrer" class="btn btn-outline btn-sm">Open New Tab ↗</a>
         </div>
       </div>
@@ -168,7 +168,7 @@
           </div>
         </div>
         <div style="display:flex;gap:8px;">
-          <button class="btn btn-outline btn-sm" onclick="reloadViewer()">Reload</button>
+          <button class="btn btn-outline btn-sm" data-reload-viewer>Reload</button>
           <a id="viewer-external" href="https://bteb.gov.bd" target="_blank" rel="noreferrer" class="btn btn-primary btn-sm">Open Direct ↗</a>
         </div>
       </div>
@@ -223,11 +223,26 @@
       iframe.src = iframe.src;
     };
 
+    document.addEventListener('click', (event) => {
+      const siteBtn = event.target.closest('[data-board-site]');
+      if (siteBtn) {
+        window.loadBoardSite?.(siteBtn.dataset.boardSite || '', siteBtn.dataset.boardLabel || '');
+        return;
+      }
+      if (event.target.closest('[data-reload-viewer]')) {
+        window.reloadViewer?.();
+        return;
+      }
+      if (event.target.closest('[data-print-result]')) {
+        window.print();
+      }
+    });
+
     const exams = [...examSelect.options].map((o) => ({ id: o.value, label: o.textContent }));
     examGrid.innerHTML = exams
       .map(
         (ex) =>
-          `<button type="button" data-exam="${ex.id}" style="text-align:left;background:none;border:0;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:13.5px;color:var(--saic-ink);display:flex;align-items:center;gap:8px;" onmouseover="this.style.background='var(--saic-surface-alt)'" onmouseout="this.style.background='none'"><span style="width:7px;height:7px;border-radius:50%;background:var(--saic-primary);flex-shrink:0;"></span><span>${esc(ex.label)}</span></button>`,
+          `<button type="button" class="board-exam-item" data-exam="${esc(ex.id)}" style="text-align:left;background:none;border:0;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:13.5px;color:var(--saic-ink);display:flex;align-items:center;gap:8px;"><span style="width:7px;height:7px;border-radius:50%;background:var(--saic-primary);flex-shrink:0;"></span><span>${esc(ex.label)}</span></button>`,
       )
       .join('');
     examGrid.querySelectorAll('button[data-exam]').forEach((btn) => {
@@ -300,7 +315,7 @@
               </p>
             </div>
             <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">Print Result</button>
+              <button type="button" class="btn btn-outline btn-sm" data-print-result>Print Result</button>
               <a href="${esc(data.sourceUrl)}" target="_blank" rel="noreferrer" class="btn btn-primary btn-sm">Open Official Page ↗</a>
             </div>
           </div>

@@ -124,7 +124,7 @@ final class IdCardPdfService
         if ($info === false) {
             return null;
         }
-        $type = (int) ($info[2] ?? 0);
+        $type = (int) $info[2];
         if ($type === IMAGETYPE_JPEG) {
             $data = file_get_contents($path);
             if ($data === false || strlen($data) > 5 * 1024 * 1024) {

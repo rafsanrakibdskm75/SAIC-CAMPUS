@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend-php:
     name: Backend PHP ${{ matrix.php }} (MySQL)
@@ -13,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.1', '8.3']
+        php: ['8.1', '8.3', '8.4']
 
     services:
       mysql:
@@ -30,9 +37,10 @@ jobs:
           --health-retries=15
 
     env:
-      NODE_ENV: test
+      APP_ENV: test
       DATABASE_URL: mysql://root:root@127.0.0.1:3306/saic_campus_test
       JWT_ACCESS_SECRET: ci-test-jwt-secret-0123456789abcdef0123456789
+      BACKUP_ENCRYPTION_KEY: ci-test-backup-key-0123456789abcdef0123456789
       STORAGE_SIGNING_SECRET: ci-test-storage-secret-0123456789abcdef01
       SEED_ADMIN_EMAIL: admin@saiccampus.edu.bd
       SEED_ADMIN_PASSWORD: CiTestAdminPass123!
@@ -48,7 +56,7 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: pdo, pdo_mysql, json, mbstring, curl, fileinfo, openssl
           tools: composer
-          coverage: none
+          coverage: xdebug
 
       - name: Validate Composer configuration
         working-directory: backend-php
@@ -64,14 +72,22 @@ jobs:
           composer lint
           find . -path './vendor' -prune -o -name '*.php' -print0 | xargs -0 -n 1 php -l
 
-      - name: Static analysis (PHPStan)
+      - name: Secret scan
+        working-directory: backend-php
+        run: composer check:secrets
+
+      - name: Static analysis (PHPStan level 6)
         working-directory: backend-php
         run: |
-          composer global require phpstan/phpstan:^1.12 --no-interaction --no-progress
-          "$(composer global config bin-dir --absolute)/phpstan" analyse -c phpstan.neon --no-progress
+          composer global require phpstan/phpstan:^2.4 --no-interaction --no-progress
+          "$(composer global config bin-dir --absolute)/phpstan" analyse -c phpstan.neon --memory-limit=1G --no-progress
 
-      - name: Unit tests
+      - name: Unit tests with coverage gate
         working-directory: backend-php
+        env:
+          XDEBUG_MODE: coverage
+          COVERAGE: '1'
+          COVERAGE_MIN: '15'
         run: php tests/run.php
 
       - name: Setup schema, blueprint migrations, and seed
@@ -81,7 +97,11 @@ jobs:
           php database/seed.php
           php database/seed.php
 
-      - name: Smoke, MySQL integration, RBAC & Push Queue tests
+      - name: Cleanup worker dry-run against MySQL
+        working-directory: backend-php
+        run: php scripts/cleanup.php --dry-run
+
+      - name: Smoke, MySQL integration, RBAC, Push Queue & Auth security tests
         working-directory: backend-php
         run: |
           php -S 127.0.0.1:3001 router.php > /tmp/php-server.log 2>&1 &
@@ -91,10 +111,32 @@ jobs:
           done
           BASE_URL=http://127.0.0.1:3001 php tests/smoke.php
           BASE_URL=http://127.0.0.1:3001 php tests/integration_rbac_push.php
+          BASE_URL=http://127.0.0.1:3001 php tests/integration_auth_security.php
           curl -fs -X POST http://127.0.0.1:3001/api/v1/auth/login \
             -H 'Content-Type: application/json' \
             -d '{"email":"admin@saiccampus.edu.bd","password":"CiTestAdminPass123!"}' \
             | grep -q '"accessToken"'
+
+  security:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Semgrep
+        run: python -m pip install --upgrade pip semgrep==1.190.0
+      - name: Run Semgrep (PHP, JS, secrets, severity ERROR)
+        run: |
+          semgrep scan \
+            --config=p/php --config=p/secrets --config=p/javascript \
+            --severity=ERROR --error --metrics=off --no-git-ignore \
+            backend-php/src backend-php/index.php backend-php/router.php \
+            backend-php/scripts backend-php/database backend-php/public/assets \
+            mobile/lib
 
   flutter:
     name: Flutter Mobile
@@ -103,15 +145,37 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.1'
           channel: 'stable'
           cache: true
+      - name: Format check (changed files)
+        working-directory: mobile
+        env:
+          FORMAT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash tool/check_format.sh
       - name: Verify Flutter mobile app
         working-directory: mobile
         run: |
           flutter pub get
           flutter analyze
           flutter test
+      - name: Build release APK (ephemeral CI key)
+        working-directory: mobile
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/ci-upload.jks" \
+            -storepass "ci-pass-123" -keypass "ci-pass-123" \
+            -alias upload -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=CI, OU=SAIC, O=SAIC, L=Dhaka, C=BD"
+          {
+            echo "storePassword=ci-pass-123"
+            echo "keyPassword=ci-pass-123"
+            echo "keyAlias=upload"
+            echo "storeFile=$RUNNER_TEMP/ci-upload.jks"
+          } > android/key.properties
+          flutter build apk --release

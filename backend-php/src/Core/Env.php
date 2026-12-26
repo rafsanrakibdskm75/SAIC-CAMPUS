@@ -6,6 +6,7 @@ namespace SaicCampus\Core;
 final class Env
 {
     private static bool $loaded = false;
+    /** @var array<string, string> */
     private static array $values = [];
 
     public static function load(?string $envPath = null): void
@@ -58,11 +59,9 @@ final class Env
                     $val = substr($val, 1, -1);
                 }
                 if ($key !== '') {
+                    // Store file values separately so real process environment
+                    // variables (Docker, CI, systemd) keep priority in get().
                     self::$values[$key] = $val;
-                    $_ENV[$key] = $val;
-                    if (function_exists('putenv')) {
-                        @putenv("{$key}={$val}");
-                    }
                 }
             }
             break;
@@ -77,12 +76,7 @@ final class Env
                     foreach ($cfgArr as $k => $v) {
                         $key = trim((string) $k);
                         if ($key !== '') {
-                            $strVal = (string) $v;
-                            self::$values[$key] = $strVal;
-                            $_ENV[$key] = $strVal;
-                            if (function_exists('putenv')) {
-                                @putenv("{$key}={$strVal}");
-                            }
+                            self::$values[$key] = (string) $v;
                         }
                     }
                 }
@@ -95,15 +89,17 @@ final class Env
     public static function get(string $key, mixed $default = null): mixed
     {
         self::load();
-        if (array_key_exists($key, self::$values)) {
-            return self::$values[$key];
+        // Real process environment wins over .env/config.php files so a stale
+        // or bundled .env can never silently override Docker/CI/systemd values.
+        $envVal = getenv($key);
+        if ($envVal !== false) {
+            return $envVal;
         }
         if (array_key_exists($key, $_ENV)) {
             return $_ENV[$key];
         }
-        $envVal = getenv($key);
-        if ($envVal !== false) {
-            return $envVal;
+        if (array_key_exists($key, self::$values)) {
+            return self::$values[$key];
         }
         if (array_key_exists($key, $_SERVER) && is_scalar($_SERVER[$key])) {
             return $_SERVER[$key];
@@ -160,7 +156,8 @@ final class Env
 
     public static function nodeEnv(): string
     {
-        $v = strtolower(self::str('NODE_ENV', self::str('APP_ENV', 'development')));
+        // APP_ENV is the canonical name. NODE_ENV stays as a legacy alias.
+        $v = strtolower(self::str('APP_ENV', self::str('NODE_ENV', 'development')));
         return in_array($v, ['development', 'test', 'production'], true) ? $v : 'development';
     }
 

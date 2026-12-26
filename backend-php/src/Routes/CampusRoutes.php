@@ -16,17 +16,20 @@ use Throwable;
 
 final class CampusRoutes
 {
+    /** @param array<string, mixed> $user */
     private static function isAdmin(array $user): bool
     {
         return AuthMiddleware::isAdminOrHigher($user);
     }
 
+    /** @param array<string, mixed> $user */
     private static function teacherProfileId(array $user): ?string
     {
         $row = Db::queryOne('SELECT id FROM teacher_profiles WHERE user_id = ? LIMIT 1', [$user['id']]);
         return $row ? (string) $row['id'] : null;
     }
 
+    /** @param array<string, mixed> $user */
     private static function teacherOwnsOffering(array $user, string $offeringId): bool
     {
         if (self::isAdmin($user)) {
@@ -43,6 +46,10 @@ final class CampusRoutes
         return $assigned !== null;
     }
 
+    /**
+     * @param array<string, mixed> $user
+     * @return array<int, string>
+     */
     private static function teacherOfferingIds(array $user): array
     {
         $tpId = self::teacherProfileId($user);
@@ -55,6 +62,10 @@ final class CampusRoutes
         );
     }
 
+    /**
+     * @param array<string, mixed> $user
+     * @return array<string, mixed>|null
+     */
     private static function studentProfile(array $user): ?array
     {
         return Db::queryOne(

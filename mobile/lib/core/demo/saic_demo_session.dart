@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../network/dto/academic_module_dtos.dart';
 import '../network/dto/auth_dtos.dart';
 import '../permissions/app_role.dart';
@@ -6,7 +8,14 @@ enum SaicDemoRole { student, teacher }
 
 /// Lightweight in-memory demo session for UI previewing without backend
 /// authentication or verification. Cleared automatically on logout.
+///
+/// Demo mode is compiled into debug builds only. Release builds exclude the
+/// login shortcut unless the builder explicitly opts in with
+/// `--dart-define=ENABLE_DEMO=true` (never use that for store releases).
 abstract final class SaicDemoSession {
+  static const bool _forceDemo = bool.fromEnvironment('ENABLE_DEMO');
+  static const bool enabled = kDebugMode || _forceDemo;
+
   static SaicDemoRole? _activeRole;
 
   static SaicDemoRole? get activeRole => _activeRole;
@@ -14,8 +23,14 @@ abstract final class SaicDemoSession {
   static bool get isStudent => _activeRole == SaicDemoRole.student;
   static bool get isTeacher => _activeRole == SaicDemoRole.teacher;
 
-  static void activate(SaicDemoRole role) {
+  /// Activates a demo session. Returns false when demo mode is disabled in
+  /// this build so callers can fail closed.
+  static bool activate(SaicDemoRole role) {
+    if (!enabled) {
+      return false;
+    }
     _activeRole = role;
+    return true;
   }
 
   static void clear() {
@@ -27,9 +42,9 @@ abstract final class SaicDemoSession {
       case SaicDemoRole.student:
         return const UserSummaryDto(
           id: 'demo-student-001',
-          email: 'jainalex709@gmail.com',
+          email: 'student.demo@example.com',
           fullName: 'Md. Sakib Hasan',
-          phone: '+8801712345678',
+          phone: '+8801700000000',
           accountStatus: 'VERIFIED',
           roles: <String>['STUDENT'],
           permissions: <String>[
@@ -52,9 +67,9 @@ abstract final class SaicDemoSession {
       case SaicDemoRole.teacher:
         return const UserSummaryDto(
           id: 'demo-teacher-001',
-          email: 'arifur.rahman@saic.edu.bd',
+          email: 'teacher.demo@example.com',
           fullName: 'Engr. Arifur Rahman',
-          phone: '+8801719876543',
+          phone: '+8801700000000',
           accountStatus: 'VERIFIED',
           roles: <String>['TEACHER', 'GUIDE_TEACHER'],
           permissions: <String>[
@@ -158,28 +173,28 @@ abstract final class SaicDemoSession {
           'id': 'demo-stu-1',
           'studentIdNumber': 'SIMT-2025-001',
           'fullName': 'Tanvir Ahmed',
-          'email': 'tanvir.ahmed@saic.edu.bd',
+          'email': 'tanvir.ahmed@example.com',
           'accountStatus': 'VERIFIED',
         },
         <String, dynamic>{
           'id': 'demo-stu-2',
           'studentIdNumber': 'SIMT-2025-002',
           'fullName': 'Md. Sakib Hasan',
-          'email': 'jainalex709@gmail.com',
+          'email': 'student.demo@example.com',
           'accountStatus': 'VERIFIED',
         },
         <String, dynamic>{
           'id': 'demo-stu-3',
           'studentIdNumber': 'SIMT-2025-003',
           'fullName': 'Nusrat Jahan',
-          'email': 'nusrat.jahan@saic.edu.bd',
+          'email': 'nusrat.jahan@example.com',
           'accountStatus': 'VERIFIED',
         },
         <String, dynamic>{
           'id': 'demo-stu-4',
           'studentIdNumber': 'SIMT-2025-004',
           'fullName': 'Mahmudul Islam',
-          'email': 'mahmudul.islam@saic.edu.bd',
+          'email': 'mahmudul.islam@example.com',
           'accountStatus': 'VERIFIED',
         },
       ];
@@ -328,8 +343,14 @@ abstract final class SaicDemoSession {
       );
 
   static List<StudentAssignmentDto> get studentAssignments {
-    final dueSoon = DateTime.now().add(const Duration(days: 3)).toUtc().toIso8601String();
-    final dueNextWeek = DateTime.now().add(const Duration(days: 7)).toUtc().toIso8601String();
+    final dueSoon = DateTime.now()
+        .add(const Duration(days: 3))
+        .toUtc()
+        .toIso8601String();
+    final dueNextWeek = DateTime.now()
+        .add(const Duration(days: 7))
+        .toUtc()
+        .toIso8601String();
     return <StudentAssignmentDto>[
       StudentAssignmentDto(
         id: 'demo-asg-1',
@@ -377,8 +398,16 @@ abstract final class SaicDemoSession {
           gradePoint: 4.0,
           examDate: '2026-11-12',
           components: <ExamComponentResultDto>[
-            ExamComponentResultDto(name: 'Theory Written', maxMarks: 60, marksObtained: 51),
-            ExamComponentResultDto(name: 'Lab Practical', maxMarks: 40, marksObtained: 35),
+            ExamComponentResultDto(
+              name: 'Theory Written',
+              maxMarks: 60,
+              marksObtained: 51,
+            ),
+            ExamComponentResultDto(
+              name: 'Lab Practical',
+              maxMarks: 40,
+              marksObtained: 35,
+            ),
           ],
         ),
         StudentExamResultDto(
@@ -395,15 +424,29 @@ abstract final class SaicDemoSession {
           gradePoint: 3.75,
           examDate: '2026-11-15',
           components: <ExamComponentResultDto>[
-            ExamComponentResultDto(name: 'Theory Written', maxMarks: 60, marksObtained: 47),
-            ExamComponentResultDto(name: 'Lab Practical', maxMarks: 40, marksObtained: 32),
+            ExamComponentResultDto(
+              name: 'Theory Written',
+              maxMarks: 60,
+              marksObtained: 47,
+            ),
+            ExamComponentResultDto(
+              name: 'Lab Practical',
+              maxMarks: 40,
+              marksObtained: 32,
+            ),
           ],
         ),
       ];
 
   static List<StudentExamScheduleDto> get studentExams {
-    final exam1 = DateTime.now().add(const Duration(days: 10)).toUtc().toIso8601String();
-    final exam2 = DateTime.now().add(const Duration(days: 13)).toUtc().toIso8601String();
+    final exam1 = DateTime.now()
+        .add(const Duration(days: 10))
+        .toUtc()
+        .toIso8601String();
+    final exam2 = DateTime.now()
+        .add(const Duration(days: 13))
+        .toUtc()
+        .toIso8601String();
     return <StudentExamScheduleDto>[
       StudentExamScheduleDto(
         id: 'demo-sched-1',
@@ -468,20 +511,24 @@ abstract final class SaicDemoSession {
     NoticeDto(
       id: 'demo-notice-1',
       title: 'Semester Final Exam Form Fill-up Schedule',
-      body:
-          'All verified Diploma in Engineering students are requested to complete their 4th Semester exam form fill-up by the end of this month through the academic office.',
+      body: 'All verified Diploma in Engineering students are requested to complete their 4th Semester exam form fill-up by the end of this month through the academic office.',
       priority: 'URGENT',
       audienceType: 'INSTITUTION',
-      publishedAtUtc: DateTime.now().subtract(const Duration(hours: 3)).toUtc().toIso8601String(),
+      publishedAtUtc: DateTime.now()
+          .subtract(const Duration(hours: 3))
+          .toUtc()
+          .toIso8601String(),
     ),
     NoticeDto(
       id: 'demo-notice-2',
       title: 'CST Department Software Exhibition & Project Fair',
-      body:
-          'Teams from CST-24 and CST-25 batches can register their capstone and mobile app prototypes at Lab 302 before Thursday 3:00 PM.',
+      body: 'Teams from CST-24 and CST-25 batches can register their capstone and mobile app prototypes at Lab 302 before Thursday 3:00 PM.',
       priority: 'HIGH',
       audienceType: 'DEPARTMENT',
-      publishedAtUtc: DateTime.now().subtract(const Duration(days: 1)).toUtc().toIso8601String(),
+      publishedAtUtc: DateTime.now()
+          .subtract(const Duration(days: 1))
+          .toUtc()
+          .toIso8601String(),
     ),
   ];
 
@@ -542,8 +589,12 @@ abstract final class SaicDemoSession {
         <String, dynamic>{
           'id': 'demo-asg-1',
           'title': 'OOP Polymorphism & Interfaces Lab',
-          'instructions': 'Submit a Dart/Java project demonstrating abstract classes.',
-          'dueAtUtc': DateTime.now().add(const Duration(days: 3)).toUtc().toIso8601String(),
+          'instructions':
+              'Submit a Dart/Java project demonstrating abstract classes.',
+          'dueAtUtc': DateTime.now()
+              .add(const Duration(days: 3))
+              .toUtc()
+              .toIso8601String(),
           'maxMarks': 20,
           'status': 'PUBLISHED',
           'subjectCode': 'CST-401',

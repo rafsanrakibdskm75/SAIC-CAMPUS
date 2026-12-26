@@ -80,19 +80,19 @@ const views = {
       ]);
       content.innerHTML = `
         <div class="quick-grid">
-          <button type="button" class="quick-tile" onclick="loadTab('attendance')">
+          <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="attendance"">
             <span class="quick-tile-title">Take Attendance →</span>
             <span class="quick-tile-sub">Record today's class attendance</span>
           </button>
-          <button type="button" class="quick-tile" onclick="loadTab('notices')">
+          <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="notices"">
             <span class="quick-tile-title">Institutional Notices →</span>
             <span class="quick-tile-sub">${notices.items.length} published notice(s)</span>
           </button>
-          <button type="button" class="quick-tile" onclick="loadTab('messages')">
+          <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="messages"">
             <span class="quick-tile-title">Campus Messages →</span>
             <span class="quick-tile-sub">Message students &amp; staff</span>
           </button>
-          <button type="button" class="quick-tile" onclick="loadTab('materials')">
+          <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="materials"">
             <span class="quick-tile-title">Upload Materials →</span>
             <span class="quick-tile-sub">Share PDFs, slides &amp; notes</span>
           </button>
@@ -119,19 +119,19 @@ const views = {
       <section class="portal-overview-section" aria-labelledby="portal-actions-title">
         <h2 id="portal-actions-title">${currentLang === 'bn' ? 'দ্রুত অ্যাকশন' : 'Quick actions'}</h2>
       <div class="quick-grid">
-        <button type="button" class="quick-tile" onclick="loadTab('routine')">
+        <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="routine"">
           <span class="quick-tile-title">Class Routine →</span>
           <span class="quick-tile-sub">Weekly schedule &amp; rooms</span>
         </button>
-        <button type="button" class="quick-tile" onclick="loadTab('attendance')">
+        <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="attendance"">
           <span class="quick-tile-title">My Attendance →</span>
           <span class="quick-tile-sub">Track attendance rate</span>
         </button>
-        <button type="button" class="quick-tile" onclick="loadTab('notices')">
+        <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="notices"">
           <span class="quick-tile-title">Notices →</span>
           <span class="quick-tile-sub">Latest SIMT announcements</span>
         </button>
-        <button type="button" class="quick-tile" onclick="loadTab('messages')">
+        <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="messages"">
           <span class="quick-tile-title">Messages →</span>
           <span class="quick-tile-sub">Chat with teachers &amp; admin</span>
         </button>
@@ -240,7 +240,7 @@ const views = {
                 <td>${esc(s.email)}<br/><small style="color:var(--saic-muted);">${esc(s.phone || '-')}</small></td>
                 <td>${esc(s.department_code)} · ${esc(s.batch_code)}/${esc(s.section_code)}</td>
                 <td><span class="badge ${s.assignment_type === 'GUIDE_LINKED' ? 'badge-ok' : ''}">${s.assignment_type === 'GUIDE_LINKED' ? 'Guide Linked' : 'Admin Assigned'}</span></td>
-                ${canLink ? `<td><button type="button" class="btn btn-sm btn-danger" onclick="unlinkGuideStudent('${s.id}')">Unlink</button></td>` : ''}
+                ${canLink ? `<td><button type="button" class="btn btn-sm btn-danger" data-portal-act="unlinkGuideStudent" data-id="${esc(s.id)}">Unlink</button></td>` : ''}
               </tr>`).join('') || `<tr><td colspan="${canLink ? 6 : 5}">No students assigned under your supervision yet.</td></tr>`}
           </tbody>
         </table>
@@ -313,7 +313,7 @@ const views = {
           </form>
           <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--saic-border);display:flex;gap:8px;flex-wrap:wrap;">
             <a href="${SaicCore.basePath}/security" class="btn btn-outline btn-sm">Security &amp; Sessions →</a>
-            <button type="button" class="btn btn-outline btn-sm" onclick="loadTab('profile')">Profile &amp; ID Card</button>
+            <button type="button" class="btn btn-outline btn-sm" data-portal-act="loadTab" data-tab="profile">Profile &amp; ID Card</button>
           </div>
         </div>
 
@@ -511,8 +511,8 @@ const views = {
           </div>
           <p style="margin-top:8px;white-space:pre-line;color:var(--saic-muted);">${esc(String(n.body || '').slice(0, 220))}${String(n.body || '').length > 220 ? '…' : ''}</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-            <button class="btn btn-primary btn-sm" onclick="viewPortalNoticeDetails('${n.id}')">Open Notice Pop-Up</button>
-            ${n.attachment_storage_key ? `<button class="btn btn-outline btn-sm" onclick="openSignedDownload('notices/${n.id}/download')">Download Attachment</button>` : ''}
+            <button class="btn btn-primary btn-sm" data-portal-act="viewNoticeDetails" data-id="${esc(n.id)}">Open Notice Pop-Up</button>
+            ${n.attachment_storage_key ? `<button class="btn btn-outline btn-sm" data-portal-act="openSignedDownload" data-endpoint="notices/${esc(n.id)}/download">Download Attachment</button>` : ''}
           </div>
         </div>`;
       }).join('') || '<div class="card">No published notices yet.</div>'}
@@ -545,7 +545,7 @@ const views = {
       : '';
     content.innerHTML = `${teacherUpload}
       <div class="card"><table><thead><tr><th>Title</th><th>Subject</th><th>File</th><th>Actions</th></tr></thead><tbody>
-        ${data.items.map((m) => `<tr><td><strong>${esc(m.title)}</strong></td><td>${esc(m.subject_code)}</td><td>${esc(m.file_name)}</td><td style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-outline btn-sm" onclick="viewPortalMaterialDetails('${m.id}')">Details</button><button class="btn btn-primary btn-sm" onclick="openSignedDownload('materials/${m.id}/download')">Download</button></td></tr>`).join('') || '<tr><td colspan="4">No study materials yet</td></tr>'}
+        ${data.items.map((m) => `<tr><td><strong>${esc(m.title)}</strong></td><td>${esc(m.subject_code)}</td><td>${esc(m.file_name)}</td><td style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-outline btn-sm" data-portal-act="viewMaterialDetails" data-id="${esc(m.id)}">Details</button><button class="btn btn-primary btn-sm" data-portal-act="openSignedDownload" data-endpoint="materials/${esc(m.id)}/download">Download</button></td></tr>`).join('') || '<tr><td colspan="4">No study materials yet</td></tr>'}
       </tbody></table></div>`;
     const mf = document.getElementById('mat-form');
     if (mf) {
@@ -593,7 +593,7 @@ const views = {
             <h3 style="margin:0;">${esc(a.title)} (${esc(a.subject_code)})</h3>
             <div style="display:flex;gap:8px;align-items:center;">
               <span class="badge">Due: ${esc(String(a.due_at).slice(0, 16))} · Max ${a.max_marks}</span>
-              <button class="btn btn-outline btn-sm" onclick="viewPortalAssignmentDetails('${a.id}')">Details</button>
+              <button class="btn btn-outline btn-sm" data-portal-act="viewAssignmentDetails" data-id="${esc(a.id)}">Details</button>
             </div>
           </div>
           <p style="margin-top:6px;">${esc(a.instructions)}</p>
@@ -1596,7 +1596,7 @@ function showNoticePopupModal(notice, onDismiss = null) {
       </div>
       <div style="white-space:pre-line;line-height:1.75;font-size:15px;">${esc(notice.body || '')}</div>`,
     footerHtml: `
-      ${notice.attachment_storage_key ? `<button type="button" class="btn btn-outline btn-sm" onclick="openSignedDownload('notices/${notice.id}/download')">Download Attachment</button>` : ''}
+      ${notice.attachment_storage_key ? `<button type="button" class="btn btn-outline btn-sm" data-portal-act="openSignedDownload" data-endpoint="notices/${esc(notice.id)}/download">Download Attachment</button>` : ''}
       <button type="button" class="btn btn-primary btn-sm" id="saic-notice-popup-ok">Got It (Mark Read)</button>`,
   });
   const okBtn = document.getElementById('saic-notice-popup-ok');
@@ -1662,7 +1662,7 @@ window.viewPortalMaterialDetails = (id) => {
     subtitle: `Subject: ${m.subject_code || '-'} · File: ${m.file_name || '-'}`,
     backLabel: 'Back to Study Materials',
     onBack: () => loadTab('materials'),
-    actionsHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="openSignedDownload('materials/${m.id}/download')">Download File</button>`,
+    actionsHtml: `<button type="button" class="btn btn-primary btn-sm" data-portal-act="openSignedDownload" data-endpoint="materials/${esc(m.id)}/download">Download File</button>`,
     bodyHtml: `
       <div class="card" style="max-width:740px;">
         <table><tbody>
@@ -1741,7 +1741,7 @@ window.gtCreateAccount = async (studentIdNumber, fullName) => {
         </div>
       </form>`,
     footerHtml: `
-      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="button" class="btn btn-outline btn-sm" data-portal-act="closeModal">Cancel</button>
       <button type="submit" form="gt-acc-modal-form" class="btn btn-primary btn-sm">Create Account</button>
     `,
   });
@@ -1958,6 +1958,27 @@ document.addEventListener('click', (e) => {
   if (!btn) return;
   const act = btn.dataset.portalAct;
   switch (act) {
+    case 'loadTab':
+      loadTab(btn.dataset.tab || 'overview');
+      break;
+    case 'viewNoticeDetails':
+      window.viewPortalNoticeDetails?.(btn.dataset.id || '');
+      break;
+    case 'viewMaterialDetails':
+      window.viewPortalMaterialDetails?.(btn.dataset.id || '');
+      break;
+    case 'viewAssignmentDetails':
+      window.viewPortalAssignmentDetails?.(btn.dataset.id || '');
+      break;
+    case 'openSignedDownload':
+      window.openSignedDownload?.(btn.dataset.endpoint || '');
+      break;
+    case 'unlinkGuideStudent':
+      window.unlinkGuideStudent?.(btn.dataset.id || '');
+      break;
+    case 'closeModal':
+      SaicCore.closeModal();
+      break;
     case 'openExamMarks':
       window.openExamMarks?.(
         btn.dataset.examId || '',

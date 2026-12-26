@@ -136,7 +136,7 @@
               <td>${esc(s.ip_address || '-')}</td>
               <td>${esc(s.created_at)}</td>
               <td>${esc(s.expires_at)}</td>
-              <td><button class="btn btn-outline btn-sm" onclick="revokeSession('${s.id}')">Revoke</button></td>
+              <td><button class="btn btn-outline btn-sm" data-revoke-session="${esc(s.id)}">Revoke</button></td>
             </tr>`).join('') || '<tr><td colspan="5">No active sessions</td></tr>';
 
         document.getElementById('events-body').innerHTML =
@@ -155,6 +155,13 @@
       await api(`auth/sessions/${id}`, { method: 'DELETE' });
       loadSecurityData();
     };
+
+    document.getElementById('sessions-body').addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-revoke-session]');
+      if (btn && btn.dataset.revokeSession) {
+        window.revokeSession(btn.dataset.revokeSession);
+      }
+    });
 
     document.getElementById('revoke-all-btn').addEventListener('click', async () => {
       if (!confirm('Sign out from ALL devices including this one?')) return;

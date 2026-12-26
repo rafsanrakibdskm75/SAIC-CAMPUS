@@ -35,23 +35,23 @@ const views = {
     const smtpDriver = String(smtp.driver || (smtp.configured ? 'configured' : 'disabled')).toUpperCase();
     content.innerHTML = `
       <div class="quick-grid">
-        <button type="button" class="quick-tile" onclick="loadTab('verifications')">
+        <button type="button" class="quick-tile" data-saic-act="loadTab" data-tab="verifications">
           <span class="quick-tile-title">Review Verifications →</span>
           <span class="quick-tile-sub">${k.pendingVerifications} pending student ID(s)</span>
         </button>
-        <button type="button" class="quick-tile" onclick="loadTab('profileRequests')">
+        <button type="button" class="quick-tile" data-saic-act="loadTab" data-tab="profileRequests">
           <span class="quick-tile-title">Profile Edit Requests →</span>
           <span class="quick-tile-sub">Review student &amp; teacher profile updates</span>
         </button>
-        <button type="button" class="quick-tile" onclick="loadTab('notices')">
+        <button type="button" class="quick-tile" data-saic-act="loadTab" data-tab="notices">
           <span class="quick-tile-title">Publish / Manage Notices →</span>
           <span class="quick-tile-sub">Auto pop-up (High/Urgent) or Red Dot</span>
         </button>
-        <button type="button" class="quick-tile" onclick="loadTab('messages')">
+        <button type="button" class="quick-tile" data-saic-act="loadTab" data-tab="messages">
           <span class="quick-tile-title">Campus Messages →</span>
           <span class="quick-tile-sub">Chat with students &amp; teachers</span>
         </button>
-        <button type="button" class="quick-tile" onclick="loadTab('settings')">
+        <button type="button" class="quick-tile" data-saic-act="loadTab" data-tab="settings">
           <span class="quick-tile-title">Super Admin Settings &amp; Mail →</span>
           <span class="quick-tile-sub">Platform rules, SMTP &amp; email templates</span>
         </button>
@@ -103,12 +103,12 @@ const views = {
                 <td><span class="badge">${esc(v.status)}</span></td>
                 <td><a href="${esc(v.collegeIdDownloadUrl)}" target="_blank" class="btn btn-sm btn-outline">View ID</a></td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button class="btn btn-sm btn-outline" onclick="viewVerificationDetails('${v.id}')">Details</button>
+                  <button class="btn btn-sm btn-outline" data-saic-act="viewVerification" data-id="${esc(v.id)}">Details</button>
                   ${['VERIFIED','REJECTED'].includes(v.status)
                     ? `<button class="btn btn-sm btn-primary" disabled style="opacity:.45;cursor:not-allowed;">Approve</button>
                        <button class="btn btn-sm btn-danger" disabled style="opacity:.45;cursor:not-allowed;">Reject</button>`
-                    : `<button class="btn btn-sm btn-primary" onclick="decideVerif('${v.id}','approve')">Approve</button>
-                       <button class="btn btn-sm btn-danger" onclick="decideVerif('${v.id}','reject')">Reject</button>`}
+                    : `<button class="btn btn-sm btn-primary" data-saic-act="decideVerif" data-id="${esc(v.id)}" data-decision="approve">Approve</button>
+                       <button class="btn btn-sm btn-danger" data-saic-act="decideVerif" data-id="${esc(v.id)}" data-decision="reject">Reject</button>`}
                 </td>
               </tr>`).join('') || '<tr><td colspan="6">No verification requests</td></tr>'}
           </tbody>
@@ -293,8 +293,8 @@ const views = {
                       <td>${esc(t.department_code)}</td>
                       <td>${esc(t.designation)}</td>
                       <td style="display:flex;gap:6px;">
-                        <button class="btn btn-sm btn-primary" onclick="decideTeacher('${t.id}','approve')">Confirm</button>
-                        <button class="btn btn-sm btn-danger" onclick="decideTeacher('${t.id}','reject')">Reject</button>
+                        <button class="btn btn-sm btn-primary" data-saic-act="decideTeacher" data-id="${esc(t.id)}" data-decision="approve">Confirm</button>
+                        <button class="btn btn-sm btn-danger" data-saic-act="decideTeacher" data-id="${esc(t.id)}" data-decision="reject">Reject</button>
                       </td>
                     </tr>`).join('')}
                 </tbody>
@@ -436,8 +436,8 @@ const views = {
                     <select id="gt-sel-${c.id}" style="min-width:190px;max-width:240px;padding:6px 8px;font-size:12.5px;">
                       ${teacherOpts(c.guide_teacher_profile_id)}
                     </select>
-                    <button class="btn btn-sm btn-primary" onclick="saveClassGuideTeacher('${c.id}')">Save</button>
-                    ${c.guide_teacher_profile_id ? `<button class="btn btn-sm btn-danger" onclick="removeClassGuideTeacher('${c.id}')">Remove</button>` : ''}
+                    <button class="btn btn-sm btn-primary" data-saic-act="saveClassGuideTeacher" data-id="${esc(c.id)}">Save</button>
+                    ${c.guide_teacher_profile_id ? `<button class="btn btn-sm btn-danger" data-saic-act="removeClassGuideTeacher" data-id="${esc(c.id)}">Remove</button>` : ''}
                   </div>
                 </td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -531,7 +531,7 @@ const views = {
     const subOpts = a.subjects.map((s) => `<option value="${s.id}">${esc(s.code)} — ${esc(s.name)}</option>`).join('');
 
     const toggleBtn = (entity, item) =>
-      `<button class="btn btn-sm btn-outline" onclick="toggleAcademicActive('${entity}','${item.id}',${item.is_active ? 'false' : 'true'})">${item.is_active ? 'Deactivate' : 'Activate'}</button>`;
+      `<button class="btn btn-sm btn-outline" data-saic-act="toggleAcademicActive" data-entity="${esc(entity)}" data-id="${esc(item.id)}" data-active="${item.is_active ? 'false' : 'true'}">${item.is_active ? 'Deactivate' : 'Activate'}</button>`;
 
     content.innerHTML = `
       <div class="grid-4" style="margin-bottom:18px;">
@@ -783,14 +783,14 @@ const views = {
               <td><span class="badge ${statusClass(n.status)}">${n.status === 'ARCHIVED' ? 'DEACTIVATED' : esc(n.status)}</span></td>
               <td>${esc(n.author_name)}</td>
               <td style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button class="btn btn-sm btn-outline" onclick="viewNoticeDetails('${n.id}')">View</button>
-                <button class="btn btn-sm btn-outline" onclick="editNoticeModal('${n.id}')">Edit</button>
+                <button class="btn btn-sm btn-outline" data-saic-act="viewNoticeDetails" data-id="${esc(n.id)}">View</button>
+                <button class="btn btn-sm btn-outline" data-saic-act="editNoticeModal" data-id="${esc(n.id)}">Edit</button>
                 ${
                   n.status === 'PUBLISHED'
-                    ? `<button class="btn btn-sm btn-outline" onclick="toggleNoticeStatus('${n.id}','deactivate')">Deactivate</button>`
-                    : `<button class="btn btn-sm btn-primary" onclick="toggleNoticeStatus('${n.id}','publish')">Publish</button>`
+                    ? `<button class="btn btn-sm btn-outline" data-saic-act="toggleNoticeStatus" data-id="${esc(n.id)}" data-action="deactivate">Deactivate</button>`
+                    : `<button class="btn btn-sm btn-primary" data-saic-act="toggleNoticeStatus" data-id="${esc(n.id)}" data-action="publish">Publish</button>`
                 }
-                <button class="btn btn-sm btn-danger" onclick="deleteNotice('${n.id}')">Delete</button>
+                <button class="btn btn-sm btn-danger" data-saic-act="deleteNotice" data-id="${esc(n.id)}">Delete</button>
               </td>
             </tr>`).join('') || '<tr><td colspan="6">No notices yet</td></tr>'}
         </tbody></table>
@@ -896,7 +896,7 @@ const views = {
         <div class="card" style="border-color:#f59e0b;">
           <h3>Special Settings Currently Removed</h3>
           <p style="margin-top:8px;">The Special Settings module is currently disabled/removed by Super Admin.</p>
-          ${sp.canRemoveSpecialSettings ? `<button type="button" class="btn btn-primary btn-sm" style="margin-top:12px;" onclick="toggleSpecialSettingsVisibility(true)">Restore Special Settings</button>` : ''}
+          ${sp.canRemoveSpecialSettings ? `<button type="button" class="btn btn-primary btn-sm" style="margin-top:12px;" data-saic-act="toggleSpecialSettingsVisibility" data-enabled="true">Restore Special Settings</button>` : ''}
         </div>`;
       return;
     }
@@ -916,7 +916,7 @@ const views = {
           </div>
           ${
             sp.canRemoveSpecialSettings
-              ? `<button type="button" class="btn btn-danger btn-sm" onclick="toggleSpecialSettingsVisibility(false)">Remove Special Settings</button>`
+              ? `<button type="button" class="btn btn-danger btn-sm" data-saic-act="toggleSpecialSettingsVisibility" data-enabled="false">Remove Special Settings</button>`
               : ''
           }
         </div>
@@ -940,7 +940,7 @@ const views = {
             <h3 style="margin:4px 0 4px;">Website &amp; Mobile App Maintenance Control</h3>
             <p style="font-size:12.5px;color:var(--saic-muted);margin:0;">When active, both the Website and Mobile App show the Maintenance Screen immediately (Admin Console remains accessible).</p>
           </div>
-          <button type="button" class="btn ${d.maintenanceMode ? 'btn-primary' : 'btn-danger'} btn-sm" id="special-maintenance-toggle-btn" onclick="toggleMaintenanceMode(${d.maintenanceMode ? 'false' : 'true'})">
+          <button type="button" class="btn ${d.maintenanceMode ? 'btn-primary' : 'btn-danger'} btn-sm" id="special-maintenance-toggle-btn" data-saic-act="toggleMaintenanceMode" data-enabled="${d.maintenanceMode ? 'false' : 'true'}">
             ${d.maintenanceMode ? 'Deactivate Maintenance Mode' : 'Activate Maintenance Mode'}
           </button>
         </div>
@@ -954,12 +954,12 @@ const views = {
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <input id="special-maintenance-message" value="${esc(d.maintenanceMessage || 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.')}" placeholder="Maintenance screen message" style="flex:1;min-width:240px;" />
-            <button type="button" class="btn btn-outline btn-sm" onclick="toggleMaintenanceMode(${d.maintenanceMode ? 'true' : 'false'})">Save Screen</button>
+            <button type="button" class="btn btn-outline btn-sm" data-saic-act="toggleMaintenanceMode" data-enabled="${d.maintenanceMode ? 'true' : 'false'}">Save Screen</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <input type="file" id="special-maintenance-media" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" style="flex:1;min-width:240px;" />
-            <button type="button" class="btn btn-outline btn-sm" onclick="uploadMaintenanceMedia()">Upload Animation / Image / Video</button>
-            ${d.maintenanceMedia ? `<button type="button" class="btn btn-outline btn-sm" onclick="removeMaintenanceMedia()">Remove Media</button>` : ''}
+            <button type="button" class="btn btn-outline btn-sm" data-saic-act="uploadMaintenanceMedia">Upload Animation / Image / Video</button>
+            ${d.maintenanceMedia ? `<button type="button" class="btn btn-outline btn-sm" data-saic-act="removeMaintenanceMedia">Remove Media</button>` : ''}
           </div>
           ${d.maintenanceMedia ? (d.maintenanceMediaType === 'video'
             ? `<video src="${esc(d.maintenanceMedia)}" autoplay muted loop playsinline style="max-width:420px;width:100%;border-radius:12px;"></video>`
@@ -1002,7 +1002,7 @@ const views = {
                 <td><strong>${esc(a.teacher_name)}</strong><br/><small style="color:var(--saic-muted);">${esc(a.teacher_code || a.teacher_designation)}</small></td>
                 <td><span class="badge ${a.assignment_type === 'GUIDE_LINKED' ? 'badge-ok' : ''}">${a.assignment_type === 'GUIDE_LINKED' ? 'Guide Linked' : 'Admin Assigned'}</span></td>
                 <td>${esc(a.notes || '-')}</td>
-                <td><button type="button" class="btn btn-sm btn-danger" onclick="removeStudentTeacherAssignment('${a.id}')">Unassign</button></td>
+                <td><button type="button" class="btn btn-sm btn-danger" data-saic-act="removeStudentTeacherAssignment" data-id="${esc(a.id)}">Unassign</button></td>
               </tr>`).join('') || '<tr><td colspan="7">No students assigned to specific teachers yet.</td></tr>'}
           </tbody>
         </table>
@@ -1191,7 +1191,7 @@ const views = {
             <h3 style="margin:0;">Email Templates Manager (${templates.length})</h3>
             <p style="font-size:12.5px;color:var(--saic-muted);margin:3px 0 0;">View, add, edit, remove, or load any template into the mail sender below.</p>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="openMailTemplateModal(null)">+ Add New Template</button>
+          <button type="button" class="btn btn-primary btn-sm" data-saic-act="openMailTemplateModal" data-id="">+ Add New Template</button>
         </div>
         <table>
           <thead><tr><th>Template Name</th><th>Category</th><th>Type</th><th>Subject</th><th>Status</th><th>Actions</th></tr></thead>
@@ -1204,9 +1204,9 @@ const views = {
                 <td>${esc(String(t.subject || '').slice(0, 60))}</td>
                 <td><span class="badge ${t.is_active ? 'badge-ok' : 'badge-warn'}">${t.is_active ? 'Active' : 'Inactive'}</span></td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-sm btn-primary" onclick="useMailTemplate('${t.id}')">Use</button>
-                  <button type="button" class="btn btn-sm btn-outline" onclick="openMailTemplateModal('${t.id}')">Edit</button>
-                  <button type="button" class="btn btn-sm btn-danger" onclick="deleteMailTemplate('${t.id}')">Remove</button>
+                  <button type="button" class="btn btn-sm btn-primary" data-saic-act="useMailTemplate" data-id="${esc(t.id)}">Use</button>
+                  <button type="button" class="btn btn-sm btn-outline" data-saic-act="openMailTemplateModal" data-id="${esc(t.id)}">Edit</button>
+                  <button type="button" class="btn btn-sm btn-danger" data-saic-act="deleteMailTemplate" data-id="${esc(t.id)}">Remove</button>
                 </td>
               </tr>`).join('') || '<tr><td colspan="6">No templates yet. Click "+ Add New Template".</td></tr>'}
           </tbody>
@@ -1398,7 +1398,7 @@ window.adminEditIdCard = async (userId, currentName, currentIdNo) => {
         </label>
       </form>`,
     footerHtml: `
-      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="closeModal">Cancel</button>
       <button type="submit" form="adm-idcard-form" class="btn btn-primary btn-sm">Save Changes</button>
     `,
   });
@@ -1443,7 +1443,7 @@ window.adminChangeUserPassword = async (userId, fullName) => {
         </div>
       </form>`,
     footerHtml: `
-      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="closeModal">Cancel</button>
       <button type="submit" form="adm-pw-form" class="btn btn-primary btn-sm">Update Password</button>
     `,
   });
@@ -1542,7 +1542,7 @@ window.editClassPrompt = async (sectionId, currentCode, currentName, currentShif
         </div>
       </form>`,
     footerHtml: `
-      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="closeModal">Cancel</button>
       <button type="submit" form="edit-class-form" class="btn btn-primary btn-sm">Save Updates</button>
     `,
   });
@@ -1589,7 +1589,7 @@ window.viewClassDetails = async (sectionId) => {
       subtitle: `${c.department_code} · Batch ${c.batch_code} · Shift: ${c.shift || 'Standard'}`,
       backLabel: 'Back to Classes',
       onBack: () => loadTab('classes'),
-      actionsHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="editClassPrompt('${c.id}','${esc(c.code)}','${esc(c.name)}','${esc(c.shift || '')}')">Update Class</button>`,
+      actionsHtml: `<button type="button" class="btn btn-primary btn-sm" data-saic-act="editClass" data-id="${esc(c.id)}" data-code="${esc(c.code)}" data-name="${esc(c.name)}" data-shift="${esc(c.shift || '')}">Update Class</button>`,
       bodyHtml: `
         <div class="grid-3" style="margin-bottom:18px;">
           <div class="card"><p class="stat-lbl">Guide Teacher</p><p style="font-size:15px;font-weight:700;margin:6px 0 0;">${c.guide_teacher_name ? `${esc(c.guide_teacher_name)} (${esc(c.guide_teacher_code || 'Faculty')})` : 'Not assigned'}</p></div>
@@ -1628,9 +1628,9 @@ window.viewStudentDetails = (userId) => {
     backLabel: 'Back to Students',
     onBack: () => loadTab('students'),
     actionsHtml: `
-      <button type="button" class="btn btn-outline btn-sm" onclick="adminEditIdCard('${s.user_id}','${esc(s.full_name)}','${esc(s.student_id_number)}')">Edit ID Card</button>
-      <button type="button" class="btn btn-outline btn-sm" onclick="adminChangeUserPassword('${s.user_id}','${esc(s.full_name)}')">Reset Password</button>
-      ${isSuperAdminUser() ? `<button type="button" class="btn btn-primary btn-sm" onclick="superAdminAutoLogin('${s.user_id}','${esc(s.full_name)}')">Auto-Login</button>` : ''}
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="editIdCard" data-uid="${esc(s.user_id)}" data-name="${esc(s.full_name)}" data-sid="${esc(s.student_id_number)}">Edit ID Card</button>
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="changePw" data-uid="${esc(s.user_id)}" data-name="${esc(s.full_name)}">Reset Password</button>
+      ${isSuperAdminUser() ? `<button type="button" class="btn btn-primary btn-sm" data-saic-act="autoLogin" data-uid="${esc(s.user_id)}" data-name="${esc(s.full_name)}">Auto-Login</button>` : ''}
     `,
     bodyHtml: `
       <div class="grid-3" style="margin-bottom:18px;">
@@ -1662,9 +1662,9 @@ window.viewTeacherDetails = (teacherId) => {
     backLabel: 'Back to Teachers',
     onBack: () => loadTab('teachers'),
     actionsHtml: `
-      <button type="button" class="btn btn-primary btn-sm" onclick="assignOfferingsPrompt('${t.id}','${esc(t.full_name)}')">Assign Classes (${Number(t.assigned_count || 0)})</button>
-      <button type="button" class="btn btn-outline btn-sm" onclick="adminChangeUserPassword('${t.user_id}','${esc(t.full_name)}')">Reset Password</button>
-      ${isSuperAdminUser() ? `<button type="button" class="btn btn-accent btn-sm" onclick="superAdminAutoLogin('${t.user_id}','${esc(t.full_name)}')">Auto-Login</button>` : ''}
+      <button type="button" class="btn btn-primary btn-sm" data-saic-act="assignOfferings" data-id="${esc(t.id)}" data-name="${esc(t.full_name)}">Assign Classes (${Number(t.assigned_count || 0)})</button>
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="changePw" data-uid="${esc(t.user_id)}" data-name="${esc(t.full_name)}">Reset Password</button>
+      ${isSuperAdminUser() ? `<button type="button" class="btn btn-accent btn-sm" data-saic-act="autoLogin" data-uid="${esc(t.user_id)}" data-name="${esc(t.full_name)}">Auto-Login</button>` : ''}
     `,
     bodyHtml: `
       <div class="grid-3" style="margin-bottom:18px;">
@@ -1699,8 +1699,8 @@ window.viewVerificationDetails = (id) => {
     actionsHtml: ['VERIFIED', 'REJECTED'].includes(v.status)
       ? `<span class="badge ${v.status === 'VERIFIED' ? 'badge-ok' : 'badge-err'}" style="padding:7px 12px;">Already ${esc(v.status)}</span>`
       : `
-      <button type="button" class="btn btn-primary btn-sm" onclick="decideVerif('${v.id}','approve')">Approve Student</button>
-      <button type="button" class="btn btn-danger btn-sm" onclick="decideVerif('${v.id}','reject')">Reject</button>
+      <button type="button" class="btn btn-primary btn-sm" data-saic-act="decideVerif" data-id="${esc(v.id)}" data-decision="approve">Approve Student</button>
+      <button type="button" class="btn btn-danger btn-sm" data-saic-act="decideVerif" data-id="${esc(v.id)}" data-decision="reject">Reject</button>
     `,
     bodyHtml: `
       <div class="grid-2">
@@ -1737,8 +1737,8 @@ window.viewNoticeDetails = (id) => {
       </div>
       <div style="white-space:pre-wrap;line-height:1.7;font-size:15px;">${esc(n.body || '')}</div>`,
     footerHtml: `
-      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal();editNoticeModal('${n.id}')">Edit</button>
-      <button type="button" class="btn btn-primary btn-sm" onclick="SaicCore.closeModal()">Close</button>`,
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="closeAndEditNotice" data-id="${esc(n.id)}">Edit</button>
+      <button type="button" class="btn btn-primary btn-sm" data-saic-act="closeModal">Close</button>`,
   });
 };
 
@@ -1777,7 +1777,7 @@ window.editNoticeModal = (id) => {
         </div>
       </form>`,
     footerHtml: `
-      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="closeModal">Cancel</button>
       <button type="submit" form="edit-notice-form" class="btn btn-primary btn-sm">Save Changes</button>`,
   });
   document.getElementById('edit-notice-form').onsubmit = async (e) => {
@@ -1878,7 +1878,7 @@ window.openMailTemplateModal = (id) => {
         }
       </form>`,
     footerHtml: `
-      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="closeModal">Cancel</button>
       <button type="submit" form="tpl-modal-form" class="btn btn-primary btn-sm">${isEdit ? 'Save Template' : 'Create Template'}</button>`,
   });
   document.getElementById('tpl-modal-form').onsubmit = async (e) => {
@@ -1947,7 +1947,7 @@ window.decideVerif = async (id, action) => {
         <textarea name="notes" rows="3" required placeholder="e.g. College ID card photo is blurry or cropped..."></textarea>
       </form>`,
     footerHtml: `
-      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="closeModal">Cancel</button>
       <button type="submit" form="verif-rej-form" class="btn btn-danger btn-sm">Reject Verification</button>
     `,
   });
@@ -2037,7 +2037,7 @@ window.decideTeacher = async (id, action) => {
         <textarea name="notes" rows="3" placeholder="Reason for rejection (optional)..."></textarea>
       </form>`,
     footerHtml: `
-      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="closeModal">Cancel</button>
       <button type="submit" form="teach-rej-form" class="btn btn-danger btn-sm">Reject Application</button>
     `,
   });
@@ -2082,7 +2082,7 @@ if (globalSearchForm) {
         <div class="card">
           <h3>Teachers (${data.teachers.length})</h3>
           <table><thead><tr><th>Unique Teacher ID</th><th>Name</th><th>Email</th><th>Branch</th><th>Department</th><th>Status</th><th>Action</th></tr></thead><tbody>
-            ${data.teachers.map((t) => `<tr><td><strong>${esc(t.employee_code || '-')}</strong></td><td>${esc(t.full_name)}</td><td>${esc(t.email)}</td><td>${esc(t.branch_name || 'Mirpur-14')}</td><td>${esc(t.department_code)}</td><td><span class="badge ${t.account_status === 'VERIFIED' ? 'badge-ok' : 'badge-warn'}">${esc(t.account_status)}</span></td><td>${t.account_status === 'PENDING_VERIFICATION' ? `<button class="btn btn-sm btn-primary" onclick="decideTeacher('${t.id}','approve')">Confirm</button>` : '—'}</td></tr>`).join('') || '<tr><td colspan="7">No teachers matched</td></tr>'}
+            ${data.teachers.map((t) => `<tr><td><strong>${esc(t.employee_code || '-')}</strong></td><td>${esc(t.full_name)}</td><td>${esc(t.email)}</td><td>${esc(t.branch_name || 'Mirpur-14')}</td><td>${esc(t.department_code)}</td><td><span class="badge ${t.account_status === 'VERIFIED' ? 'badge-ok' : 'badge-warn'}">${esc(t.account_status)}</span></td><td>${t.account_status === 'PENDING_VERIFICATION' ? `<button class="btn btn-sm btn-primary" data-saic-act="decideTeacher" data-id="${esc(t.id)}" data-decision="approve">Confirm</button>` : '—'}</td></tr>`).join('') || '<tr><td colspan="7">No teachers matched</td></tr>'}
           </tbody></table>
         </div>`;
     } catch (err) {
@@ -2118,7 +2118,7 @@ window.createAccountForPreReg = async (studentIdNumber, fullName) => {
         </div>
       </form>`,
     footerHtml: `
-      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="closeModal">Cancel</button>
       <button type="submit" form="prereg-acc-form" class="btn btn-primary btn-sm">Create Account</button>
     `,
   });
@@ -2179,7 +2179,7 @@ window.assignOfferingsPrompt = async (teacherId, fullName) => {
     size: 'lg',
     bodyHtml: '<div id="assign-off-wrap">Loading subject offerings...</div>',
     footerHtml: `
-      <button type="button" class="btn btn-outline btn-sm" onclick="SaicCore.closeModal()">Cancel</button>
+      <button type="button" class="btn btn-outline btn-sm" data-saic-act="closeModal">Cancel</button>
       <button type="submit" form="assign-off-form" class="btn btn-primary btn-sm">Save Assignments</button>
     `,
   });
@@ -2238,6 +2238,67 @@ document.addEventListener('click', (e) => {
   if (!btn) return;
   const act = btn.dataset.saicAct;
   switch (act) {
+    case 'loadTab':
+      loadTab(btn.dataset.tab || 'dashboard');
+      break;
+    case 'viewVerification':
+      window.viewVerificationDetails?.(btn.dataset.id || '');
+      break;
+    case 'decideVerif':
+      window.decideVerif?.(btn.dataset.id || '', btn.dataset.decision || 'approve');
+      break;
+    case 'saveClassGuideTeacher':
+      window.saveClassGuideTeacher?.(btn.dataset.id || '');
+      break;
+    case 'removeClassGuideTeacher':
+      window.removeClassGuideTeacher?.(btn.dataset.id || '');
+      break;
+    case 'toggleAcademicActive':
+      window.toggleAcademicActive?.(btn.dataset.entity || '', btn.dataset.id || '', btn.dataset.active === 'true');
+      break;
+    case 'viewNoticeDetails':
+      window.viewNoticeDetails?.(btn.dataset.id || '');
+      break;
+    case 'editNoticeModal':
+      window.editNoticeModal?.(btn.dataset.id || '');
+      break;
+    case 'toggleNoticeStatus':
+      window.toggleNoticeStatus?.(btn.dataset.id || '', btn.dataset.action || 'publish');
+      break;
+    case 'deleteNotice':
+      window.deleteNotice?.(btn.dataset.id || '');
+      break;
+    case 'useMailTemplate':
+      window.useMailTemplate?.(btn.dataset.id || '');
+      break;
+    case 'openMailTemplateModal':
+      window.openMailTemplateModal?.(btn.dataset.id || null);
+      break;
+    case 'deleteMailTemplate':
+      window.deleteMailTemplate?.(btn.dataset.id || '');
+      break;
+    case 'toggleSpecialSettingsVisibility':
+      window.toggleSpecialSettingsVisibility?.(btn.dataset.enabled === 'true');
+      break;
+    case 'toggleMaintenanceMode':
+      window.toggleMaintenanceMode?.(btn.dataset.enabled === 'true');
+      break;
+    case 'uploadMaintenanceMedia':
+      window.uploadMaintenanceMedia?.();
+      break;
+    case 'removeMaintenanceMedia':
+      window.removeMaintenanceMedia?.();
+      break;
+    case 'removeStudentTeacherAssignment':
+      window.removeStudentTeacherAssignment?.(btn.dataset.id || '');
+      break;
+    case 'closeModal':
+      SaicCore.closeModal();
+      break;
+    case 'closeAndEditNotice':
+      SaicCore.closeModal();
+      window.editNoticeModal?.(btn.dataset.id || '');
+      break;
     case 'createPreReg':
       window.createAccountForPreReg?.(btn.dataset.sid || '', btn.dataset.name || '');
       break;

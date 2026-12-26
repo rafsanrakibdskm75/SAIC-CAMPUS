@@ -7,9 +7,9 @@ declare(strict_types=1);
  * Usage (on the server, where .env lives):
  *   php database/decrypt-backup.php storage/backups/backup-....sql.enc
  *
- * Writes the plain .sql next to it. The key comes from
- * BACKUP_ENCRYPTION_KEY, or JWT_ACCESS_SECRET when that is not set —
- * the same value the server used to encrypt it.
+ * Writes the plain .sql next to it. The key is the dedicated
+ * BACKUP_ENCRYPTION_KEY used by the server to encrypt it. Run this offline
+ * on a trusted machine; never keep this script on a production server.
  */
 
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -23,7 +23,7 @@ if ($file === '' || !is_file($file)) {
     exit(1);
 }
 
-$keyMaterial = Env::str('BACKUP_ENCRYPTION_KEY', '') ?: Env::requireSecret('JWT_ACCESS_SECRET');
+$keyMaterial = Env::requireSecret('BACKUP_ENCRYPTION_KEY');
 $plain = SecretBox::decrypt(trim((string) file_get_contents($file)), $keyMaterial);
 if ($plain === '') {
     fwrite(STDERR, "Could not decrypt. Wrong key, or the file is damaged.\n");

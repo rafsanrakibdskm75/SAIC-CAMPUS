@@ -11,6 +11,7 @@ use SaicCampus\Core\Env;
 use SaicCampus\Core\SecretBox;
 use SaicCampus\Core\Validator;
 use SaicCampus\Middleware\AuthMiddleware;
+use SaicCampus\Middleware\SecurityMiddleware;
 use SaicCampus\Services\AuditService;
 
 /**
@@ -23,23 +24,30 @@ use SaicCampus\Services\AuditService;
  */
 final class BlueprintRoutes
 {
+    /** @return array<string, mixed> */
     private static function body(Request $req): array
     {
-        return is_array($req->body) ? $req->body : [];
+        return $req->body;
     }
 
+    /** @param array<string, mixed> $b */
     private static function str(array $b, string $key, string $default = ''): string
     {
         $v = $b[$key] ?? $default;
         return is_scalar($v) ? trim((string) $v) : $default;
     }
 
+    /** @param array<string, mixed> $b */
     private static function num(array $b, string $key, float $default = 0.0): float
     {
         $v = $b[$key] ?? $default;
         return is_numeric($v) ? (float) $v : $default;
     }
 
+    /**
+     * @param array<string, mixed> $b
+     * @param array<int, string> $fields
+     */
     private static function requireFields(array $b, array $fields): void
     {
         foreach ($fields as $f) {
@@ -49,6 +57,7 @@ final class BlueprintRoutes
         }
     }
 
+    /** @return array<string, mixed>|null */
     private static function teacherProfile(Request $req): ?array
     {
         return Db::queryOne('SELECT * FROM teacher_profiles WHERE user_id = ?', [$req->user['id']]);
@@ -59,7 +68,11 @@ final class BlueprintRoutes
         return AuthMiddleware::isAdminOrHigher($req->user);
     }
 
-    /** Offering ids the teacher is assigned to (all of them for admins). */
+    /**
+     * Offering ids the teacher is assigned to (all of them for admins).
+     *
+     * @return array<int, string>
+     */
     private static function teacherOfferingIds(Request $req): array
     {
         if (self::isAdmin($req)) {
@@ -75,6 +88,7 @@ final class BlueprintRoutes
         );
     }
 
+    /** @param array<int, mixed> $ids */
     private static function placeholders(array $ids): string
     {
         return $ids === [] ? "''" : implode(',', array_fill(0, count($ids), '?'));
@@ -85,6 +99,7 @@ final class BlueprintRoutes
         return new \DateTimeImmutable('now', new \DateTimeZone('Asia/Dhaka'));
     }
 
+    /** @return array{0:string,1:float} */
     private static function gradeFor(float $marks, float $max, ?string $gradingScaleId = null, ?string $programId = null): array
     {
         return CampusRoutes::resolveGradeFromScale($gradingScaleId, $programId, $marks, $max);
@@ -1185,7 +1200,7 @@ final class BlueprintRoutes
                     "INSERT INTO users (id, email, phone, full_name, password_hash, account_status, email_verified_at, is_active)
                      VALUES (?, ?, ?, ?, ?, 'VERIFIED', NOW(3), 1)",
                     [$id, strtolower(self::str($b, 'email')), self::str($b, 'phone') ?: null, self::str($b, 'fullName'),
-                     password_hash(self::str($b, 'password'), PASSWORD_BCRYPT, ['cost' => 10])]
+                     SecurityMiddleware::hashPassword(self::str($b, 'password'))]
                 );
                 Db::execute('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)', [$id, $role['id']]);
             });
@@ -1361,11 +1376,13 @@ final class BlueprintRoutes
             }
             fwrite($out, "SET FOREIGN_KEY_CHECKS=1;\n");
             fclose($out);
-            // Encrypt at rest (AES-256-GCM). Decrypt with
-            // database/decrypt-backup.php using the same server secret.
+            // Encrypt at rest (AES-256-GCM). Decrypt offline with
+            // database/decrypt-backup.php using the dedicated backup key.
+            // Never reuse JWT_ACCESS_SECRET here: rotating the token secret
+            // must not make existing backups permanently unreadable.
             $plain = (string) file_get_contents($tmpPath);
             @unlink($tmpPath);
-            $keyMaterial = Env::str('BACKUP_ENCRYPTION_KEY', '') ?: Env::requireSecret('JWT_ACCESS_SECRET');
+            $keyMaterial = Env::requireSecret('BACKUP_ENCRYPTION_KEY');
             file_put_contents($path, SecretBox::encrypt($plain, $keyMaterial));
             @chmod($path, 0600);
             $size = (int) filesize($path);

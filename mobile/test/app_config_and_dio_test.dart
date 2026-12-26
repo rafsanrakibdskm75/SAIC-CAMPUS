@@ -75,9 +75,9 @@ void main() {
     });
   });
 
-  group('LoginScreen local demo hint', () {
+  group('LoginScreen demo hint', () {
     testWidgets(
-      'shows demo hint only for the 3 demo emails without autofilling password',
+      'never advertises the legacy local-demo password bypass or autofills the password',
       (tester) async {
         final db = AppDatabase(NativeDatabase.memory());
         addTearDown(db.close);
@@ -99,21 +99,18 @@ void main() {
           ),
         );
 
-        expect(find.text('Local demo: any non-empty password'), findsNothing);
-
         final emailField = find.byType(TextField).first;
         final passwordField = find.byType(TextField).last;
 
         await tester.enterText(emailField, 'teacher@saic.local');
         await tester.pump();
 
-        expect(find.text('Local demo: any non-empty password'), findsOneWidget);
+        expect(
+          find.textContaining('Local demo: any non-empty password'),
+          findsNothing,
+        );
         final pwWidget = tester.widget<TextField>(passwordField);
         expect(pwWidget.controller?.text, isEmpty);
-
-        await tester.enterText(emailField, 'other@saic.local');
-        await tester.pump();
-        expect(find.text('Local demo: any non-empty password'), findsNothing);
       },
     );
   });

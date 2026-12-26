@@ -48,7 +48,7 @@ void main() {
     expect(dark.primary, SaicPalette.darkBlue);
     expect(dark.secondary, SaicPalette.darkAmber);
     expect(dark.surface, SaicSurfaceColors.darkContent);
-    expect(SaicSurfaceColors.darkPage, const Color(0xFF101318));
+    expect(SaicSurfaceColors.darkPage, const Color(0xFF0D131D));
   });
 
   testWidgets('semantic warning and success colors adapt to dark mode', (

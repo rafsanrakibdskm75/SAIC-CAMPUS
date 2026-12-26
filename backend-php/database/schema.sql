@@ -206,6 +206,7 @@ CREATE TABLE IF NOT EXISTS refresh_sessions (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   INDEX idx_refresh_user (user_id),
   INDEX idx_refresh_family (family_id),
+  INDEX idx_refresh_expires (expires_at),
   CONSTRAINT fk_refresh_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -218,6 +219,7 @@ CREATE TABLE IF NOT EXISTS security_tokens (
   used_at DATETIME(3) NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   INDEX idx_sec_tok_user_purpose (user_id, purpose, expires_at),
+  INDEX idx_sec_tok_expires (expires_at),
   CONSTRAINT fk_sec_tok_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -948,7 +950,8 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   ip_address VARCHAR(64) NULL,
   success TINYINT(1) NOT NULL DEFAULT 0,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  INDEX idx_login_email_time (email, created_at)
+  INDEX idx_login_email_time (email, created_at),
+  INDEX idx_login_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS user_mfa (

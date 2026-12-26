@@ -5,6 +5,7 @@ require_once dirname(__DIR__) . '/src/bootstrap.php';
 
 use SaicCampus\Core\Db;
 use SaicCampus\Core\Env;
+use SaicCampus\Middleware\SecurityMiddleware;
 
 const SEED_PERMISSIONS = [
     'ACADEMIC_STRUCTURE_MANAGE',
@@ -164,7 +165,7 @@ try {
                 'Set SEED_ADMIN_PASSWORD (min 12 chars, not a placeholder) in .env before seeding the Super Admin account'
             );
         }
-        $passwordHash = password_hash($adminPassword, PASSWORD_BCRYPT, ['cost' => 10]);
+        $passwordHash = SecurityMiddleware::hashPassword($adminPassword);
         $id = Db::uuid();
         Db::execute(
             "INSERT INTO users (id, email, full_name, password_hash, account_status, email_verified_at, is_active)

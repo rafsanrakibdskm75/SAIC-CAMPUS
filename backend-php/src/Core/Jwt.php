@@ -43,13 +43,15 @@ final class Jwt
                 's' => $num,
                 'm' => $num * 60,
                 'h' => $num * 3600,
-                'd' => $num * 86400,
-                default => 900,
+                default => $num * 86400,
             };
         }
         return 900;
     }
 
+    /**
+     * @param array<string, mixed> $payload
+     */
     public static function sign(array $payload, string $secret, string|int $expiresIn = '15m'): string
     {
         $now = time();

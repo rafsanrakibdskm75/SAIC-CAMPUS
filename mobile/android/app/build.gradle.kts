@@ -7,6 +7,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Firebase/FCM reads android/app/google-services.json (gitignored). Apply the
+// Google Services plugin only when that file exists so local/CI builds without
+// Firebase credentials stay green and the app reports push as not configured.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 val hasReleaseKeystore = keystorePropertiesFile.exists()
@@ -59,10 +66,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // The taskGraph guard below fails release builds when no release
+            // keystore is configured, so a debug-signed release can never ship.
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {
-                // Fallback for local release builds until mobile/android/key.properties is configured.
                 signingConfigs.getByName("debug")
             }
         }
@@ -77,6 +85,26 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+// Never produce a release artifact signed with the debug key. Debug and
+// profile builds keep working without a keystore.
+gradle.taskGraph.whenReady {
+    val releaseTasks = setOf(
+        "assembleRelease",
+        "bundleRelease",
+        "packageRelease",
+        "packageReleaseBundle",
+        "minifyReleaseWithR8",
+    )
+    val buildingRelease = allTasks.any { it.project == project && it.name in releaseTasks }
+    if (buildingRelease && !hasReleaseKeystore) {
+        throw GradleException(
+            "Release build requires mobile/android/key.properties with a release keystore. " +
+                "Create the keystore and key.properties (keyAlias, keyPassword, storeFile, storePassword) " +
+                "before running a release build.",
+        )
     }
 }
 

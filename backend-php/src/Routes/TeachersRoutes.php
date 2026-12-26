@@ -9,6 +9,7 @@ use SaicCampus\Core\Response;
 use SaicCampus\Core\Router;
 use SaicCampus\Core\Validator;
 use SaicCampus\Middleware\AuthMiddleware;
+use SaicCampus\Middleware\SecurityMiddleware;
 use SaicCampus\Services\AuditService;
 use SaicCampus\Services\MailTemplatesService;
 use SaicCampus\Services\SmtpService;
@@ -151,7 +152,7 @@ final class TeachersRoutes
                     Response::fail(409, 'EMAIL_EXISTS', 'A user with this email already exists');
                 }
 
-                $passwordHash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
+                $passwordHash = SecurityMiddleware::hashPassword($password);
                 $created = Db::withTransaction(static function () use (
                     $email,
                     $phone,

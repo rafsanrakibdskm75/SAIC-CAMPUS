@@ -408,6 +408,10 @@
     toggle.setAttribute('aria-controls', 'sidebar');
     const sync = () => toggle.setAttribute('aria-expanded', String(sidebar.classList.contains('open')));
     const close = () => { sidebar.classList.remove('open'); sync(); };
+    toggle.addEventListener('click', () => {
+      sidebar.classList.toggle('open');
+      sync();
+    });
     const closeButton = document.createElement('button');
     closeButton.type = 'button';
     closeButton.className = 'saic-sidebar-close';
@@ -581,10 +585,11 @@
             <h1 style="margin:0 0 12px;font-size:24px;font-weight:800;line-height:1.25;">Scheduled Maintenance</h1>
             <p style="margin:0 0 24px;font-size:14.5px;line-height:1.6;color:rgba(255,255,255,0.88);">${msg}</p>
             <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-              <button type="button" onclick="window.location.reload()" style="background:#fec868;color:#1f2912;border:none;border-radius:10px;padding:10px 20px;font-weight:700;font-size:14px;cursor:pointer;">Check Again</button>
+              <button type="button" id="saic-maintenance-retry" style="background:#fec868;color:#1f2912;border:none;border-radius:10px;padding:10px 20px;font-weight:700;font-size:14px;cursor:pointer;">Check Again</button>
             </div>
           </div>
         `;
+        overlay.querySelector('#saic-maintenance-retry')?.addEventListener('click', () => window.location.reload());
         document.body.appendChild(overlay);
       }
     } catch {}

@@ -27,8 +27,10 @@ final class SecurityMiddleware
     private const MAX_FAILED_LOGINS = 5;
     private const MAX_FAILED_OTP = 5;
     private const LOCKOUT_MS = 15 * 60 * 1000;
+    private const LOCKOUT_ALERT_COOLDOWN_MS = 60 * 60 * 1000;
     private const RESEND_COOLDOWN_MS = 30 * 1000;
     private const ESCALATING_BAN_MINUTES = [10, 20, 25];
+    private const PASSWORD_COST_DEFAULT = 12;
 
     private static ?string $cspNonce = null;
 
@@ -57,10 +59,19 @@ final class SecurityMiddleware
             header('Strict-Transport-Security: max-age=15552000; includeSubDomains');
         }
 
-        $csp = implode('; ', [
+        header('Content-Security-Policy: ' . self::contentSecurityPolicy());
+    }
+
+    /**
+     * Strict CSP: scripts only from same-origin files or per-response nonce.
+     * Inline event-handler attributes (onclick/onerror/...) are intentionally
+     * forbidden, so markup must bind listeners from JS instead.
+     */
+    public static function contentSecurityPolicy(): string
+    {
+        return implode('; ', [
             "default-src 'self'",
             "script-src 'self' 'nonce-" . self::cspNonce() . "'",
-            "script-src-attr 'unsafe-inline'",
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
             "font-src 'self' https://fonts.gstatic.com data:",
             "img-src 'self' data: https:",
@@ -70,7 +81,6 @@ final class SecurityMiddleware
             "frame-ancestors 'none'",
             "base-uri 'self'",
         ]);
-        header("Content-Security-Policy: {$csp}");
     }
 
     /**
@@ -133,17 +143,36 @@ final class SecurityMiddleware
         $req->query = self::sanitizeValue($req->query);
         $req->body = self::sanitizeValue($req->body);
 
-        if (self::inspectForAttackPayload($req->query) !== null) {
-            Response::fail(400, 'MALICIOUS_INPUT', 'Request blocked by security filter');
-        }
+        // Regex payload blocking is opt-in (WAF_PAYLOAD_FILTER=true). Prepared
+        // statements and output escaping are the real SQLi/XSS defenses; the
+        // regexes reject legitimate content such as "sleep(8)" or "or 1=1"
+        // in notices, messages and bios, so they are off by default.
+        if (self::payloadFilterEnabled()) {
+            if (self::inspectForAttackPayload($req->query) !== null) {
+                Response::fail(400, 'MALICIOUS_INPUT', 'Request blocked by security filter');
+            }
 
-        if (!empty($req->body)) {
-            $bodyCopy = $req->body;
-            unset($bodyCopy['password'], $bodyCopy['currentPassword'], $bodyCopy['newPassword']);
-            if (self::inspectForAttackPayload($bodyCopy) !== null) {
-                Response::fail(400, 'MALICIOUS_INPUT', 'Request payload blocked by security filter');
+            if (!empty($req->body)) {
+                $bodyCopy = $req->body;
+                unset($bodyCopy['password'], $bodyCopy['currentPassword'], $bodyCopy['newPassword']);
+                if (self::inspectForAttackPayload($bodyCopy) !== null) {
+                    Response::fail(400, 'MALICIOUS_INPUT', 'Request payload blocked by security filter');
+                }
             }
         }
+    }
+
+    public static function payloadFilterEnabled(): bool
+    {
+        return Env::bool('WAF_PAYLOAD_FILTER', false);
+    }
+
+    /**
+     * Exposed for tests/diagnostics: returns the matched pattern name or null.
+     */
+    public static function containsAttackPayload(mixed $value): ?string
+    {
+        return self::inspectForAttackPayload($value);
     }
 
     private static function sanitizeValue(mixed $value, int $depth = 0): mixed
@@ -209,9 +238,13 @@ final class SecurityMiddleware
         int $maxRequests,
         int $windowMs,
         string $code = 'RATE_LIMITED',
-        string $message = 'Too many requests, please retry shortly.'
+        string $message = 'Too many requests, please retry shortly.',
+        ?string $subject = null
     ): void {
-        $key = "rl:{$bucket}:{$req->ip}";
+        $maxRequests = max(1, $maxRequests);
+        // Optional subject (e.g. an account email) is hashed so cache
+        // filenames never contain PII and long values stay bounded.
+        $key = "rl:{$bucket}:" . ($subject !== null ? hash('sha256', $subject) : $req->ip);
         $now = (int) (microtime(true) * 1000);
         $state = Cache::mutate($key, static function ($prev) use ($now, $windowMs) {
             if (!is_array($prev) || ($prev['resetAt'] ?? 0) <= $now) {
@@ -238,7 +271,16 @@ final class SecurityMiddleware
     public static function apiLimiter(): callable
     {
         return static function (Request $req): void {
-            self::rateLimit($req, 'api_v1', 150, 60_000, 'RATE_LIMITED', 'Too many requests, please retry shortly.');
+            // Default 600/min per IP so a whole campus behind one NAT IP can
+            // load the app without throttling itself. Override per deployment.
+            self::rateLimit(
+                $req,
+                'api_v1',
+                max(60, Env::int('API_RATE_LIMIT_PER_MINUTE', 600)),
+                60_000,
+                'RATE_LIMITED',
+                'Too many requests, please retry shortly.'
+            );
         };
     }
 
@@ -248,12 +290,34 @@ final class SecurityMiddleware
             self::rateLimit(
                 $req,
                 'auth_login',
-                12,
+                max(10, Env::int('AUTH_LOGIN_IP_LIMIT', 60)),
                 15 * 60 * 1000,
                 'TOO_MANY_ATTEMPTS',
-                'Too many login attempts. Please wait 15 minutes.'
+                'Too many login attempts from this network. Please wait a few minutes.'
             );
         };
+    }
+
+    /**
+     * Per-account login throttle. Complements the per-IP limiter so a
+     * distributed attack cannot brute-force one account, while a campus
+     * behind a shared NAT IP does not lock itself out.
+     */
+    public static function enforceLoginAccountLimit(Request $req, string $email): void
+    {
+        $normalized = strtolower(trim($email));
+        if ($normalized === '') {
+            return;
+        }
+        self::rateLimit(
+            $req,
+            'auth_login_account',
+            max(5, Env::int('AUTH_LOGIN_ACCOUNT_LIMIT', 12)),
+            15 * 60 * 1000,
+            'TOO_MANY_ATTEMPTS',
+            'Too many login attempts for this account. Please wait a few minutes.',
+            $normalized
+        );
     }
 
     public static function authRecoveryLimiter(): callable
@@ -262,7 +326,7 @@ final class SecurityMiddleware
             self::rateLimit(
                 $req,
                 'auth_recovery',
-                25,
+                max(10, Env::int('AUTH_RECOVERY_IP_LIMIT', 60)),
                 15 * 60 * 1000,
                 'TOO_MANY_ATTEMPTS',
                 'Too many recovery attempts from this network. Please wait a few minutes.'
@@ -276,37 +340,108 @@ final class SecurityMiddleware
             self::rateLimit(
                 $req,
                 'register',
-                10,
+                max(5, Env::int('AUTH_REGISTER_IP_LIMIT', 60)),
                 60 * 60 * 1000,
                 'TOO_MANY_REGISTRATIONS',
-                'Too many registration requests from this IP.'
+                'Too many registration requests from this network. Please wait a while.'
             );
         };
     }
 
-    public static function checkAccountLockout(string $email): bool
+    private static function lockoutKey(string $email, string $ip): string
     {
-        $state = Cache::get("lockout:{$email}");
-        return is_array($state) && ((int) ($state['count'] ?? 0) >= self::MAX_FAILED_LOGINS);
+        return 'lockout:' . hash('sha256', strtolower(trim($email)) . '|' . trim($ip));
     }
 
     /**
-     * @return array{count:int,justLocked:bool}
+     * Progressive delay after repeated failures for the same account+IP.
+     * Keying by account+IP stops an attacker on another network from locking
+     * a student out, while the per-account throttle caps distributed guessing.
      */
-    public static function recordFailedLogin(string $email): array
+    private static function lockoutDelayMs(int $failures): int
     {
-        $key = "lockout:{$email}";
-        $state = Cache::mutate($key, static function ($prev) {
-            $next = ['count' => (is_array($prev) ? (int) ($prev['count'] ?? 0) : 0) + 1];
-            return [$next, self::LOCKOUT_MS];
-        });
-        $nextCount = (int) $state['count'];
-        return ['count' => $nextCount, 'justLocked' => $nextCount === self::MAX_FAILED_LOGINS];
+        if ($failures < self::MAX_FAILED_LOGINS) {
+            return 0;
+        }
+        $step = min($failures - self::MAX_FAILED_LOGINS, 6);
+        return min(self::LOCKOUT_MS, 30_000 * (2 ** $step));
     }
 
-    public static function clearFailedLogins(string $email): void
+    public static function accountLockoutRetryAfter(string $email, string $ip = ''): int
     {
-        Cache::delete("lockout:{$email}");
+        $state = Cache::get(self::lockoutKey($email, $ip));
+        if (!is_array($state)) {
+            return 0;
+        }
+        $lockedUntil = (int) ($state['lockedUntil'] ?? 0);
+        $now = (int) (microtime(true) * 1000);
+        if ($lockedUntil <= $now) {
+            return 0;
+        }
+        return (int) ceil(($lockedUntil - $now) / 1000);
+    }
+
+    public static function checkAccountLockout(string $email, string $ip = ''): bool
+    {
+        return self::accountLockoutRetryAfter($email, $ip) > 0;
+    }
+
+    /**
+     * @return array{count:int,justLocked:bool,retryAfterSeconds:int}
+     */
+    public static function recordFailedLogin(string $email, string $ip = ''): array
+    {
+        $key = self::lockoutKey($email, $ip);
+        $now = (int) (microtime(true) * 1000);
+        $state = Cache::mutate($key, static function ($prev) use ($now) {
+            $count = (is_array($prev) ? (int) ($prev['count'] ?? 0) : 0) + 1;
+            $delayMs = self::lockoutDelayMs($count);
+            $next = [
+                'count' => $count,
+                'lockedUntil' => $delayMs > 0 ? $now + $delayMs : 0,
+            ];
+            return [$next, max(self::LOCKOUT_MS, $delayMs)];
+        });
+        $count = (int) $state['count'];
+        return [
+            'count' => $count,
+            'justLocked' => $count === self::MAX_FAILED_LOGINS,
+            'retryAfterSeconds' => self::accountLockoutRetryAfter($email, $ip),
+        ];
+    }
+
+    public static function clearFailedLogins(string $email, string $ip = ''): void
+    {
+        Cache::delete(self::lockoutKey($email, $ip));
+    }
+
+    /**
+     * Send at most one lockout alert email per account per hour so failed
+     * logins cannot be used as a mail-spam amplifier.
+     */
+    public static function claimLockoutAlert(string $email): bool
+    {
+        $key = 'lockout-alert:' . hash('sha256', strtolower(trim($email)));
+        if (Cache::get($key) !== null) {
+            return false;
+        }
+        Cache::set($key, 1, self::LOCKOUT_ALERT_COOLDOWN_MS);
+        return true;
+    }
+
+    public static function passwordCost(): int
+    {
+        return max(10, min(15, Env::int('BCRYPT_COST', self::PASSWORD_COST_DEFAULT)));
+    }
+
+    public static function hashPassword(string $password): string
+    {
+        return password_hash($password, PASSWORD_BCRYPT, ['cost' => self::passwordCost()]);
+    }
+
+    public static function passwordNeedsRehash(string $hash): bool
+    {
+        return $hash !== '' && password_needs_rehash($hash, PASSWORD_BCRYPT, ['cost' => self::passwordCost()]);
     }
 
     public static function checkOtpLockout(string $email, string $purpose): bool

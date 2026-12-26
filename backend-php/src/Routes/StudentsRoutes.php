@@ -9,6 +9,7 @@ use SaicCampus\Core\Response;
 use SaicCampus\Core\Router;
 use SaicCampus\Core\Validator;
 use SaicCampus\Middleware\AuthMiddleware;
+use SaicCampus\Middleware\SecurityMiddleware;
 use SaicCampus\Services\AuditService;
 use SaicCampus\Services\MailTemplatesService;
 use SaicCampus\Services\SmtpService;
@@ -380,7 +381,7 @@ final class StudentsRoutes
                     $defaultBranch = null;
                 }
                 $resolvedBranchId = $branchId ?: ($defaultBranch['id'] ?? null);
-                $passwordHash = $createAccount ? password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]) : null;
+                $passwordHash = $createAccount ? SecurityMiddleware::hashPassword($password) : null;
 
                 $result = Db::withTransaction(static function () use (
                     $createAccount,
@@ -491,7 +492,7 @@ final class StudentsRoutes
                     Response::fail(409, 'EMAIL_EXISTS', 'A user account with this email already exists');
                 }
 
-                $passwordHash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
+                $passwordHash = SecurityMiddleware::hashPassword($password);
                 $created = Db::withTransaction(static function () use ($email, $phone, $preReg, $passwordHash): array {
                     $userId = Db::uuid();
                     $profileId = Db::uuid();

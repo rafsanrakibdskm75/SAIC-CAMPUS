@@ -25,12 +25,15 @@ use SaicCampus\Routes\TeachersRoutes;
 try {
     $req = Request::capture();
 
-    // 1. Security Headers, CORS & Defense-in-Depth WAF Shield
+    // 1. Security Headers, CORS & request sanitization (scanner/path probes
+    //    are always blocked; regex payload filtering is opt-in via
+    //    WAF_PAYLOAD_FILTER because prepared statements are the real defense).
     SecurityMiddleware::applySecurityHeaders();
     SecurityMiddleware::applyCors($req);
     SecurityMiddleware::securityShield($req);
 
-    // 2. Global API v1 Rate Limiter (150 req / 60s per IP) & Maintenance Mode API Gate
+    // 2. Global API v1 Rate Limiter (API_RATE_LIMIT_PER_MINUTE, default 600/min
+    //    per IP so a campus behind one NAT IP is not throttled) & Maintenance Mode API Gate
     if (str_starts_with($req->path, '/api/v1')) {
         SecurityMiddleware::apiLimiter()($req);
 

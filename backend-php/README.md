@@ -14,7 +14,7 @@ You need PHP 8.1+ with `pdo_mysql`, `mbstring`, `curl`, `fileinfo` and
 `openssl`, plus MySQL or MariaDB.
 
 ```bash
-cp .env.example .env        # fill in DB_*, the two secrets, SEED_ADMIN_PASSWORD
+cp .env.example .env        # fill in DB_*, JWT_ACCESS_SECRET, STORAGE_SIGNING_SECRET, BACKUP_ENCRYPTION_KEY, SEED_ADMIN_PASSWORD
 php database/setup.php      # creates the database and tables
 php database/seed.php       # institution, programs, roles, Super Admin
 php -S 0.0.0.0:3001 router.php
@@ -28,22 +28,33 @@ Generate each secret on its own:
 php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
 ```
 
-`JWT_ACCESS_SECRET` and `STORAGE_SIGNING_SECRET` are not optional. If one is
-missing, short, or still a placeholder, token signing stops with an error
-instead of falling back to a known value. That is deliberate. A site that
-boots with a guessable secret looks fine right up until someone forges an
-admin token.
+`JWT_ACCESS_SECRET`, `STORAGE_SIGNING_SECRET`, and `BACKUP_ENCRYPTION_KEY`
+are not optional. If one is missing, short, or still a placeholder, the
+dependent feature stops with an error instead of falling back to a known
+value. That is deliberate. A site that boots with a guessable secret looks
+fine right up until someone forges an admin token. Keep
+`BACKUP_ENCRYPTION_KEY` separate from `JWT_ACCESS_SECRET` so rotating the
+token secret does not make existing backups unreadable.
 
 ## Tests
 
 ```bash
 php tests/run.php                              # unit tests, no database
 BASE_URL=http://127.0.0.1:3001 php tests/smoke.php
+BASE_URL=http://127.0.0.1:3001 php tests/integration_rbac_push.php
+BASE_URL=http://127.0.0.1:3001 php tests/integration_auth_security.php
 composer lint                                  # php -l on every file
+composer check:secrets                         # tracked-file secret scan
+COVERAGE=1 COVERAGE_MIN=15 php tests/run.php   # line-coverage gate (needs Xdebug)
 ```
 
-CI runs the same checks on PHP 8.1 and 8.3 with a real MySQL, seeds the
-database, boots the server, and logs in as the seeded admin.
+Static analysis runs at PHPStan level 6 (`phpstan.neon`). CI runs the same
+checks on PHP 8.1, 8.3 and 8.4 with a real MySQL, seeds the database, boots
+the server, runs the smoke/integration/RBAC/auth-security suites, and logs
+in as the seeded admin. A separate CI job runs Semgrep (PHP/JS/secrets,
+severity ERROR), and the Flutter job checks changed-file formatting, runs
+`analyze`/`test`, and builds a release APK with an ephemeral CI signing key.
+Dependabot keeps GitHub Actions, pub and Gradle dependencies current.
 
 ## Shared hosting, no SSH
 
@@ -54,7 +65,23 @@ database, boots the server, and logs in as the seeded admin.
 4. Open `install.php`, enter the install secret, run it.
 5. **Delete `install.php` from the server.** Right away, not later. It can
    re-run the schema and seed, so leaving it up is leaving a door open.
-6. Set `NODE_ENV=production` so session cookies get the `Secure` flag.
+6. Set `APP_ENV=production` so session cookies get the `Secure` flag and HSTS
+   is sent. (`NODE_ENV` is still accepted as a legacy alias.)
+7. Never upload `Archive.zip`, `tests/`, `database/decrypt-backup.php`,
+   backups, or `.env.example` to production. Run `decrypt-backup.php`
+   offline only. On Nginx, mirror the rules in `docs/nginx.example.conf`.
+8. Add the daily cleanup cron so expired sessions, reset codes, old login
+   attempts and old audit rows do not grow forever:
+   `15 3 * * * /usr/bin/php /path/to/backend-php/scripts/cleanup.php`
+   (use `--dry-run` first to see what would be removed).
+9. Behind a reverse proxy, list it in `TRUSTED_PROXIES` (or set
+   `TRUST_PROXY_PRIVATE=true` only when the proxy is on the same host/private
+   network and strips client-supplied `X-Forwarded-For`). Private peers are
+   not trusted implicitly, otherwise a LAN client could spoof its IP.
+10. Rate limits are configurable in `.env` (`API_RATE_LIMIT_PER_MINUTE`,
+    `AUTH_LOGIN_IP_LIMIT`, `AUTH_LOGIN_ACCOUNT_LIMIT`, `AUTH_REGISTER_IP_LIMIT`,
+    `AUTH_RECOVERY_IP_LIMIT`) so a campus behind one NAT IP can sign in
+    without throttling each other.
 
 ## How auth works
 
@@ -79,8 +106,10 @@ has expired.
   passwords are never hardcoded. If those accounts exist on a live site from
   an older seed, change their passwords or delete them.
 - **Forwarded headers.** `X-Forwarded-For` and friends are only trusted when
-  the direct peer is loopback/private or listed in `TRUSTED_PROXIES`.
-  Otherwise visitors could spoof their IP past the rate limits.
+  the direct peer is listed in `TRUSTED_PROXIES`, or when
+  `TRUST_PROXY_PRIVATE=true` is explicitly set for a local/private proxy.
+  Loopback/private peers are not trusted implicitly, otherwise a LAN client
+  could spoof its IP past the rate limits.
 - **Uploads.** The stored file extension comes from the validated MIME type,
   and the file contents are checked against that type before saving.
 - **Student lookup.** The public lookup endpoint returns masked phone numbers

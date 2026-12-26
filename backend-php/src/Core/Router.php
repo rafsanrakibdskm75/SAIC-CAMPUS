@@ -8,6 +8,7 @@ final class Router
     /** @var array<int, array{method:string,pattern:string,regex:string,paramNames:array<int,string>,handlers:array<int,callable>}> */
     private array $routes = [];
 
+    /** @param array<int, string>|string $paths */
     public function add(string $method, string|array $paths, callable ...$handlers): void
     {
         $method = strtoupper($method);
@@ -26,26 +27,31 @@ final class Router
         }
     }
 
+    /** @param array<int, string>|string $paths */
     public function get(string|array $paths, callable ...$handlers): void
     {
         $this->add('GET', $paths, ...$handlers);
     }
 
+    /** @param array<int, string>|string $paths */
     public function post(string|array $paths, callable ...$handlers): void
     {
         $this->add('POST', $paths, ...$handlers);
     }
 
+    /** @param array<int, string>|string $paths */
     public function put(string|array $paths, callable ...$handlers): void
     {
         $this->add('PUT', $paths, ...$handlers);
     }
 
+    /** @param array<int, string>|string $paths */
     public function patch(string|array $paths, callable ...$handlers): void
     {
         $this->add('PATCH', $paths, ...$handlers);
     }
 
+    /** @param array<int, string>|string $paths */
     public function delete(string|array $paths, callable ...$handlers): void
     {
         $this->add('DELETE', $paths, ...$handlers);

@@ -58,6 +58,7 @@ HTML;
         return $dedicated !== '' ? $dedicated : Env::requireSecret('JWT_ACCESS_SECRET');
     }
 
+    /** @param array<string, mixed> $db */
     private static function smtpPassword(array $db): string
     {
         $stored = (string) ($db['smtp_pass'] ?? Env::get('SMTP_PASS', ''));
@@ -71,6 +72,7 @@ HTML;
         }
     }
 
+    /** @return array<string, mixed> */
     private static function loadDbOverrides(): array
     {
         try {
@@ -351,9 +353,10 @@ HTML;
     }
 
     /**
+     * @param array<string, mixed> $status
      * @return resource
      */
-    private static function openSmtpSession(array $status)
+    private static function openSmtpSession(array $status): mixed
     {
         $host = (string) $status['host'];
         $port = (int) $status['port'];

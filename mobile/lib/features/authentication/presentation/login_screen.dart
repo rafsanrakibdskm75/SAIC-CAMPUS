@@ -68,9 +68,11 @@ class _LoginScreenState extends State<LoginScreen> {
     // Two-factor: server asks for the authenticator code, then retry.
     while (!ok &&
         mounted &&
-        ['MFA_REQUIRED', 'MFA_INVALID', 'INVALID_MFA'].contains(
-          authBloc.state.errorCode,
-        )) {
+        [
+          'MFA_REQUIRED',
+          'MFA_INVALID',
+          'INVALID_MFA',
+        ].contains(authBloc.state.errorCode)) {
       if (!mounted) return;
       final codeController = TextEditingController();
       final code = await showDialog<String>(
@@ -118,6 +120,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _showDemoRoleDialog() async {
+    if (!SaicDemoSession.enabled) return;
     final authBloc = context.read<AuthBloc>();
     final selectedRole = await showDialog<SaicDemoRole>(
       context: context,
@@ -158,9 +161,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           'Preview the app UI without verification',
                           style: Theme.of(dialogContext).textTheme.bodySmall
                               ?.copyWith(
-                                color: Theme.of(
-                                  dialogContext,
-                                ).colorScheme.onSurfaceVariant,
+                                color: Theme.of(dialogContext)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                         ),
                       ],
@@ -252,9 +255,11 @@ class _LoginScreenState extends State<LoginScreen> {
         body: LayoutBuilder(
           builder: (context, constraints) {
             final topInset = MediaQuery.paddingOf(context).top;
-            final topBrandHeight = (constraints.maxHeight *
-                    (isCompactHeight ? 0.32 : 0.39))
-                .clamp(160.0, 340.0);
+            final topBrandHeight =
+                (constraints.maxHeight * (isCompactHeight ? 0.32 : 0.39)).clamp(
+                  160.0,
+                  340.0,
+                );
             final minDomeHeight = math.max(
               0.0,
               constraints.maxHeight - topBrandHeight,
@@ -277,9 +282,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          SaicCampusEmblem(
-                            size: isCompactHeight ? 78 : 112,
-                          ),
+                          SaicCampusEmblem(size: isCompactHeight ? 78 : 112),
                           SizedBox(height: isCompactHeight ? 8 : 14),
                           Text(
                             l10n.appTitle.toUpperCase(),
@@ -333,241 +336,227 @@ class _LoginScreenState extends State<LoginScreen> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                        Text(
-                                          l10n.loginTitle,
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 24,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: -0.2,
+                                    Text(
+                                      l10n.loginTitle,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.2,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Enter your credentials to access your\nstudent account',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.80,
+                                        ),
+                                        fontSize: 13.5,
+                                        height: 1.4,
+                                        fontWeight: FontWeight.w400,
+                                      ),
+                                    ),
+                                    SizedBox(height: isCompactHeight ? 18 : 26),
+                                    TextField(
+                                      controller: _emailController,
+                                      keyboardType: TextInputType.emailAddress,
+                                      textInputAction: TextInputAction.next,
+                                      style: const TextStyle(
+                                        color: SaicPalette.charcoal,
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                      autofillHints: const [
+                                        AutofillHints.username,
+                                        AutofillHints.email,
+                                      ],
+                                      decoration: _fieldDecoration(
+                                        hintText: 'Student ID / Email',
+                                        prefixIcon: Icons.badge_outlined,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    TextField(
+                                      controller: _passwordController,
+                                      obscureText: !_showPassword,
+                                      textInputAction: TextInputAction.done,
+                                      onSubmitted: authState.isBusy
+                                          ? null
+                                          : (_) => _submit(),
+                                      style: const TextStyle(
+                                        color: SaicPalette.charcoal,
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                      autofillHints: const [
+                                        AutofillHints.password,
+                                      ],
+                                      decoration: _fieldDecoration(
+                                        hintText: l10n.passwordLabel,
+                                        prefixIcon: Icons.lock_outline_rounded,
+                                        suffixIcon: IconButton(
+                                          tooltip: _showPassword
+                                              ? l10n.authHidePassword
+                                              : l10n.authShowPassword,
+                                          onPressed: () => setState(
+                                            () =>
+                                                _showPassword = !_showPassword,
+                                          ),
+                                          icon: Icon(
+                                            _showPassword
+                                                ? Icons.visibility_outlined
+                                                : Icons.visibility_off_outlined,
+                                            color: const Color(0xFF6B7C93),
+                                            size: 20,
                                           ),
                                         ),
-                                        const SizedBox(height: 8),
+                                      ),
+                                    ),
+                                    if (authState.errorMessage != null) ...[
+                                      const SizedBox(height: 12),
+                                      SaicInlineFeedback(
+                                        message: authState.errorMessage!,
+                                        tone: SaicTone.danger,
+                                      ),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        if (SaicDemoSession.enabled)
+                                          TextButton(
+                                            style: TextButton.styleFrom(
+                                              foregroundColor:
+                                                  SaicPalette.brandAmberLink,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 4,
+                                                    vertical: 4,
+                                                  ),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            ),
+                                            onPressed: authState.isBusy
+                                                ? null
+                                                : _showDemoRoleDialog,
+                                            child: const Text(
+                                              'Demo',
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        TextButton(
+                                          style: TextButton.styleFrom(
+                                            foregroundColor:
+                                                SaicPalette.brandAmberLink,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                              vertical: 4,
+                                            ),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                          onPressed: authState.isBusy
+                                              ? null
+                                              : () => context.go(
+                                                  '/forgot-password',
+                                                ),
+                                          child: const Text(
+                                            'Forgot Password?',
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    SizedBox(height: isCompactHeight ? 14 : 18),
+                                    SaicPressable(
+                                      enabled: !authState.isBusy,
+                                      child: FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: Colors.white,
+                                          foregroundColor:
+                                              SaicPalette.brandNavyDark,
+                                          disabledBackgroundColor: Colors.white
+                                              .withValues(alpha: 0.72),
+                                          minimumSize: const Size.fromHeight(
+                                            50,
+                                          ),
+                                          shape: const StadiumBorder(),
+                                          elevation: 0,
+                                          textStyle: const TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        onPressed: authState.isBusy
+                                            ? null
+                                            : _submit,
+                                        child: authState.isBusy
+                                            ? const SizedBox.square(
+                                                dimension: 20,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2.2,
+                                                      color: SaicPalette
+                                                          .brandNavyDark,
+                                                    ),
+                                              )
+                                            : Text(l10n.signInButton),
+                                      ),
+                                    ),
+                                    SizedBox(height: isCompactHeight ? 14 : 20),
+                                    Wrap(
+                                      alignment: WrapAlignment.center,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
                                         Text(
-                                          'Enter your credentials to access your\nstudent account',
-                                          textAlign: TextAlign.center,
+                                          "Don't have an account? ",
                                           style: TextStyle(
                                             color: Colors.white.withValues(
                                               alpha: 0.80,
                                             ),
-                                            fontSize: 13.5,
-                                            height: 1.4,
-                                            fontWeight: FontWeight.w400,
+                                            fontSize: 13,
                                           ),
                                         ),
-                                        SizedBox(
-                                          height: isCompactHeight ? 18 : 26,
-                                        ),
-                                        TextField(
-                                          controller: _emailController,
-                                          keyboardType:
-                                              TextInputType.emailAddress,
-                                          textInputAction: TextInputAction.next,
-                                          style: const TextStyle(
-                                            color: SaicPalette.charcoal,
-                                            fontSize: 14.5,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                          autofillHints: const [
-                                            AutofillHints.username,
-                                            AutofillHints.email,
-                                          ],
-                                          decoration: _fieldDecoration(
-                                            hintText: 'Student ID / Email',
-                                            prefixIcon: Icons.badge_outlined,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 14),
-                                        TextField(
-                                          controller: _passwordController,
-                                          obscureText: !_showPassword,
-                                          textInputAction: TextInputAction.done,
-                                          onSubmitted: authState.isBusy
+                                        GestureDetector(
+                                          onTap: authState.isBusy
                                               ? null
-                                              : (_) => _submit(),
-                                          style: const TextStyle(
-                                            color: SaicPalette.charcoal,
-                                            fontSize: 14.5,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                          autofillHints: const [
-                                            AutofillHints.password,
-                                          ],
-                                          decoration: _fieldDecoration(
-                                            hintText: l10n.passwordLabel,
-                                            prefixIcon:
-                                                Icons.lock_outline_rounded,
-                                            suffixIcon: IconButton(
-                                              tooltip: _showPassword
-                                                  ? l10n.authHidePassword
-                                                  : l10n.authShowPassword,
-                                              onPressed: () => setState(
-                                                () => _showPassword =
-                                                    !_showPassword,
-                                              ),
-                                              icon: Icon(
-                                                _showPassword
-                                                    ? Icons
-                                                          .visibility_outlined
-                                                    : Icons
-                                                          .visibility_off_outlined,
-                                                color: const Color(0xFF6B7C93),
-                                                size: 20,
-                                              ),
+                                              : () => context.go('/register'),
+                                          child: const Text(
+                                            'Sign Up',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w700,
                                             ),
                                           ),
-                                        ),
-                                        if (authState.errorMessage != null) ...[
-                                          const SizedBox(height: 12),
-                                          SaicInlineFeedback(
-                                            message: authState.errorMessage!,
-                                            tone: SaicTone.danger,
-                                          ),
-                                        ],
-                                        const SizedBox(height: 10),
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            TextButton(
-                                              style: TextButton.styleFrom(
-                                                foregroundColor:
-                                                    SaicPalette.brandAmberLink,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 4,
-                                                      vertical: 4,
-                                                    ),
-                                                minimumSize: Size.zero,
-                                                tapTargetSize:
-                                                    MaterialTapTargetSize
-                                                        .shrinkWrap,
-                                              ),
-                                              onPressed: authState.isBusy
-                                                  ? null
-                                                  : _showDemoRoleDialog,
-                                              child: const Text(
-                                                'Demo',
-                                                style: TextStyle(
-                                                  fontSize: 13.5,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ),
-                                            TextButton(
-                                              style: TextButton.styleFrom(
-                                                foregroundColor:
-                                                    SaicPalette.brandAmberLink,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 4,
-                                                      vertical: 4,
-                                                    ),
-                                                minimumSize: Size.zero,
-                                                tapTargetSize:
-                                                    MaterialTapTargetSize
-                                                        .shrinkWrap,
-                                              ),
-                                              onPressed: authState.isBusy
-                                                  ? null
-                                                  : () => context.go(
-                                                      '/forgot-password',
-                                                    ),
-                                              child: const Text(
-                                                'Forgot Password?',
-                                                style: TextStyle(
-                                                  fontSize: 13.5,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        SizedBox(
-                                          height: isCompactHeight ? 14 : 18,
-                                        ),
-                                        SaicPressable(
-                                          enabled: !authState.isBusy,
-                                          child: FilledButton(
-                                            style: FilledButton.styleFrom(
-                                              backgroundColor: Colors.white,
-                                              foregroundColor:
-                                                  SaicPalette.brandNavyDark,
-                                              disabledBackgroundColor:
-                                                  Colors.white.withValues(
-                                                    alpha: 0.72,
-                                                  ),
-                                              minimumSize: const Size.fromHeight(
-                                                50,
-                                              ),
-                                              shape: const StadiumBorder(),
-                                              elevation: 0,
-                                              textStyle: const TextStyle(
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                            onPressed: authState.isBusy
-                                                ? null
-                                                : _submit,
-                                            child: authState.isBusy
-                                                ? const SizedBox.square(
-                                                    dimension: 20,
-                                                    child:
-                                                        CircularProgressIndicator(
-                                                          strokeWidth: 2.2,
-                                                          color: SaicPalette
-                                                              .brandNavyDark,
-                                                        ),
-                                                  )
-                                                : Text(l10n.signInButton),
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          height: isCompactHeight ? 14 : 20,
-                                        ),
-                                        Wrap(
-                                          alignment: WrapAlignment.center,
-                                          crossAxisAlignment:
-                                              WrapCrossAlignment.center,
-                                          children: [
-                                            Text(
-                                              "Don't have an account? ",
-                                              style: TextStyle(
-                                                color: Colors.white.withValues(
-                                                  alpha: 0.80,
-                                                ),
-                                                fontSize: 13,
-                                              ),
-                                            ),
-                                            GestureDetector(
-                                              onTap: authState.isBusy
-                                                  ? null
-                                                  : () =>
-                                                        context.go('/register'),
-                                              child: const Text(
-                                                'Sign Up',
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
                                         ),
                                       ],
                                     ),
-                                  ),
+                                  ],
                                 ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
+                ],
+              ),
             );
           },
         ),
@@ -622,16 +611,14 @@ class _DemoRoleOptionTile extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -684,12 +671,7 @@ class _LoginNavyArchPainter extends CustomPainter {
         archDip + 8,
       )
       ..lineTo(size.width, archDip + 22)
-      ..quadraticBezierTo(
-        size.width / 2,
-        -archDip * 0.2,
-        0,
-        archDip + 22,
-      )
+      ..quadraticBezierTo(size.width / 2, -archDip * 0.2, 0, archDip + 22)
       ..close();
 
     canvas.drawPath(

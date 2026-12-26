@@ -1,12 +1,10 @@
 parameters:
-  level: 1
+  level: 6
   paths:
     - src
     - scripts
   bootstrapFiles:
     - src/bootstrap.php
-  excludePaths:
-    - vendor
   treatPhpDocTypesAsCertain: false
   reportUnmatchedIgnoredErrors: false
   ignoreErrors:

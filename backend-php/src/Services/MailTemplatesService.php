@@ -12,6 +12,7 @@ final class MailTemplatesService
         return htmlspecialchars((string) ($text ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
+    /** @param array<int, mixed> $details */
     private static function wrapCard(
         string $title,
         string $intro,
@@ -77,6 +78,7 @@ final class MailTemplatesService
 HTML;
     }
 
+    /** @param array<string, mixed> $opts */
     private static function safeSend(array $opts): void
     {
         try {
@@ -260,6 +262,7 @@ HTML;
         self::safeSend(['to' => $to, 'subject' => $subject, 'body' => $html, 'messageType' => 'html']);
     }
 
+    /** @param string|array<int, string> $to */
     public static function sendAdminPendingTeacherEmail(
         string|array $to,
         string $teacherName,
@@ -313,6 +316,7 @@ HTML;
         ]);
     }
 
+    /** @param string|array<int, string> $to */
     public static function sendUrgentNoticeEmail(string|array $to, string $title, string $priority, string $body): void
     {
         $bodyEsc = self::esc($body);

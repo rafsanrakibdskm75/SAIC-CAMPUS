@@ -21,6 +21,7 @@ final class MessagesRoutes
         }
     }
 
+    /** @param array<string, mixed> $user */
     private static function isStudentOnly(array $user): bool
     {
         $roles = $user['roles'] ?? [];
@@ -30,6 +31,7 @@ final class MessagesRoutes
             && !in_array('SUPER_ADMIN', $roles, true);
     }
 
+    /** @param array<string, mixed> $sender */
     private static function canMessagePeer(array $sender, string $peerId): bool
     {
         if (!self::isStudentOnly($sender)) {

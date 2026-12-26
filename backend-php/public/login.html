@@ -18,7 +18,7 @@
         <h2 style="margin-top:14px;">Learn by doing.<br /><span>Lead by making.</span></h2>
         <p style="margin-top:12px;">One sign-in for your routine, attendance, materials, assignments and results.</p>
       </div>
-      <img src="https://simt.edu.bd/wp-content/uploads/2026/09/student-hero-image-.webp" onerror="this.onerror=null;this.src='/assets/images/departments/computer.jpg';" alt="" />
+      <img src="https://simt.edu.bd/wp-content/uploads/2026/09/student-hero-image-.webp" data-fallback-src="/assets/images/departments/computer.jpg" alt="" />
       <div class="auth-panel-meta">Est. 2002 · Diploma and B.Sc. programs</div>
     </aside>
   <div class="auth-card">
@@ -91,6 +91,16 @@
   </div>
   </div>
   <script>
+    document.querySelectorAll('img[data-fallback-src]').forEach((img) => {
+      const applyFallback = () => {
+        if (img.dataset.fallbackApplied === 'true') return;
+        img.dataset.fallbackApplied = 'true';
+        img.src = img.dataset.fallbackSrc;
+      };
+      img.addEventListener('error', applyFallback);
+      if (img.complete && img.naturalWidth === 0) applyFallback();
+    });
+
     const nextParam = new URLSearchParams(window.location.search).get('next') || '';
     if (nextParam.startsWith('/portal')) {
       document.getElementById('login-subtitle').textContent =

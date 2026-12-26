@@ -28,7 +28,8 @@ final class AuthRoutes
     // Precomputed bcrypt hash used only to spend the same time on unknown
     // accounts as on a wrong password, so login timing does not reveal
     // whether an email is registered.
-    private const DUMMY_PASSWORD_HASH = '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
+    // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- non-credential timing hash
+    private const DUMMY_PASSWORD_HASH = '$2y$12$US7JxPESY8D4E1PqmE5DHupj7iIZBO3upuNpgs1L13EksAVyvXEX.';
 
     private static function recordLoginAttempt(string $email, Request $req, bool $success): void
     {
@@ -81,6 +82,7 @@ final class AuthRoutes
     }
 
     /**
+     * @param array<string, mixed> $user
      * @return array{accessToken:string,refreshToken:string,expiresInSeconds:int}
      */
     private static function issueTokenPair(array $user, Request $req, ?string $familyId = null, ?int $ttlDays = null): array
@@ -100,18 +102,23 @@ final class AuthRoutes
             static function (Request $req): void {
                 $emailRaw = (string) ($req->body['email'] ?? '');
                 $password = (string) ($req->body['password'] ?? '');
-                $rememberMe = array_key_exists('rememberMe', $req->body) ? (bool) $req->body['rememberMe'] : true;
+                // Opt-in persistent sessions: default is a short 1-day refresh.
+                $rememberMe = array_key_exists('rememberMe', $req->body) ? (bool) $req->body['rememberMe'] : false;
 
                 if (!Validator::isEmail($emailRaw) || strlen($password) < 6) {
                     Response::fail(400, 'VALIDATION_ERROR', 'Valid email and password are required');
                 }
 
                 $email = strtolower(trim($emailRaw));
-                if (SecurityMiddleware::checkAccountLockout($email)) {
+                SecurityMiddleware::enforceLoginAccountLimit($req, $email);
+                $lockRetry = SecurityMiddleware::accountLockoutRetryAfter($email, $req->ip);
+                if ($lockRetry > 0) {
+                    Response::setHeader('Retry-After', (string) $lockRetry);
                     Response::fail(
                         429,
                         'ACCOUNT_LOCKED',
-                        'Account temporarily locked after repeated failed login attempts. Try again in 15 minutes.'
+                        'Too many failed login attempts. Please wait ' . max(1, (int) ceil($lockRetry / 60)) . ' minute(s) and try again.',
+                        ['retryAfterSeconds' => $lockRetry]
                     );
                 }
 
@@ -120,18 +127,29 @@ final class AuthRoutes
                     [$email]
                 );
                 if (!$user || empty($user['is_active'])) {
-                    password_verify($password, self::DUMMY_PASSWORD_HASH);
-                    SecurityMiddleware::recordFailedLogin($email);
+                    // Spend the same bcrypt time as a real hash check so timing
+                    // does not reveal whether the email is registered.
+                    $timingOnly = password_verify($password, self::DUMMY_PASSWORD_HASH);
+                    unset($timingOnly);
+                    SecurityMiddleware::recordFailedLogin($email, $req->ip);
                     self::recordLoginAttempt($email, $req, false);
                     Response::fail(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
                 }
                 if (!password_verify($password, (string) $user['password_hash'])) {
                     self::recordLoginAttempt($email, $req, false);
-                    $lockState = SecurityMiddleware::recordFailedLogin($email);
-                    if ($lockState['justLocked']) {
+                    $lockState = SecurityMiddleware::recordFailedLogin($email, $req->ip);
+                    if ($lockState['justLocked'] && SecurityMiddleware::claimLockoutAlert($email)) {
                         MailTemplatesService::sendAccountLockoutAlert((string) $user['email'], (string) $user['full_name'], $req->ip);
                     }
                     Response::fail(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
+                }
+
+                // Transparently upgrade legacy bcrypt cost-10 hashes on login.
+                if (SecurityMiddleware::passwordNeedsRehash((string) $user['password_hash'])) {
+                    Db::execute(
+                        'UPDATE users SET password_hash = ? WHERE id = ?',
+                        [SecurityMiddleware::hashPassword($password), $user['id']]
+                    );
                 }
 
                 try {
@@ -147,12 +165,12 @@ final class AuthRoutes
                     $secret = SecretBox::decrypt((string) $mfa['secret_enc'], Env::requireSecret('JWT_ACCESS_SECRET'));
                     if (!TotpService::verify($secret, $totpCode)) {
                         self::recordLoginAttempt($email, $req, false);
-                        SecurityMiddleware::recordFailedLogin($email);
+                        SecurityMiddleware::recordFailedLogin($email, $req->ip);
                         Response::fail(401, 'MFA_INVALID', 'That authenticator code is not correct');
                     }
                 }
 
-                SecurityMiddleware::clearFailedLogins($email);
+                SecurityMiddleware::clearFailedLogins($email, $req->ip);
                 if ($user['account_status'] === 'SUSPENDED' || $user['account_status'] === 'DEACTIVATED') {
                     Response::fail(403, 'ACCOUNT_DISABLED', "Account is {$user['account_status']}");
                 }
@@ -297,8 +315,16 @@ final class AuthRoutes
                     Response::fail(400, 'VALIDATION_ERROR', 'Valid email and biometric token are required');
                 }
                 $email = strtolower(trim($emailRaw));
-                if (SecurityMiddleware::checkAccountLockout($email)) {
-                    Response::fail(429, 'ACCOUNT_LOCKED', 'Account temporarily locked. Please wait 15 minutes.');
+                SecurityMiddleware::enforceLoginAccountLimit($req, $email);
+                $lockRetry = SecurityMiddleware::accountLockoutRetryAfter($email, $req->ip);
+                if ($lockRetry > 0) {
+                    Response::setHeader('Retry-After', (string) $lockRetry);
+                    Response::fail(
+                        429,
+                        'ACCOUNT_LOCKED',
+                        'Too many failed login attempts. Please wait ' . max(1, (int) ceil($lockRetry / 60)) . ' minute(s) and try again.',
+                        ['retryAfterSeconds' => $lockRetry]
+                    );
                 }
 
                 $user = Db::queryOne(
@@ -318,28 +344,28 @@ final class AuthRoutes
                     [$user['id'], $credHash]
                 );
                 if (!$cred) {
-                    SecurityMiddleware::recordFailedLogin($email);
-                    self::recordLoginAttempt((string) $user['id'], $email, $req, false, 'INVALID_BIOMETRIC');
+                    SecurityMiddleware::recordFailedLogin($email, $req->ip);
+                    self::recordLoginAttempt($email, $req, false);
                     Response::fail(401, 'INVALID_BIOMETRIC', 'Fingerprint login was revoked or expired. Please sign in with password.');
                 }
 
                 // Enforce TOTP MFA even on biometric sign-in if enabled on this account.
-                $mfaRow = Db::queryOne('SELECT secret_enc, is_enabled FROM user_mfa WHERE user_id = ?', [$user['id']]);
-                if ($mfaRow && !empty($mfaRow['is_enabled'])) {
+                $mfaRow = Db::queryOne('SELECT secret_enc, enabled FROM user_mfa WHERE user_id = ?', [$user['id']]);
+                if ($mfaRow && !empty($mfaRow['enabled'])) {
                     $totpCode = trim((string) ($req->body['totpCode'] ?? ''));
                     if ($totpCode === '') {
                         Response::fail(401, 'MFA_REQUIRED', 'Enter your 6-digit authenticator code to complete sign-in');
                     }
                     $secret = SecretBox::decrypt((string) $mfaRow['secret_enc'], Env::requireSecret('JWT_ACCESS_SECRET'));
                     if (!TotpService::verify($secret, $totpCode)) {
-                        SecurityMiddleware::recordFailedLogin($email);
-                        self::recordLoginAttempt((string) $user['id'], $email, $req, false, 'INVALID_MFA');
+                        SecurityMiddleware::recordFailedLogin($email, $req->ip);
+                        self::recordLoginAttempt($email, $req, false);
                         Response::fail(401, 'INVALID_MFA', 'Invalid authenticator code');
                     }
                 }
 
-                SecurityMiddleware::clearFailedLogins($email);
-                self::recordLoginAttempt((string) $user['id'], $email, $req, true, null);
+                SecurityMiddleware::clearFailedLogins($email, $req->ip);
+                self::recordLoginAttempt($email, $req, true);
                 Db::execute('UPDATE biometric_credentials SET last_used_at = NOW(3) WHERE id = ?', [$cred['id']]);
                 Db::execute('UPDATE users SET last_login_at = NOW(3) WHERE id = ?', [$user['id']]);
                 $tokens = self::issueTokenPair($user, $req, Db::uuid(), max(Env::int('JWT_REFRESH_TTL_DAYS', 14), 30));
@@ -662,7 +688,7 @@ final class AuthRoutes
                 Response::fail(400, 'INVALID_PASSWORD', 'Current password is incorrect');
             }
 
-            $newHash = password_hash($newPassword, PASSWORD_BCRYPT, ['cost' => 10]);
+            $newHash = SecurityMiddleware::hashPassword($newPassword);
             Db::execute('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?', [$newHash, $req->user['id']]);
             Db::execute('UPDATE refresh_sessions SET revoked_at = NOW(3) WHERE user_id = ? AND revoked_at IS NULL', [$req->user['id']]);
             AuthMiddleware::invalidateUserAuthCache($req->user['id']);
@@ -774,7 +800,7 @@ final class AuthRoutes
                         Response::fail(409, 'STUDENT_ID_EXISTS', 'An account for this College Student ID / Roll already exists. Please sign in.');
                     }
 
-                    $passwordHash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
+                    $passwordHash = SecurityMiddleware::hashPassword($password);
                     $phone = !empty($req->body['phone']) ? trim((string) $req->body['phone']) : ($preReg['phone'] ?? null);
 
                     $created = Db::withTransaction(static function () use ($email, $phone, $preReg, $passwordHash): array {
@@ -869,7 +895,7 @@ final class AuthRoutes
                 $resolvedBranchId = (!empty($b['branchId']) ? (string) $b['branchId'] : null) ?: ($defaultBranch['id'] ?? null);
                 $resolvedTermId = !empty($b['termId']) ? (string) $b['termId'] : null;
                 $phone = !empty($b['phone']) ? trim((string) $b['phone']) : null;
-                $passwordHash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
+                $passwordHash = SecurityMiddleware::hashPassword($password);
                 $storageKey = $req->uploadedFile ? StorageService::toStorageKey((string) $req->uploadedFile['path']) : '';
 
                 $created = Db::withTransaction(static function () use (
@@ -978,7 +1004,7 @@ final class AuthRoutes
             $resolvedBranchId = (!empty($b['branchId']) ? (string) $b['branchId'] : null) ?: ($defaultBranch['id'] ?? null);
             $needsApproval = ($settings['require_teacher_admin_approval'] ?? 'true') !== 'false';
             $accountStatus = $needsApproval ? 'PENDING_VERIFICATION' : 'VERIFIED';
-            $passwordHash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
+            $passwordHash = SecurityMiddleware::hashPassword($password);
 
             $created = Db::withTransaction(static function () use (
                 $email,
@@ -1150,7 +1176,7 @@ final class AuthRoutes
             }
             SecurityMiddleware::clearFailedOtp($email, 'PASSWORD_RESET');
 
-            $newHash = password_hash($newPassword, PASSWORD_BCRYPT, ['cost' => 10]);
+            $newHash = SecurityMiddleware::hashPassword($newPassword);
             Db::withTransaction(static function () use ($tokenRow, $newHash, $user): void {
                 Db::execute('UPDATE security_tokens SET used_at = NOW(3) WHERE id = ?', [$tokenRow['id']]);
                 Db::execute('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?', [$newHash, $user['id']]);
@@ -1291,7 +1317,7 @@ final class AuthRoutes
                 Response::fail(403, 'FORBIDDEN', 'Only Super Admin can change a Super Admin password');
             }
 
-            $hash = password_hash($newPassword, PASSWORD_BCRYPT, ['cost' => 10]);
+            $hash = SecurityMiddleware::hashPassword($newPassword);
             Db::withTransaction(static function () use ($hash, $target): void {
                 Db::execute('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?', [$hash, $target['id']]);
                 Db::execute('UPDATE refresh_sessions SET revoked_at = NOW(3) WHERE user_id = ? AND revoked_at IS NULL', [$target['id']]);

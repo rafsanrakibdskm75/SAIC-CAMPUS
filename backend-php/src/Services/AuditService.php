@@ -8,6 +8,7 @@ use Throwable;
 
 final class AuditService
 {
+    /** @param array<string, mixed>|null $metadata */
     public static function record(
         ?string $actorUserId,
         string $action,

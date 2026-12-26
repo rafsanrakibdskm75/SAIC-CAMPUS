@@ -506,15 +506,11 @@ final class AdminRoutes
 
         // ───────────────────── ROLE-SCOPED SPECIAL SETTINGS & STUDENT-TEACHER ASSIGNMENTS ─────────────────────
         // Schema for teacher_student_assignments is managed via database/migration-blueprint.sql.
-        $ensureTsaTable = static function (): void {
-            // No runtime DDL; table created by database/setup.php + migration-blueprint.sql.
-        };
-
         // Strictly role-scoped Special Settings — each role ONLY receives its own settings
         $router->get(
             '/api/v1/special-settings/me',
             AuthMiddleware::requireAuth(),
-            static function (Request $req) use ($ensureTsaTable): void {
+            static function (Request $req): void {
                 $settings = self::loadPlatformSettings();
                 $enabled = ($settings['special_settings_enabled'] ?? 'true') !== 'false';
                 $roles = $req->user['roles'] ?? [];
@@ -523,7 +519,6 @@ final class AdminRoutes
                 $isTeacher = in_array('TEACHER', $roles, true);
 
                 if ($isSuper) {
-                    $ensureTsaTable();
                     $tsaCount = Db::queryOne('SELECT COUNT(*) AS total FROM teacher_student_assignments');
                     Response::ok([
                         'roleScope' => 'SUPER_ADMIN',
@@ -555,7 +550,6 @@ final class AdminRoutes
                 }
 
                 if ($isAdmin) {
-                    $ensureTsaTable();
                     $tsaCount = Db::queryOne('SELECT COUNT(*) AS total FROM teacher_student_assignments');
                     Response::ok([
                         'roleScope' => 'ADMIN',
@@ -577,7 +571,6 @@ final class AdminRoutes
                 }
 
                 if ($isTeacher) {
-                    $ensureTsaTable();
                     $tp = Db::queryOne(
                         'SELECT tp.id, tp.employee_code, tp.designation, tp.qualification, tp.is_guide_teacher,
                                 d.code AS department_code, d.name AS department_name,
@@ -775,8 +768,7 @@ final class AdminRoutes
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireAdminOrSuperAdmin(),
             AuthMiddleware::requirePermissions('STUDENT_MANAGE'),
-            static function (Request $req) use ($ensureTsaTable): void {
-                $ensureTsaTable();
+            static function (Request $req): void {
                 $items = Db::query(
                     'SELECT tsa.id, tsa.teacher_profile_id, tsa.student_profile_id, tsa.assignment_type, tsa.notes, tsa.created_at,
                             sp.student_id_number, su.full_name AS student_name, su.email AS student_email,
@@ -804,8 +796,7 @@ final class AdminRoutes
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireAdminOrSuperAdmin(),
             AuthMiddleware::requirePermissions('STUDENT_MANAGE'),
-            static function (Request $req) use ($ensureTsaTable): void {
-                $ensureTsaTable();
+            static function (Request $req): void {
                 $teacherProfileId = trim((string) ($req->body['teacherProfileId'] ?? ''));
                 $studentProfileId = trim((string) ($req->body['studentProfileId'] ?? ''));
                 $studentIdNumber = trim((string) ($req->body['studentIdNumber'] ?? ''));
@@ -853,8 +844,7 @@ final class AdminRoutes
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireAdminOrSuperAdmin(),
             AuthMiddleware::requirePermissions('STUDENT_MANAGE'),
-            static function (Request $req) use ($ensureTsaTable): void {
-                $ensureTsaTable();
+            static function (Request $req): void {
                 $id = $req->params['id'];
                 Db::execute('DELETE FROM teacher_student_assignments WHERE id = ?', [$id]);
                 AuditService::record($req->user['id'], 'STUDENT_UNASSIGNED_FROM_TEACHER', 'teacher_student_assignment', $id);
@@ -867,8 +857,7 @@ final class AdminRoutes
             '/api/v1/teachers/me/assigned-students',
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireTeacherOrAdmin(),
-            static function (Request $req) use ($ensureTsaTable): void {
-                $ensureTsaTable();
+            static function (Request $req): void {
                 $tp = Db::queryOne('SELECT id, is_guide_teacher FROM teacher_profiles WHERE user_id = ? LIMIT 1', [$req->user['id']]);
                 if (!$tp) {
                     Response::ok(['items' => [], 'isGuideTeacher' => false]);
@@ -896,8 +885,7 @@ final class AdminRoutes
         $router->post(
             '/api/v1/teachers/me/assigned-students/link',
             AuthMiddleware::requireAuth(),
-            static function (Request $req) use ($ensureTsaTable): void {
-                $ensureTsaTable();
+            static function (Request $req): void {
                 $roles = $req->user['roles'] ?? [];
                 $isGuide = in_array('TEACHER', $roles, true)
                     && ($req->user['accountStatus'] ?? '') === 'VERIFIED'
@@ -948,8 +936,7 @@ final class AdminRoutes
         $router->delete(
             '/api/v1/teachers/me/assigned-students/:id',
             AuthMiddleware::requireAuth(),
-            static function (Request $req) use ($ensureTsaTable): void {
-                $ensureTsaTable();
+            static function (Request $req): void {
                 $roles = $req->user['roles'] ?? [];
                 $isGuide = in_array('TEACHER', $roles, true)
                     && ($req->user['accountStatus'] ?? '') === 'VERIFIED'

@@ -25,6 +25,7 @@ final class AuthMiddleware
         return Env::requireSecret('JWT_ACCESS_SECRET');
     }
 
+    /** @param array<string, mixed> $user */
     public static function signAccessToken(array $user): string
     {
         $tv = $user['token_version'] ?? $user['tokenVersion'] ?? 1;
@@ -95,6 +96,7 @@ final class AuthMiddleware
     /**
      * Issue an access/refresh pair and persist the refresh session.
      *
+     * @param array<string, mixed> $user
      * @return array{accessToken:string,refreshToken:string,expiresInSeconds:int}
      */
     public static function issueTokenPair(array $user, Request $req, ?string $familyId = null, ?int $ttlDays = null): array
@@ -126,7 +128,7 @@ final class AuthMiddleware
      * Rotate a refresh token. Reuse of a revoked/expired token revokes the
      * whole family. Returns tokens + the raw user row, or null.
      *
-     * @return array{tokens:array,user:array}|null
+     * @return array{tokens:array<string, mixed>,user:array<string, mixed>}|null
      */
     public static function rotateRefreshSession(string $rawRefresh, Request $req): ?array
     {
@@ -160,7 +162,11 @@ final class AuthMiddleware
         return $result;
     }
 
-    /** Silent web refresh for page gates when the access cookie expired. */
+    /**
+     * Silent web refresh for page gates when the access cookie expired.
+     *
+     * @return array<string, mixed>|null
+     */
     public static function resolveWebUserWithRefresh(Request $req): ?array
     {
         $user = self::resolveWebUser($req);
@@ -182,6 +188,7 @@ final class AuthMiddleware
         return self::loadAuthUser((string) $rotated['user']['id'], (int) $rotated['user']['token_version']);
     }
 
+    /** @return array<string, mixed>|null */
     public static function resolveWebUser(Request $req): ?array
     {
         $token = $req->cookies[self::WEB_SESSION_COOKIE] ?? null;
@@ -203,6 +210,7 @@ final class AuthMiddleware
         }
     }
 
+    /** @return array<string, mixed>|null */
     public static function resolveAnyUser(Request $req): ?array
     {
         if (is_array($req->user)) {
@@ -223,6 +231,7 @@ final class AuthMiddleware
         return self::resolveWebUser($req);
     }
 
+    /** @param array<string, mixed>|null $user */
     public static function isAdminOrHigher(?array $user): bool
     {
         if (!is_array($user)) {
@@ -275,6 +284,7 @@ final class AuthMiddleware
         };
     }
 
+    /** @return array<string, mixed>|null */
     public static function loadAuthUser(string $userId, int $tokenVersion): ?array
     {
         $cacheKey = "auth:user:{$userId}:v{$tokenVersion}";

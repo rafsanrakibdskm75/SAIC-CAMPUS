@@ -20,9 +20,6 @@ backend-php/storage/uploads/
 *.keystore
 mobile/android/key.properties
 *.zip
-*.md
-!README.md
-!backend-php/README.md
 google-services.json
 GoogleService-Info.plist
 

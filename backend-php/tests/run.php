@@ -6,6 +6,13 @@ declare(strict_types=1);
  * Exit code 0 = all passed. No database needed.
  */
 
+// Optional line-coverage gate (CI sets COVERAGE=1 and COVERAGE_MIN=NN with
+// Xdebug loaded). Start collecting before any source file is included.
+$coverageEnabled = getenv('COVERAGE') === '1' && function_exists('xdebug_start_code_coverage');
+if ($coverageEnabled) {
+    xdebug_start_code_coverage(XDEBUG_CC_UNUSED | XDEBUG_CC_DEAD_CODE);
+}
+
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 
 use SaicCampus\Core\Cache;
@@ -92,8 +99,11 @@ check('empty allowlist denies', !SecurityMiddleware::isOriginAllowed('https://ap
 
 echo "Trusted proxies\n";
 check('public peer is not trusted by default', !Request::isTrustedProxy('203.0.113.9', ''));
-check('loopback peer is trusted', Request::isTrustedProxy('127.0.0.1', ''));
-check('private peer is trusted', Request::isTrustedProxy('172.17.0.2', ''));
+check('loopback peer is not trusted by default', !Request::isTrustedProxy('127.0.0.1', ''));
+check('private peer is not trusted by default', !Request::isTrustedProxy('172.17.0.2', ''));
+check('loopback peer trusted with explicit opt-in', Request::isTrustedProxy('127.0.0.1', '', true));
+check('private peer trusted with explicit opt-in', Request::isTrustedProxy('172.17.0.2', '', true));
+check('public peer still denied with opt-in', !Request::isTrustedProxy('203.0.113.9', '', true));
 check('listed CIDR peer is trusted', Request::isTrustedProxy('203.0.113.9', '203.0.113.0/24'));
 check('unlisted CIDR peer denied', !Request::isTrustedProxy('198.51.100.9', '203.0.113.0/24'));
 check('xff ignored from untrusted peer', Request::resolveClientIp('203.0.113.9', '1.2.3.4', false) === '203.0.113.9');
@@ -181,6 +191,35 @@ check('totp verify roundtrip', \SaicCampus\Services\TotpService::verify($totpSec
 check('jwt iss/aud claims', ($jwtClaims['iss'] ?? '') === Jwt::ISSUER && ($jwtClaims['aud'] ?? '') === Jwt::AUDIENCE);
 check('strong password accepted', SecurityMiddleware::validatePasswordStrength('Campus#2026x') === null);
 check('csp nonce stable per request', SecurityMiddleware::cspNonce() === SecurityMiddleware::cspNonce() && strlen(SecurityMiddleware::cspNonce()) >= 16);
+$csp = SecurityMiddleware::contentSecurityPolicy();
+check(
+    'csp uses nonces and forbids inline event handler attributes',
+    str_contains($csp, "script-src 'self' 'nonce-" . SecurityMiddleware::cspNonce() . "'")
+        && !str_contains($csp, 'script-src-attr')
+);
+$inlineHandlerFiles = [];
+$publicRoot = dirname(__DIR__) . '/public';
+if (is_dir($publicRoot)) {
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($publicRoot, FilesystemIterator::SKIP_DOTS)
+    );
+    foreach ($iterator as $file) {
+        if (!$file instanceof SplFileInfo || !$file->isFile()) {
+            continue;
+        }
+        if (!in_array(strtolower($file->getExtension()), ['html', 'js'], true)) {
+            continue;
+        }
+        $contents = file_get_contents($file->getPathname());
+        if (is_string($contents) && preg_match('/\son(?:click|error|load|change|input|submit|mouseover|mouseout|keydown|keyup|focus|blur)\s*=/i', $contents) === 1) {
+            $inlineHandlerFiles[] = $file->getFilename();
+        }
+    }
+}
+check(
+    'public HTML/JS contains no inline event handler attributes',
+    $inlineHandlerFiles === []
+);
 $mutKey = 'test:mutate:' . bin2hex(random_bytes(4));
 Cache::mutate($mutKey, static fn($p) => [['count' => 1], 60000]);
 $after = Cache::mutate($mutKey, static fn($p) => [['count' => (int) $p['count'] + 1], 60000]);
@@ -438,5 +477,105 @@ check(
 $rollbackSync = \SaicCampus\Services\DatabaseSchemaService::sync(null, 'rollback-board-results.sql');
 check('sync refuses rollback SQL files', ($rollbackSync['ok'] ?? true) === false);
 
+echo "Env precedence + security hardening\n";
+putenv('APP_ENV=production');
+putenv('NODE_ENV=development');
+check('APP_ENV wins over legacy NODE_ENV', Env::nodeEnv() === 'production');
+putenv('APP_ENV');
+putenv('NODE_ENV');
+
+$hash12 = SecurityMiddleware::hashPassword('Campus#2026x');
+check('new password hash uses bcrypt cost 12', str_starts_with($hash12, '$2y$12$'));
+check('legacy cost-10 hash needs rehash', SecurityMiddleware::passwordNeedsRehash('$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG'));
+check('fresh cost-12 hash does not need rehash', !SecurityMiddleware::passwordNeedsRehash($hash12));
+
+check('payload regex filter is off by default', !SecurityMiddleware::payloadFilterEnabled());
+check('attack pattern detector recognizes SQLi', SecurityMiddleware::containsAttackPayload('1 or 1=1 --') === 'SQLI_PATTERN');
+check('attack pattern detector recognizes XSS', SecurityMiddleware::containsAttackPayload('<script>alert(1)</script>') === 'XSS_PATTERN');
+
+$lockEmail = 'lockout-test-' . bin2hex(random_bytes(4)) . '@example.com';
+$lockIp = '198.51.100.77';
+$lockResult = ['count' => 0, 'justLocked' => false, 'retryAfterSeconds' => 0];
+for ($i = 0; $i < 4; $i++) {
+    $lockResult = SecurityMiddleware::recordFailedLogin($lockEmail, $lockIp);
+}
+check(
+    'no lockout before threshold',
+    $lockResult['count'] === 4 && !SecurityMiddleware::checkAccountLockout($lockEmail, $lockIp)
+);
+$lockResult = SecurityMiddleware::recordFailedLogin($lockEmail, $lockIp);
+check(
+    'fifth failure triggers progressive lockout',
+    $lockResult['justLocked']
+        && SecurityMiddleware::checkAccountLockout($lockEmail, $lockIp)
+        && $lockResult['retryAfterSeconds'] > 0
+);
+check('lockout is scoped to account+IP', !SecurityMiddleware::checkAccountLockout($lockEmail, '198.51.100.78'));
+check(
+    'lockout alert is throttled per account',
+    SecurityMiddleware::claimLockoutAlert($lockEmail) && !SecurityMiddleware::claimLockoutAlert($lockEmail)
+);
+SecurityMiddleware::clearFailedLogins($lockEmail, $lockIp);
+Cache::delete('lockout-alert:' . hash('sha256', strtolower($lockEmail)));
+check('successful login clears lockout', !SecurityMiddleware::checkAccountLockout($lockEmail, $lockIp));
+
+$cacheDirProp = new ReflectionProperty(Cache::class, 'cacheDir');
+$blocker = tempnam(sys_get_temp_dir(), 'saic-cache-block-');
+$cacheDirProp->setValue(null, $blocker);
+check(
+    'cache mutate fails closed when the lock cannot be opened',
+    throws(static fn() => Cache::mutate('test:failclosed', static fn($p) => [['count' => 1], 1000]))
+);
+$cacheDirProp->setValue(null, null);
+@unlink($blocker);
+
 echo "\n{$passed} passed, {$failed} failed\n";
-exit($failed === 0 ? 0 : 1);
+$exitCode = $failed === 0 ? 0 : 1;
+
+if ($coverageEnabled) {
+    $srcRoot = realpath(dirname(__DIR__) . '/src');
+    $srcRoot = $srcRoot !== false ? $srcRoot . DIRECTORY_SEPARATOR : '';
+    $coverage = xdebug_get_code_coverage();
+    $total = 0;
+    $covered = 0;
+    $perFile = [];
+    foreach ($coverage as $file => $lines) {
+        $file = (string) $file;
+        if ($srcRoot === '' || !str_starts_with($file, $srcRoot)) {
+            continue;
+        }
+        $fileTotal = 0;
+        $fileCovered = 0;
+        foreach ($lines as $state) {
+            // Xdebug: 1 = executed, -1 = executable but not executed,
+            // -2 = dead code (excluded from the denominator).
+            if ($state === -2) {
+                continue;
+            }
+            $fileTotal++;
+            if ($state === 1) {
+                $fileCovered++;
+            }
+        }
+        if ($fileTotal === 0) {
+            continue;
+        }
+        $total += $fileTotal;
+        $covered += $fileCovered;
+        $perFile[substr($file, strlen($srcRoot))] = [$fileCovered, $fileTotal];
+    }
+    $pct = $total > 0 ? ($covered / $total) * 100.0 : 0.0;
+    printf("Line coverage (src/): %.1f%% (%d/%d lines)\n", $pct, $covered, $total);
+    asort($perFile);
+    $lowest = array_slice($perFile, 0, 5, true);
+    foreach ($lowest as $name => [$fc, $ft]) {
+        printf("  lowest: %s %.0f%% (%d/%d)\n", $name, $ft > 0 ? ($fc / $ft) * 100 : 0, $fc, $ft);
+    }
+    $minCoverage = (float) (getenv('COVERAGE_MIN') ?: '0');
+    if ($minCoverage > 0 && $pct < $minCoverage) {
+        echo "FAIL line coverage {$pct}% is below COVERAGE_MIN={$minCoverage}%\n";
+        $exitCode = 1;
+    }
+}
+
+exit($exitCode);

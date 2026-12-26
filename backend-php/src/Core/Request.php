@@ -8,15 +8,23 @@ final class Request
     public string $method;
     public string $path;
     public string $originalUrl;
+    /** @var array<string, mixed> */
     public array $query = [];
+    /** @var array<string, mixed> */
     public array $body = [];
+    /** @var array<string, string> */
     public array $headers = [];
+    /** @var array<string, mixed> */
     public array $cookies = [];
+    /** @var array<string, string> */
     public array $params = [];
+    /** @var array<string, mixed> */
     public array $files = [];
     public string $ip = '';
     public bool $trustedProxy = false;
+    /** @var array<string, mixed>|null */
     public ?array $user = null;
+    /** @var array<string, mixed>|null */
     public ?array $uploadedFile = null;
 
     /** '' at domain root, '/Backend' when installed in a subfolder (XAMPP htdocs\\Backend). */
@@ -86,11 +94,16 @@ final class Request
         $req->headers = $headers;
 
         // Client IP. Forwarded headers are only honoured when the direct
-        // peer is a trusted proxy (loopback/private, or listed in
-        // TRUSTED_PROXIES). Otherwise any visitor could spoof
-        // X-Forwarded-For and walk around IP rate limits and lockouts.
+        // peer is a proxy listed in TRUSTED_PROXIES, or (only when explicitly
+        // enabled with TRUST_PROXY_PRIVATE=true) a loopback/private peer.
+        // Otherwise any visitor could spoof X-Forwarded-For and walk around
+        // IP rate limits and lockouts.
         $remoteAddr = trim((string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'));
-        $req->trustedProxy = self::isTrustedProxy($remoteAddr, Env::str('TRUSTED_PROXIES', ''));
+        $req->trustedProxy = self::isTrustedProxy(
+            $remoteAddr,
+            Env::str('TRUSTED_PROXIES', ''),
+            Env::bool('TRUST_PROXY_PRIVATE', false)
+        );
         $req->ip = self::resolveClientIp($remoteAddr, $req->header('x-forwarded-for'), $req->trustedProxy);
 
         // Parse request body (capped: JSON/form payloads here are small;
@@ -138,9 +151,7 @@ final class Request
                     }
                 } else {
                     parse_str($raw, $parsed);
-                    if (is_array($parsed)) {
-                        $req->body = $parsed;
-                    }
+                    $req->body = $parsed;
                 }
             }
         }
@@ -190,8 +201,11 @@ final class Request
 
     /**
      * @param string $trustedList Comma-separated IPs or CIDRs from TRUSTED_PROXIES.
+     * @param bool $trustPrivate Explicit opt-in (TRUST_PROXY_PRIVATE) to trust
+     *                           loopback/private peers. Off by default so a
+     *                           direct client on a campus LAN cannot spoof IPs.
      */
-    public static function isTrustedProxy(string $remoteAddr, string $trustedList): bool
+    public static function isTrustedProxy(string $remoteAddr, string $trustedList, bool $trustPrivate = false): bool
     {
         if (filter_var($remoteAddr, FILTER_VALIDATE_IP) === false) {
             return false;
@@ -201,8 +215,10 @@ final class Request
                 return true;
             }
         }
-        // A loopback/private peer means a local reverse proxy in front of
-        // PHP (typical VPS / Docker setup), not a direct visitor.
+        if (!$trustPrivate) {
+            return false;
+        }
+        // Loopback/private peer: local reverse proxy (VPS / Docker setup).
         return filter_var(
             $remoteAddr,
             FILTER_VALIDATE_IP,

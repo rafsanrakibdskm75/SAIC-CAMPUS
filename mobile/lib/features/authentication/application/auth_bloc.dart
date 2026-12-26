@@ -125,10 +125,7 @@ final class AuthLoginRequested extends AuthEvent {
 }
 
 final class AuthStudentRegisterRequested extends AuthEvent {
-  const AuthStudentRegisterRequested({
-    required this.input,
-    this.completer,
-  });
+  const AuthStudentRegisterRequested({required this.input, this.completer});
 
   final StudentRegistrationInput input;
   final Completer<bool>? completer;
@@ -140,7 +137,12 @@ final class AuthUserUpdated extends AuthEvent {
   final UserSummaryDto user;
 
   @override
-  List<Object?> get props => [user.id, user.fullName, user.avatarUrl, user.idCardLocked];
+  List<Object?> get props => [
+    user.id,
+    user.fullName,
+    user.avatarUrl,
+    user.idCardLocked,
+  ];
 }
 
 final class AuthVerificationRefreshed extends AuthEvent {
@@ -195,10 +197,19 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
        super(const AuthState.initializing()) {
     on<AuthRestoreRequested>(_onRestore, transformer: droppable());
     on<AuthLoginRequested>(_onLogin, transformer: droppable());
-    on<AuthStudentRegisterRequested>(_onRegisterStudent, transformer: droppable());
+    on<AuthStudentRegisterRequested>(
+      _onRegisterStudent,
+      transformer: droppable(),
+    );
     on<AuthUserUpdated>(_onUserUpdated);
-    on<AuthVerificationRefreshed>(_onRefreshVerification, transformer: droppable());
-    on<AuthVerificationResubmitted>(_onResubmitVerification, transformer: droppable());
+    on<AuthVerificationRefreshed>(
+      _onRefreshVerification,
+      transformer: droppable(),
+    );
+    on<AuthVerificationResubmitted>(
+      _onResubmitVerification,
+      transformer: droppable(),
+    );
     on<AuthSessionExpired>(_onSessionExpired, transformer: droppable());
     on<AuthLogoutRequested>(_onLogout, transformer: droppable());
     on<AuthDemoLoginRequested>(_onDemoLogin, transformer: droppable());
@@ -456,7 +467,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       emit(state.copyWith(isBusy: false, errorMessage: failure.message));
     } catch (_) {
       emit(
-        state.copyWith(isBusy: false, errorMessage: 'Failed to refresh status.'),
+        state.copyWith(
+          isBusy: false,
+          errorMessage: 'Failed to refresh status.',
+        ),
       );
     } finally {
       event.completer?.complete();
@@ -533,7 +547,16 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthDemoLoginRequested event,
     Emitter<AuthState> emit,
   ) async {
-    SaicDemoSession.activate(event.role);
+    if (!SaicDemoSession.enabled || !SaicDemoSession.activate(event.role)) {
+      emit(
+        const AuthState.unauthenticated(
+          errorMessage: 'Demo mode is not available in this build.',
+          errorCode: 'DEMO_DISABLED',
+        ),
+      );
+      event.completer?.complete(false);
+      return;
+    }
     final demoUser = SaicDemoSession.userFor(event.role);
     emit(
       AuthState.authenticated(

@@ -40,6 +40,8 @@ final class Db
 
     /**
      * Bind parameters with proper PDO types so LIMIT ? and NULL values work with native prepares.
+     *
+     * @param array<int, mixed> $params
      */
     private static function bindAndExecute(PDOStatement $stmt, array $params): PDOStatement
     {
@@ -61,6 +63,7 @@ final class Db
     }
 
     /**
+     * @param array<int, mixed> $params
      * @return array<int, array<string, mixed>>
      */
     public static function query(string $sql, array $params = []): array
@@ -74,6 +77,7 @@ final class Db
     }
 
     /**
+     * @param array<int, mixed> $params
      * @return array<string, mixed>|null
      */
     public static function queryOne(string $sql, array $params = []): ?array
@@ -82,6 +86,9 @@ final class Db
         return $rows[0] ?? null;
     }
 
+    /**
+     * @param array<int, mixed> $params
+     */
     public static function execute(string $sql, array $params = []): int
     {
         $stmt = self::pdo()->prepare($sql);

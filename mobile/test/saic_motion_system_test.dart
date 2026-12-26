@@ -107,7 +107,7 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(find.byType(SaicVectorCanopy), findsOneWidget);
+          expect(find.byType(LoginScreen), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       }
@@ -161,7 +161,8 @@ void main() {
                         child: ListView.builder(
                           key: const PageStorageKey<String>('tab0-list'),
                           itemCount: 30,
-                          itemBuilder: (_, i) => ListTile(title: Text('Home Item $i')),
+                          itemBuilder: (_, i) =>
+                              ListTile(title: Text('Home Item $i')),
                         ),
                       ),
                     ),
@@ -178,7 +179,8 @@ void main() {
                         child: ListView.builder(
                           key: const PageStorageKey<String>('tab1-list'),
                           itemCount: 30,
-                          itemBuilder: (_, i) => ListTile(title: Text('Routine Item $i')),
+                          itemBuilder: (_, i) =>
+                              ListTile(title: Text('Routine Item $i')),
                         ),
                       ),
                     ),
@@ -206,7 +208,10 @@ void main() {
       expect(find.byType(BackdropFilter), findsNothing);
 
       // Scroll Tab 0 downward
-      await tester.drag(find.byKey(const PageStorageKey<String>('tab0-list')), const Offset(0, -240));
+      await tester.drag(
+        find.byKey(const PageStorageKey<String>('tab0-list')),
+        const Offset(0, -240),
+      );
       await tester.pumpAndSettle();
       expect(SaicScrollMotion.progress.value, greaterThan(0));
 
@@ -330,7 +335,9 @@ void main() {
       expect(parentProgressBeforePush, greaterThan(0));
       final parentScrollOffsetBeforePush =
           tester.widget<ListView>(homeList).controller?.offset ??
-          Scrollable.of(tester.element(find.text('Parent Item 0'))).position.pixels;
+          Scrollable.of(tester.element(find.text('Parent Item 0')))
+              .position
+              .pixels;
 
       // Push nested route -> nested route must start at progress 0.0, not parent's progress.
       router.push('/home/nested');
@@ -360,8 +367,9 @@ void main() {
         SaicScrollMotion.progress.value,
         closeTo(parentProgressBeforePush, 0.001),
       );
-      final parentScrollOffsetAfterPop =
-          Scrollable.of(tester.element(find.text('Parent Item 0'))).position.pixels;
+      final parentScrollOffsetAfterPop = Scrollable.of(
+        tester.element(find.text('Parent Item 0')),
+      ).position.pixels;
       expect(
         parentScrollOffsetAfterPop,
         closeTo(parentScrollOffsetBeforePush, 0.1),

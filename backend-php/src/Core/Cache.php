@@ -52,10 +52,10 @@ final class Cache
         return $entry['value'] ?? null;
     }
 
-    public static function set(string $key, mixed $value, int $ttlMs = 30000): void
+    public static function set(string $key, mixed $value, int $ttlMs = 30000): bool
     {
         if ($ttlMs <= 0) {
-            return;
+            return true;
         }
         $path = self::filePath($key);
         $payload = json_encode([
@@ -64,13 +64,15 @@ final class Cache
             'value' => $value,
         ], JSON_UNESCAPED_UNICODE);
 
+        $written = false;
         if ($payload !== false) {
-            @file_put_contents($path, $payload, LOCK_EX);
+            $written = @file_put_contents($path, $payload, LOCK_EX) !== false;
         }
         // Probabilistic lightweight GC (~1% of writes) to prevent inode leaks
         if (mt_rand(1, 100) === 1) {
             self::gcExpired();
         }
+        return $written;
     }
 
     /**
@@ -85,18 +87,22 @@ final class Cache
         $lockPath = $path . '.lock';
         $lock = @fopen($lockPath, 'c');
         if ($lock === false) {
-            [$value, $ttlMs] = $fn(self::get($key));
-            self::set($key, $value, (int) $ttlMs);
-            return $value;
+            // Fail closed: an unlocked read-modify-write lets concurrent
+            // requests race past rate limits and lockout counters.
+            throw new \RuntimeException('Cache lock unavailable; refusing unlocked mutation');
         }
         try {
-            flock($lock, LOCK_EX);
+            if (!flock($lock, LOCK_EX)) {
+                throw new \RuntimeException('Cache lock could not be acquired');
+            }
             [$value, $ttlMs] = $fn(self::get($key));
-            self::set($key, $value, (int) $ttlMs);
+            if (!self::set($key, $value, (int) $ttlMs)) {
+                throw new \RuntimeException('Cache write failed');
+            }
             return $value;
         } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
+            @flock($lock, LOCK_UN);
+            @fclose($lock);
         }
     }
 

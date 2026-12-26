@@ -14,15 +14,6 @@ use Throwable;
 
 final class HealthRoutes
 {
-    private static function sanitizeHostHeader(string $rawHost): string
-    {
-        $host = strtolower(trim($rawHost));
-        if ($host === '' || preg_match('/^[a-z0-9.-]+(:\d{1,5})?$/', $host) !== 1) {
-            return 'unknown';
-        }
-        return $host;
-    }
-
     public static function register(Router $router): void
     {
         $healthHandler = static function (Request $req): void {
@@ -64,7 +55,6 @@ final class HealthRoutes
         $dnsHealthHandler = static function (Request $req): void {
             Response::setHeader('Cache-Control', 'no-store');
             $protocol = $req->isSecure() ? 'https' : 'http';
-            $host = $req->header('x-forwarded-host') ?: $req->header('host');
 
             Response::ok([
                 'status' => 'ok',

@@ -399,6 +399,7 @@ final class ProfileRequestsRoutes
         }
     }
 
+    /** @param array<string, mixed> $user */
     private static function resolveRoleType(array $user): ?string
     {
         $roles = $user['roles'] ?? [];
@@ -411,6 +412,7 @@ final class ProfileRequestsRoutes
         return null;
     }
 
+    /** @return array<string, mixed> */
     private static function loadFullEditableProfile(string $userId, ?string $roleType): array
     {
         $u = Db::queryOne(
@@ -463,6 +465,11 @@ final class ProfileRequestsRoutes
         return $profile;
     }
 
+    /**
+     * @param array<string, mixed> $current
+     * @param array<string, mixed> $body
+     * @return array<string, mixed>
+     */
     private static function validateAndExtractChanges(string $userId, string $roleType, array $current, array $body): array
     {
         $changes = [];
@@ -652,6 +659,7 @@ final class ProfileRequestsRoutes
         return $changes;
     }
 
+    /** @param array<string, mixed> $changes */
     private static function applyApprovedChanges(string $userId, string $roleType, array $changes): void
     {
         $userMap = [
@@ -760,6 +768,10 @@ final class ProfileRequestsRoutes
         }
     }
 
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
     private static function formatRequestRow(array $row): array
     {
         $snapshot = json_decode((string) ($row['current_snapshot_json'] ?? '{}'), true);
@@ -787,6 +799,11 @@ final class ProfileRequestsRoutes
         ];
     }
 
+    /**
+     * @param array<string, mixed> $snapshot
+     * @param array<string, mixed> $changes
+     * @return array<int, array<string, string|null>>
+     */
     private static function buildHumanReadableDiff(array $snapshot, array $changes): array
     {
         $refTables = [

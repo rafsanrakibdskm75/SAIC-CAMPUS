@@ -83,6 +83,22 @@ try {
     $ensureColumn('pre_registered_students', 'branch_id', 'ADD COLUMN branch_id CHAR(36) NULL AFTER section_id');
     $ensureColumn('pre_registered_students', 'current_term_id', 'ADD COLUMN current_term_id CHAR(36) NULL AFTER branch_id');
 
+    // Idempotent index migrations for existing deployments (cleanup worker).
+    $ensureIndex = static function (string $table, string $index, string $alterSql) use ($pdo, $cfg): void {
+        $stmt = $pdo->prepare(
+            'SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+             WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1'
+        );
+        $stmt->execute([$cfg['database'], $table, $index]);
+        if (!$stmt->fetch()) {
+            $pdo->exec("ALTER TABLE {$table} {$alterSql}");
+        }
+    };
+
+    $ensureIndex('refresh_sessions', 'idx_refresh_expires', 'ADD INDEX idx_refresh_expires (expires_at)');
+    $ensureIndex('security_tokens', 'idx_sec_tok_expires', 'ADD INDEX idx_sec_tok_expires (expires_at)');
+    $ensureIndex('login_attempts', 'idx_login_created', 'ADD INDEX idx_login_created (created_at)');
+
     echo "[db:setup] MySQL database `{$cfg['database']}` and all tables are ready.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "[db:setup] Failed: " . $e->getMessage() . "\n");

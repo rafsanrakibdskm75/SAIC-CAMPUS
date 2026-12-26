@@ -15,6 +15,7 @@ use Throwable;
 
 final class AcademicsRoutes
 {
+    /** @return array<string, mixed> */
     private static function loadHierarchy(bool $activeOnly): array
     {
         $key = $activeOnly ? 'academics:catalog' : 'academics:overview';

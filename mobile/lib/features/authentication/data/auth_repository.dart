@@ -8,8 +8,9 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/storage/secure_token_storage.dart';
 
-typedef StudentLookupFn =
-    Future<StudentLookupResult> Function(String studentIdNumber);
+typedef StudentLookupFn = Future<StudentLookupResult> Function(
+  String studentIdNumber,
+);
 
 class AuthFailure implements Exception {
   const AuthFailure(this.message, {this.code = 'AUTH_ERROR'});
@@ -149,6 +150,9 @@ class ApiAuthRepository implements AuthRepository {
         data: <String, dynamic>{
           'email': email.trim(),
           'password': password,
+          // Mobile keeps users signed in across app restarts; the backend
+          // defaults rememberMe to false for web sessions.
+          'rememberMe': true,
           if (totpCode != null && totpCode.isNotEmpty) 'totpCode': totpCode,
         },
       );

@@ -24,3 +24,20 @@ Set the API address to one reachable from your device. Android emulators typical
 - `test/` contains unit and widget tests.
 
 Riverpod manages state, GoRouter handles navigation, and Dio handles API requests. Reuse the existing SAIC tokens and widgets when changing screens.
+
+## Push notifications (Firebase / APNs)
+
+Push remains disabled safely (`notConfigured`) until real Firebase project files
+are supplied. To enable it:
+
+1. Create/select a Firebase project and register the Android app
+   `edu.saic.campus.saic_campus`.
+2. Download `google-services.json` into `android/app/` (gitignored). The build
+   automatically applies the Google Services Gradle plugin only when this file
+   exists, so debug/CI builds without it stay green.
+3. For iOS, upload your APNs key in Firebase, add `GoogleService-Info.plist` to
+   the Runner target (gitignored), enable Push Notifications and Remote
+   Notifications background mode.
+4. On the backend, set `FCM_SERVICE_ACCOUNT_JSON` (or
+   `FCM_SERVICE_ACCOUNT_PATH`) and schedule
+   `php scripts/process-push-queue.php --limit=50` every minute.

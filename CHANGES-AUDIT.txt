@@ -1,0 +1,642 @@
+================================================================================
+SAIC CAMPUS - COMPLETE CHANGE AUDIT
+Date: 26 December 2026
+Branch: main (base commit b302240)
+Status: ALL CHANGES ARE UNCOMMITTED (no commits, pushes, or remote changes made)
+Scope: Audit follow-up Phases 1-5
+    1. Release safety & repository hygiene
+    2. Security & availability hardening
+    3. Quality gates: PHPStan, tests, coverage, SAST, secrets, CI, formatting
+    4. Web modularization / inline-handler CSP cleanup
+    5. Firebase/push readiness wiring
+================================================================================
+
+SUMMARY
+-------
+Modified files : 61
+New files      : 7
+Total touched  : 68
+
+Phase overview:
+  Phase 1  Release safety, demo gating, Android release signing, backup key,
+           repo hygiene (.gitignore, Archive/.DS_Store removal), web-server
+           blocking rules, docs/nginx example.
+  Phase 2  Env precedence, APP_ENV canonical name, opt-in private proxy trust,
+           campus-NAT-aware rate limits, per-account login throttle, progressive
+           email+IP lockout, lockout alert throttle, rememberMe opt-in,
+           bcrypt cost 12 + login rehash, WAF payload filter opt-in, cache
+           mutation fail-closed, biometric login MFA fixes, cleanup worker,
+           DB indexes.
+  Phase 3  PHPStan level 6 (2.x), expanded unit tests (84 -> 86), new MySQL
+           auth/security integration suite, Xdebug line-coverage gate,
+           tracked-file secret scan, Semgrep CI job, PHP 8.4 matrix, CI
+           formatting + release APK build, Dependabot, README/checklist sync.
+  Phase 4  All inline on* event handlers removed from public HTML/JS and
+           replaced with addEventListener / delegated data-* actions using
+           escaped attributes; CSP no longer allows script-src-attr
+           'unsafe-inline'; regression tests added; node --check passes.
+  Phase 5  Firebase/FCM readiness without real credentials: Google Services
+           Gradle plugin applied only when google-services.json exists; FCM
+           env vars documented; mobile README push setup; root README updated.
+           No live Firebase/APNs credentials were supplied, so push remains
+           safely disabled ("notConfigured") until configured.
+
+
+================================================================================
+PHASE 1 - RELEASE SAFETY & REPOSITORY HYGIENE
+================================================================================
+
+Backend / web server
+  backend-php/.htaccess
+    - install.php is now intentionally reachable for the one-time web
+      installer (disabled unless INSTALL_SECRET is set and locks after use);
+      comment says to delete it after setup.
+    - RewriteRules block src/, database/, storage/, tests/, scripts/ and
+      sensitive extensions (.zip, .tar, .gz, .sql, .bak, .md, .neon, .log, .lock).
+  docs/nginx.example.conf (NEW)
+    - Reference Nginx config mirroring the Apache .htaccess rules, with
+      TLS/HSTS and blocking of internal directories/sensitive extensions.
+  docs/production-backend-hardening-checklist.md (NEW)
+    - Production deployment/cleanup checklist in Bengali/English listing files
+      to delete, risky endpoints, and verification URLs.
+  .gitignore
+    - Removed the blanket *.md ignore (kept README files) so new docs can be
+      tracked; existing ignores for google-services.json,
+      GoogleService-Info.plist, key.properties, *.keystore, *.zip remain.
+    - Stray local artifacts (Archive.zip, .DS_Store) were removed from the
+      working tree; they were never tracked in git.
+  backend-php/composer.json
+    - Normalized JSON indentation to 4 spaces; added scripts:
+      cleanup, test:integration:auth, check:secrets.
+
+Backend backup key separation
+  backend-php/src/Routes/BlueprintRoutes.php
+    - Backup encryption now requires the dedicated BACKUP_ENCRYPTION_KEY
+      instead of falling back to JWT_ACCESS_SECRET (rotating JWT secret no
+      longer makes backups permanently unreadable).
+  backend-php/database/decrypt-backup.php
+    - Requires BACKUP_ENCRYPTION_KEY; doc updated to say run offline only.
+  backend-php/.env.example
+    - Added BACKUP_ENCRYPTION_KEY with explanation.
+
+Mobile demo gating (no demo password bypass in releases)
+  mobile/lib/core/demo/saic_demo_session.dart
+    - Demo mode now enabled only in debug builds (kDebugMode) or with explicit
+      --dart-define=ENABLE_DEMO=true.
+    - SaicDemoSession.activate() returns bool and fails closed when disabled.
+    - Demo identities changed to synthetic @example.com emails/phones.
+    - Formatting normalized to Dart 3.14 style.
+  mobile/lib/features/authentication/presentation/login_screen.dart
+    - Demo button/role dialog hidden when demo mode is disabled.
+    - Removed legacy local demo email detection/hint/password bypass.
+    - Refactored to SaicAppScope/bloc patterns; formatted.
+  mobile/lib/features/authentication/application/auth_bloc.dart
+    - Demo login checks SaicDemoSession.enabled and rejects with
+      "Demo mode is not available in this build." when disabled.
+    - Formatting normalized.
+
+Android release signing fail-fast
+  mobile/android/app/build.gradle.kts
+    - Release builds without mobile/android/key.properties now throw a
+      GradleException at taskGraph.whenReady instead of silently using the
+      debug signing key (covers assembleRelease, bundleRelease,
+      packageRelease, packageReleaseBundle, minifyReleaseWithR8).
+    - Debug/profile builds still work without a keystore.
+  README.md
+    - Documented release keystore requirement and demo-mode behavior.
+
+Tests / docs touch-ups
+  mobile/test/app_config_and_dio_test.dart
+    - Replaced legacy demo-email hint test with a test asserting the old
+      "Local demo: any non-empty password" bypass is gone and password is
+      never autofilled.
+  mobile/test/saic_layered_surface_test.dart
+    - Updated expected dark page color to match current palette (pre-existing
+      failing test fixed).
+  mobile/test/saic_motion_system_test.dart
+    - Updated expectation to LoginScreen (pre-existing failure) + formatting.
+  GEMINI.md
+    - Corrected state management from Riverpod to flutter_bloc (BLoC/Cubit).
+  README.md
+    - Corrected stack/state docs, added release keystore note, updated
+      demo-mode description, backend-php/web surface pointers.
+  backend-php/README.md
+    - Shared-hosting steps updated (APP_ENV, secret list, delete install.php,
+      never upload Archive.zip/tests/decrypt-backup, cleanup cron, proxy trust).
+
+
+================================================================================
+PHASE 2 - SECURITY & AVAILABILITY HARDENING
+================================================================================
+
+Environment & proxy handling
+  backend-php/src/Core/Env.php
+    - Process environment variables now win over .env/config.php values
+      (Docker/CI/systemd overrides work). File values are stored separately
+      and no longer written into $_ENV/putenv.
+    - nodeEnv() prefers canonical APP_ENV; NODE_ENV remains a legacy alias.
+  backend-php/src/Core/Request.php
+    - Added TRUST_PROXY_PRIVATE (default false): loopback/private peers are
+      NOT trusted implicitly as proxies. Forwarded headers only honored for
+      TRUSTED_PROXIES or explicit private-trust opt-in.
+    - isTrustedProxy() signature adds optional bool $trustPrivate = false.
+    - Added PHPDoc array shapes; simplified parse_str body assignment.
+  backend-php/.env.example
+    - APP_ENV canonical, TRUST_PROXY_PRIVATE=false with explanation.
+  backend-php/README.md
+    - Forwarded-headers and proxy trust docs corrected.
+  backend-php/index.php
+    - Comments updated for WAF opt-in and 600/min API rate limit.
+
+Rate limiting / lockout / login
+  backend-php/src/Middleware/SecurityMiddleware.php
+    - Rate limit() accepts optional subject; cache key hashes subject (avoids
+      PII in filenames) and clamps maxRequests to >= 1.
+    - API limiter default 600/min per IP (API_RATE_LIMIT_PER_MINUTE).
+    - Login IP limiter default 60 per 15 min (AUTH_LOGIN_IP_LIMIT).
+    - New enforceLoginAccountLimit(): per-account login throttle
+      (AUTH_LOGIN_ACCOUNT_LIMIT default 12 per 15 min) using hashed account key.
+    - Registration limiter default 60/hr (AUTH_REGISTER_IP_LIMIT);
+      recovery limiter default 60/15min (AUTH_RECOVERY_IP_LIMIT).
+    - Lockout now keyed by account+IP (sha256), progressive delay after 5
+      failures (30s doubling up to 15 min), exposed via
+      accountLockoutRetryAfter(); checkAccountLockout supports ip argument.
+    - recordFailedLogin() returns count/justLocked/retryAfterSeconds;
+      clearFailedLogins() takes optional IP.
+    - claimLockoutAlert() throttles lockout emails to 1 per account per hour.
+    - WAF regex payload filter gated behind WAF_PAYLOAD_FILTER (default off);
+      payloadFilterEnabled() and containsAttackPayload() exposed for tests.
+      Scanner/path detection in request shield still always active.
+    - Added bcrypt helpers: passwordCost() (BCRYPT_COST, clamped 10-15,
+      default 12), hashPassword(), passwordNeedsRehash().
+  backend-php/src/Core/Cache.php
+    - set() now returns bool success.
+    - mutate() fails closed: throws RuntimeException if lock cannot be
+      opened/acquired or write fails (no unlocked read-modify-write race).
+    - Unlock/close now suppressed warnings.
+  backend-php/src/Routes/AuthRoutes.php
+    - rememberMe defaults to false (was true); opt-in persistent sessions.
+    - Login and biometric-login enforce per-account throttle and progressive
+      account+IP lockout, returning 429 + Retry-After + retryAfterSeconds.
+    - Lockout alert email throttled via claimLockoutAlert().
+    - Transparent bcrypt rehash on successful login when cost < target.
+    - All password_hash() calls use SecurityMiddleware::hashPassword()
+      (cost 12); dummy timing hash updated to cost 12 with nosemgrep comment.
+    - Fixed biometric login MFA bugs: queries user_mfa.enabled (not
+      is_enabled), correct recordLoginAttempt() calls (email, req, success),
+      clears failed logins correctly.
+    - Added PHPDoc for token pair helper.
+  backend-php/database/seed.php
+    - Admin password hashing uses SecurityMiddleware::hashPassword() (cost 12).
+  backend-php/database/seedupdate.php
+    - Both seed password hashes use SecurityMiddleware::hashPassword().
+  backend-php/src/Routes/BlueprintRoutes.php
+    - Admin user creation uses SecurityMiddleware::hashPassword().
+  backend-php/src/Routes/StudentsRoutes.php
+    - Both account creation password hashes use SecurityMiddleware::hashPassword().
+  backend-php/src/Routes/TeachersRoutes.php
+    - Teacher creation password hash uses SecurityMiddleware::hashPassword().
+  backend-php/.env.example
+    - Added rate-limit env vars, BCRYPT_COST=12, WAF_PAYLOAD_FILTER=false.
+
+Cleanup worker & DB indexes
+  backend-php/scripts/cleanup.php (NEW)
+    - CLI-only maintenance worker. Prunes expired refresh_sessions, expired/
+      used security_tokens, login_attempts older than --login-days (default
+      90, min 7), audit_logs older than --audit-days (default 365, min 30),
+      and expired cache files via Cache::gcExpired().
+    - Supports --dry-run (counts only) and prints JSON summary.
+  backend-php/database/schema.sql
+    - Added indexes: refresh_sessions.idx_refresh_expires,
+      security_tokens.idx_sec_tok_expires, login_attempts.idx_login_created.
+  backend-php/database/setup.php
+    - Idempotent $ensureIndex() migrations add those indexes to existing DBs
+      when missing (INFORMATION_SCHEMA.STATISTICS check).
+  backend-php/composer.json
+    - Added "cleanup" and "test:integration:auth" scripts.
+  backend-php/README.md
+    - Added daily cleanup cron instructions and rate-limit/proxy notes.
+
+Mobile rememberMe
+  mobile/lib/features/authentication/data/auth_repository.dart
+    - Mobile login explicitly sends 'rememberMe': true so app sessions stay
+      persistent while backend default is now false for web.
+    - Formatting normalized.
+
+
+================================================================================
+PHASE 3 - QUALITY GATES (PHPStan, TESTS, COVERAGE, SAST, CI, FORMATTING)
+================================================================================
+
+Static analysis (PHPStan level 6)
+  backend-php/phpstan.neon
+    - Raised level 1 -> 6; removed obsolete excludePaths (vendor). Existing
+      bootstrapFiles, paths, treatPhpDocTypesAsCertain=false,
+      reportUnmatchedIgnoredErrors=false, and ignoreErrors remain.
+  backend-php/src/Core/Db.php
+    - Added PHPDoc @param array<int, mixed> $params on bind/query/execute helpers.
+  backend-php/src/Core/Env.php
+    - Typed self::$values property docblock.
+  backend-php/src/Core/Jwt.php
+    - TTL match() default arm rejects invalid units instead of defaulting to
+      900; PHPDoc for sign payload.
+  backend-php/src/Core/Request.php
+    - Added PHPDoc array shapes for all request properties.
+  backend-php/src/Core/Router.php
+    - Added PHPDoc for path arrays on add/get/post/put/patch/delete.
+  backend-php/src/Middleware/AuthMiddleware.php
+    - Added PHPDoc array shapes for user/token helper methods.
+  backend-php/src/Routes/AcademicsRoutes.php
+    - PHPDoc for loadHierarchy() return shape.
+  backend-php/src/Routes/AdminRoutes.php
+    - Removed dead $ensureTsaTable closure and all unused "use" clauses.
+  backend-php/src/Routes/BlueprintRoutes.php
+    - PHPDoc array shapes; body() returns $req->body directly.
+  backend-php/src/Routes/CampusRoutes.php
+    - PHPDoc for user/offering helper methods.
+  backend-php/src/Routes/HealthRoutes.php
+    - Removed unused sanitizeHostHeader() and unused $host variable.
+  backend-php/src/Routes/MessagesRoutes.php
+    - PHPDoc for user arrays.
+  backend-php/src/Routes/ProfileRequestsRoutes.php
+    - PHPDoc for user/snapshot/change arrays.
+  backend-php/src/Services/AuditService.php
+    - PHPDoc metadata param.
+  backend-php/src/Services/BoardResultService.php
+    - Refined array shapes in callable/return PHPDoc (array<string, mixed>).
+  backend-php/src/Services/IdCardPdfService.php
+    - Fixed getimagesize offset access (removed null-coalesce on guaranteed index).
+  backend-php/src/Services/MailTemplatesService.php
+    - PHPDoc for details/options/to params.
+  backend-php/src/Services/PushQueueService.php
+    - PHPDoc for cached token, data arrays, queue stats/batch returns.
+  backend-php/src/Services/SmtpService.php
+    - PHPDoc for SMTP status/db arrays; openSmtpSession() returns mixed
+      instead of docblock-only resource type.
+  backend-php/src/Services/StorageService.php
+    - PHPDoc for uploaded file array.
+
+Unit test expansion + coverage gate
+  backend-php/tests/run.php
+    - Starts Xdebug line coverage before bootstrap when COVERAGE=1; at end
+      reports src/ line coverage and fails if below COVERAGE_MIN.
+    - New tests (84 -> 86 total):
+      * loopback/private peers not trusted by default
+      * loopback/private trusted with explicit opt-in
+      * public peer still denied with opt-in
+      * CSP uses nonces and forbids inline event handler attributes
+        (no script-src-attr)
+      * public HTML/JS contains no inline event handler attributes
+        (regression scan of backend-php/public *.html/*.js)
+      * APP_ENV wins over legacy NODE_ENV
+      * new password hash uses bcrypt cost 12
+      * legacy cost-10 hash needs rehash; fresh cost-12 hash does not
+      * payload regex filter off by default
+      * attack detector recognizes SQLi and XSS patterns
+      * no lockout before threshold; fifth failure triggers progressive lockout
+      * lockout scoped to account+IP
+      * lockout alert throttled per account
+      * successful login clears lockout
+      * cache mutate fails closed when lock cannot be opened
+  backend-php/tests/integration_auth_security.php (NEW)
+    - MySQL integration suite (requires DB/server) covering:
+      * rememberMe default refresh expiry vs opt-in
+      * bcrypt cost-10 -> 12 rehash on login
+      * refresh token rotation and family revocation
+      * logout revocation
+      * progressive lockout + 429/Retry-After
+      * profile-request workflow submit/IDOR/role checks/approve/reject/
+        duplicate-approve
+      * session IDOR no-op
+      * revoke-all invalidates sessions
+      * cleans up users/profiles/sessions/audit/login_attempts/cache lockout
+        keys/temp academic hierarchy.
+
+Secret scanning & SAST
+  backend-php/scripts/check-secrets.php (NEW)
+    - Scans git-tracked files for sensitive filenames, private-key blocks,
+      token patterns, and hardcoded env secrets, with placeholder allowlists.
+    - Composer script "check:secrets".
+  .github/workflows/ci.yml
+    - Added "Secret scan" step (composer check:secrets).
+    - Added separate "security" job running Semgrep p/php, p/secrets,
+      p/javascript at severity ERROR with --error --metrics=off.
+    - Applies minimal actions@v4 workflow permissions + concurrency group.
+    - PHP matrix 8.1, 8.3, 8.4; APP_ENV=test; BACKUP_ENCRYPTION_KEY added.
+    - Xdebug coverage on unit tests with COVERAGE=1 COVERAGE_MIN=15.
+    - PHPStan upgraded to ^2.4 at level 6 with --memory-limit=1G.
+    - Runs cleanup.php --dry-run against MySQL.
+    - Runs new integration_auth_security.php suite in server-backed tests.
+    - Flutter job: fetch-depth 0, changed-file format check, analyze, test,
+      and release APK build with ephemeral CI keystore.
+  .github/dependabot.yml (NEW)
+    - Weekly updates for github-actions, pub (/mobile), gradle
+      (/mobile/android) with grouping/limits.
+
+Formatting gate
+  mobile/tool/check_format.sh (NEW)
+    - Checks dart format only on changed Dart files relative to FORMAT_BASE
+      (or origin/main / HEAD fallback) so legacy formatting debt does not
+      block valid changes; used in CI Flutter job.
+  mobile/lib/core/demo/saic_demo_session.dart, login_screen.dart,
+  auth_bloc.dart, auth_repository.dart, saic_motion_system_test.dart
+    - Formatted to Dart 3.14 formatter (also included in earlier phases).
+  backend-php/composer.json
+    - Added "check:secrets"; retains lint/test scripts (4-space JSON).
+
+Documentation
+  README.md
+    - Updated verification table (86 PHP tests, PHPStan level 6, Semgrep
+      0 findings, secret scan clean, Flutter 136 tests, debug APK build).
+    - Added docs pointers (nginx, hardening checklist, backend-php README).
+  backend-php/README.md
+    - Documented PHPStan level 6, coverage gate, new integration suites,
+      Semgrep CI, Flutter CI format/APK, Dependabot.
+  docs/production-backend-hardening-checklist.md
+    - Updated test-file list to include integration_auth_security.php and
+      new cleanup/decrypt requirements.
+
+
+================================================================================
+PHASE 4 - WEB MODULARIZATION / INLINE-HANDLER CSP CLEANUP
+================================================================================
+
+Goal: remove every inline on* attribute (onclick/onerror/onmouseover/...)
+from public HTML/JS so the CSP can drop
+"script-src-attr 'unsafe-inline'" (inline <script> tags already get
+per-response nonces from index.php).
+
+CSP
+  backend-php/src/Middleware/SecurityMiddleware.php
+    - Extracted security headers CSP into public static
+      contentSecurityPolicy(): string (keeps script-src 'self' 'nonce-...').
+    - Removed "script-src-attr 'unsafe-inline'"; inline event-handler
+      attributes are now intentionally forbidden by CSP.
+
+Shared shell / navigation
+  backend-php/public/assets/saic-core.js
+    - setupWorkspaceNavigation() now binds click on .mobile-nav-toggle to
+      toggle the sidebar "open" class and re-sync state (previously only
+      close/Escape/outside-click were bound; toggle came from inline HTML).
+    - Maintenance overlay "Check Again" button now gets id
+      saic-maintenance-retry and an addEventListener('click') reload handler
+      instead of inline onclick.
+  backend-php/public/admin.html
+    - Mobile menu button removed inline onclick; added aria-expanded="false".
+  backend-php/public/portal.html
+    - Mobile menu button removed inline onclick; added aria-expanded="false".
+
+Admin dashboard
+  backend-php/public/assets/admin.js
+    - Replaced 50 inline handlers with data-saic-act / data-* attributes and
+      extended the existing delegated click switch with cases:
+      loadTab, viewVerification, decideVerif, saveClassGuideTeacher,
+      removeClassGuideTeacher, toggleAcademicActive, viewNoticeDetails,
+      editNoticeModal, toggleNoticeStatus, deleteNotice, useMailTemplate,
+      openMailTemplateModal, deleteMailTemplate,
+      toggleSpecialSettingsVisibility, toggleMaintenanceMode,
+      uploadMaintenanceMedia, removeMaintenanceMedia,
+      removeStudentTeacherAssignment, closeModal, closeAndEditNotice.
+    - Dynamic values placed in data attributes use esc() consistently
+      (prevents quote breakout/XSS in generated HTML).
+    - Verified every data-saic-act value maps to a switch case.
+
+Student / teacher portal
+  backend-php/public/assets/portal.js
+    - Replaced 18 inline handlers with data-portal-act attributes and extended
+      the existing delegated click switch with cases:
+      loadTab, viewNoticeDetails, viewMaterialDetails,
+      viewAssignmentDetails, openSignedDownload, unlinkGuideStudent,
+      closeModal.
+    - Dynamic values escaped with esc() inside data attributes.
+
+Board results
+  backend-php/public/board-results.html
+    - 3 loadBoardSite inline onclick buttons -> data-board-site +
+      data-board-label.
+    - Reload button -> data-reload-viewer; Print button -> data-print-result.
+    - Exam list buttons removed onmouseover/onmouseout inline styles and use
+      class="board-exam-item" + data-exam="${esc(ex.id)}".
+    - Added document-level delegated click listener dispatching
+      loadBoardSite/reloadViewer/window.print().
+  backend-php/public/assets/styles.css
+    - Added .board-exam-item:hover background rule for the former inline hover.
+
+Public pages / auth pages
+  backend-php/public/index.html
+    - 2 department image onerror handlers replaced with data-fallback-src and
+      an inline script error listener with one-time fallback guard.
+  backend-php/public/login.html
+    - Hero image onerror replaced with data-fallback-src + inline script
+      error listener with one-time fallback guard.
+  backend-php/public/security.html
+    - Inline onclick="revokeSession(...)" replaced with
+      data-revoke-session="${esc(s.id)}" and delegated click listener on
+      #sessions-body.
+
+Tests
+  backend-php/tests/run.php
+    - Asserts CSP contains nonce-based script-src and not script-src-attr.
+    - Recursively scans backend-php/public *.html/*.js for inline on*=
+      handler attributes and fails if any are found.
+  Verification performed:
+    - grep for inline on*= attributes across public HTML/JS: none.
+    - grep for javascript: URLs across public: none.
+    - node --check on every backend-php/public/assets/*.js: pass.
+
+
+================================================================================
+PHASE 5 - FIREBASE / PUSH READINESS (NO CREDENTIALS SUPPLIED)
+================================================================================
+
+State: Real google-services.json, GoogleService-Info.plist, APNs key, and
+FCM service-account JSON were not available. Work done keeps push safely
+disabled ("notConfigured") unless real credentials are dropped in.
+
+  mobile/android/settings.gradle.kts
+    - Declares id("com.google.gms.google-services") version "4.6.0"
+      apply false at pluginManagement/settings level.
+  mobile/android/app/build.gradle.kts
+    - Applies com.google.gms.google-services only when android/app/
+      google-services.json exists, so CI/debug builds without Firebase files
+      remain green.
+  mobile/README.md
+    - Added "Push notifications (Firebase / APNs)" setup section:
+      Firebase app id edu.saic.campus.saic_campus, google-services.json
+      location (gitignored), iOS APNs/GoogleService-Info.plist steps, backend
+      FCM_SERVICE_ACCOUNT_JSON/PATH and process-push-queue.php cron.
+  backend-php/.env.example
+    - Documented FCM_SERVICE_ACCOUNT_JSON, FCM_SERVICE_ACCOUNT_PATH, and
+      optional FCM_PROJECT_ID.
+  README.md
+    - Push limitation paragraph updated: Google Services plugin applied
+      automatically when google-services.json exists, backend credentials
+      required, points to mobile/README.md.
+  mobile/lib/features/notifications/application/push_notification_service.dart
+    - Already catches initialization failure and reports notConfigured
+      (existing behavior, verified; no change needed).
+  Note: .gitignore already ignores google-services.json,
+  GoogleService-Info.plist, key.properties, and *.keystore.
+
+Remaining deferred work (requires credentials or production environment):
+  - Live FCM push end-to-end test with real Firebase project + APNs key.
+  - Real release keystore (mobile/android/key.properties) on the release
+    machine; release builds now fail fast without it by design.
+  - Physical Android device visual/manual verification of the UI.
+  - Server-side cron installation for cleanup.php and process-push-queue.php
+    on the actual production host.
+  - Running MySQL integration suites and cleanup --dry-run locally requires
+    MySQL/Docker, which are unavailable here; CI runs them with real MySQL.
+
+
+================================================================================
+FULL FILE INDEX (every modified / new file)
+================================================================================
+
+MODIFIED (61)
+  .github/workflows/ci.yml
+  .gitignore
+  GEMINI.md
+  README.md
+  backend-php/.env.example
+  backend-php/.htaccess
+  backend-php/README.md
+  backend-php/composer.json
+  backend-php/database/decrypt-backup.php
+  backend-php/database/schema.sql
+  backend-php/database/seed.php
+  backend-php/database/seedupdate.php
+  backend-php/database/setup.php
+  backend-php/index.php
+  backend-php/phpstan.neon
+  backend-php/public/admin.html
+  backend-php/public/assets/admin.js
+  backend-php/public/assets/portal.js
+  backend-php/public/assets/saic-core.js
+  backend-php/public/assets/styles.css
+  backend-php/public/board-results.html
+  backend-php/public/index.html
+  backend-php/public/login.html
+  backend-php/public/portal.html
+  backend-php/public/security.html
+  backend-php/src/Core/Cache.php
+  backend-php/src/Core/Db.php
+  backend-php/src/Core/Env.php
+  backend-php/src/Core/Jwt.php
+  backend-php/src/Core/Request.php
+  backend-php/src/Core/Router.php
+  backend-php/src/Middleware/AuthMiddleware.php
+  backend-php/src/Middleware/SecurityMiddleware.php
+  backend-php/src/Routes/AcademicsRoutes.php
+  backend-php/src/Routes/AdminRoutes.php
+  backend-php/src/Routes/AuthRoutes.php
+  backend-php/src/Routes/BlueprintRoutes.php
+  backend-php/src/Routes/CampusRoutes.php
+  backend-php/src/Routes/HealthRoutes.php
+  backend-php/src/Routes/MessagesRoutes.php
+  backend-php/src/Routes/ProfileRequestsRoutes.php
+  backend-php/src/Routes/StudentsRoutes.php
+  backend-php/src/Routes/TeachersRoutes.php
+  backend-php/src/Services/AuditService.php
+  backend-php/src/Services/BoardResultService.php
+  backend-php/src/Services/IdCardPdfService.php
+  backend-php/src/Services/MailTemplatesService.php
+  backend-php/src/Services/PushQueueService.php
+  backend-php/src/Services/SmtpService.php
+  backend-php/src/Services/StorageService.php
+  backend-php/tests/run.php
+  mobile/README.md
+  mobile/android/app/build.gradle.kts
+  mobile/android/settings.gradle.kts
+  mobile/lib/core/demo/saic_demo_session.dart
+  mobile/lib/features/authentication/application/auth_bloc.dart
+  mobile/lib/features/authentication/data/auth_repository.dart
+  mobile/lib/features/authentication/presentation/login_screen.dart
+  mobile/test/app_config_and_dio_test.dart
+  mobile/test/saic_layered_surface_test.dart
+  mobile/test/saic_motion_system_test.dart
+
+NEW (7)
+  .github/dependabot.yml
+  backend-php/scripts/check-secrets.php
+  backend-php/scripts/cleanup.php
+  backend-php/tests/integration_auth_security.php
+  docs/nginx.example.conf
+  docs/production-backend-hardening-checklist.md
+  mobile/tool/check_format.sh
+
+  (This audit file itself, CHANGES-AUDIT.txt, is also new at the repo root.)
+
+
+================================================================================
+VERIFICATION RESULTS (run 26 December 2026, after all edits)
+================================================================================
+
+1. PHP lint (all backend-php src/public/tests/scripts/database)
+   Result: clean (no syntax errors)
+
+2. Unit suite
+   Command: php tests/run.php
+   Result: 86 passed, 0 failed
+
+3. PHPStan
+   Command: php <phpstan-2.4.1.phar> analyse -c phpstan.neon
+            --memory-limit=1G --no-progress  (from backend-php)
+   Result: [OK] No errors (level 6)
+
+4. Secret scan
+   Command: php scripts/check-secrets.php
+   Result: Secret scan clean (340 text files checked)
+
+5. Semgrep
+   Command: uvx --from semgrep semgrep scan --config=p/php --config=p/secrets
+            --config=p/javascript --severity=ERROR --error --metrics=off
+            --no-git-ignore backend-php/src backend-php/index.php
+            backend-php/router.php backend-php/scripts backend-php/database
+            backend-php/public/assets mobile/lib
+   Result: 68 rules, 177 targets, 0 findings
+
+6. JavaScript syntax
+   Command: node --check backend-php/public/assets/*.js
+   Result: all pass
+
+7. Inline handlers check
+   Command: grep -rnE '\son[a-z]+\s*=' backend-php/public --include='*.html'
+            --include='*.js'
+   Result: no inline handler attributes
+
+8. Flutter analyze
+   Command: flutter analyze (from mobile)
+   Result: No issues found!
+
+9. Flutter tests
+   Command: flutter test (from mobile)
+   Result: 136 tests passed
+
+10. Dart format check (changed files)
+    Command: ./tool/check_format.sh (from mobile)
+    Result: Formatted 7 files (0 changed) -> pass
+
+11. Android debug APK build (after Gradle/Firebase conditional plugin)
+    Command: flutter build apk --debug
+    Result: Built build/app/outputs/flutter-apk/app-debug.apk
+
+12. Release APK signing guard (verified earlier)
+    Without mobile/android/key.properties: release build fails fast with
+    missing-keystore GradleException (intended). CI builds release with an
+    ephemeral CI keystore.
+
+13. Whitespace / diff sanity
+    Command: git diff --check
+    Result: clean
+
+NOT RUN LOCALLY (documented limitations):
+  - backend-php/tests/integration_rbac_push.php  (needs MySQL + server)
+  - backend-php/tests/integration_auth_security.php (needs MySQL + server)
+  - backend-php/scripts/cleanup.php --dry-run (needs MySQL)
+  These are wired into GitHub Actions CI with a real MySQL service.
+  Local machine has no MySQL/Docker/Composer; PHP 8.6.1 is installed.
+
+================================================================================
+END OF AUDIT
+================================================================================

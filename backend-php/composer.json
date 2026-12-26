@@ -1,31 +1,34 @@
 {
-  "name": "saic-campus/backend-php",
-  "description": "SAIC CAMPUS \u2014 Zero-Dependency PHP 8.1+ & MySQL Unified Backend (REST API v1, SMTP, Admin Portal & Landing Pages)",
-  "type": "project",
-  "license": "proprietary",
-  "require": {
-    "php": ">=8.1",
-    "ext-pdo": "*",
-    "ext-pdo_mysql": "*",
-    "ext-json": "*",
-    "ext-openssl": "*",
-    "ext-mbstring": "*",
-    "ext-curl": "*",
-    "ext-fileinfo": "*"
-  },
-  "autoload": {
-    "psr-4": {
-      "SaicCampus\\": "src/"
+    "name": "saic-campus/backend-php",
+    "description": "SAIC CAMPUS — Zero-Dependency PHP 8.1+ & MySQL Unified Backend (REST API v1, SMTP, Admin Portal & Landing Pages)",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.1",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*",
+        "ext-json": "*",
+        "ext-openssl": "*",
+        "ext-mbstring": "*",
+        "ext-curl": "*",
+        "ext-fileinfo": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "SaicCampus\\": "src/"
+        }
+    },
+    "scripts": {
+        "db:setup": "php database/setup.php",
+        "db:seed": "php database/seed.php",
+        "db:update": "php database/seedupdate.php",
+        "serve": "php -S 0.0.0.0:3001 router.php",
+        "test": "php tests/run.php",
+        "test:smoke": "php tests/smoke.php",
+        "test:integration": "php tests/integration_rbac_push.php",
+        "test:integration:auth": "php tests/integration_auth_security.php",
+        "cleanup": "php scripts/cleanup.php",
+        "lint": "find src database scripts tests -name '*.php' -print0 | xargs -0 -n1 php -l",
+        "check:secrets": "php scripts/check-secrets.php"
     }
-  },
-  "scripts": {
-    "db:setup": "php database/setup.php",
-    "db:seed": "php database/seed.php",
-    "db:update": "php database/seedupdate.php",
-    "serve": "php -S 0.0.0.0:3001 router.php",
-    "test": "php tests/run.php",
-    "test:smoke": "php tests/smoke.php",
-    "test:integration": "php tests/integration_rbac_push.php",
-    "lint": "find src database scripts tests -name '*.php' -print0 | xargs -0 -n1 php -l"
-  }
 }

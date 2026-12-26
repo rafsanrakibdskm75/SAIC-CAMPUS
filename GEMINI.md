@@ -22,7 +22,7 @@ SAIC CAMPUS is a centralized digital campus management and academic companion pl
 
 ## Technology Stack
 
-Flutter and Dart for mobile, Riverpod for state, GoRouter for navigation and Dio for API calls. PHP 8.1+ and PDO support the REST API with MySQL/MariaDB. Web pages use HTML, CSS and JavaScript.
+Flutter and Dart for mobile, flutter_bloc (BLoC/Cubit) for state, GoRouter for navigation and Dio for API calls. PHP 8.1+ and PDO support the REST API with MySQL/MariaDB. Web pages use HTML, CSS and JavaScript.
 <!-- GSD:stack-end -->
 
 <!-- GSD:conventions-start source:CONVENTIONS.md -->

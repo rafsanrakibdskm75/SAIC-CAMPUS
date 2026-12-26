@@ -1459,3 +1459,6 @@ body.dark .admin-layout .sidebar { background: #171d20; }
 .public-site .hero h1 b { font-weight: inherit; }
 .public-site .dept-chip.active { color: var(--saic-on-primary); }
 @media (max-width: 1100px) { .public-signin { display: none; } }
+
+/* BTEB board-results exam picker hover */
+.board-exam-item:hover { background: var(--saic-surface-alt); }

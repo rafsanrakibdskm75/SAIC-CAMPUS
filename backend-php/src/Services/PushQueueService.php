@@ -27,6 +27,7 @@ final class PushQueueService
     private const TOKEN_URI = 'https://oauth2.googleapis.com/token';
     private const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
+    /** @var array{token:string,expires_at:int}|null */
     private static ?array $cachedAccessToken = null;
 
     public static function isFcmConfigured(): bool
@@ -37,6 +38,8 @@ final class PushQueueService
     /**
      * Enqueues a push notification job if the recipient has push enabled for
      * the category and at least one active registered device token.
+     *
+     * @param array<string, mixed> $data
      */
     public static function enqueue(
         string $recipientUserId,
@@ -93,6 +96,8 @@ final class PushQueueService
 
     /**
      * Returns queue depth grouped by status plus configuration readiness.
+     *
+     * @return array<string, mixed>
      */
     public static function queueStats(): array
     {
@@ -130,6 +135,8 @@ final class PushQueueService
 
     /**
      * Processes up to $limit due PENDING jobs.
+     *
+     * @return array<string, mixed>
      */
     public static function processBatch(int $limit = 50): array
     {
@@ -279,6 +286,7 @@ final class PushQueueService
         ];
     }
 
+    /** @return array<string, mixed>|null */
     private static function loadServiceAccount(): ?array
     {
         $raw = Env::str('FCM_SERVICE_ACCOUNT_JSON', '');
@@ -305,6 +313,7 @@ final class PushQueueService
         return $decoded;
     }
 
+    /** @param array<string, mixed> $sa */
     private static function fetchAccessToken(array $sa): ?string
     {
         if (self::$cachedAccessToken !== null && self::$cachedAccessToken['expires_at'] > time() + 60) {
@@ -359,6 +368,10 @@ final class PushQueueService
         return self::$cachedAccessToken['token'];
     }
 
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
     private static function sendFcmMessage(
         string $projectId,
         string $accessToken,

@@ -5,6 +5,7 @@ require_once dirname(__DIR__) . '/src/bootstrap.php';
 
 use SaicCampus\Core\Db;
 use SaicCampus\Core\Env;
+use SaicCampus\Middleware\SecurityMiddleware;
 
 $DEFAULT_PROGRAMS = [
     ['code' => 'DIPLOMA', 'name' => 'Diploma in Engineering', 'level' => 'DIPLOMA', 'terms' => 8],
@@ -236,7 +237,7 @@ try {
             );
         }
         $id = Db::uuid();
-        $hash = password_hash($adminPassword, PASSWORD_BCRYPT, ['cost' => 10]);
+        $hash = SecurityMiddleware::hashPassword($adminPassword);
         Db::execute(
             "INSERT INTO users (id, email, full_name, password_hash, account_status, email_verified_at, is_active)
              VALUES (?, ?, ?, ?, 'VERIFIED', NOW(3), 1)",
@@ -353,7 +354,7 @@ try {
         $u = Db::queryOne('SELECT id FROM users WHERE email = ?', [$norm]);
         if (!$u) {
             $id = Db::uuid();
-            $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 10]);
+            $hash = SecurityMiddleware::hashPassword($password);
             Db::execute(
                 "INSERT INTO users (id, email, full_name, password_hash, account_status, email_verified_at, is_active)
                  VALUES (?, ?, ?, ?, 'VERIFIED', NOW(3), 1)",

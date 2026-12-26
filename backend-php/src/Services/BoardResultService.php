@@ -51,7 +51,7 @@ final class BoardResultService
         'diploma_in_textile' => 'diploma_in_textile_engineering',
     ];
 
-    /** @var callable(string, string, string): array{ok:bool,status:int,data:?array,errorCode:?string,errorMessage:?string} */
+    /** @var callable(string, string, string): array{ok:bool,status:int,data:?array<string, mixed>,errorCode:?string,errorMessage:?string} */
     private $upstreamFetcher;
 
     /** @var object|null Optional custom store for unit tests (must expose find/insert/updatePayload/touchFetchedAt) */
@@ -61,7 +61,7 @@ final class BoardResultService
     private $clock;
 
     /**
-     * @param callable|null $upstreamFetcher fn(string $roll, string $curriculum, string $regulation): array{ok:bool,status:int,data:?array,errorCode:?string,errorMessage:?string}
+     * @param callable|null $upstreamFetcher fn(string $roll, string $curriculum, string $regulation): array{ok:bool,status:int,data:?array<string, mixed>,errorCode:?string,errorMessage:?string}
      * @param object|null   $store           Optional in-memory store for testing; defaults to MySQL `board_result_records`.
      * @param callable|null $clock           Optional UTC clock returning `Y-m-d H:i:s.v`.
      */
@@ -639,7 +639,7 @@ final class BoardResultService
     /**
      * Default upstream BTEB Results Zone RSC fetcher.
      *
-     * @return array{ok:bool,status:int,data:?array,errorCode:?string,errorMessage:?string}
+     * @return array{ok:bool,status:int,data:?array<string, mixed>,errorCode:?string,errorMessage:?string}
      */
     public static function fetchUpstream(string $roll, string $curriculum, string $regulation): array
     {

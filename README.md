@@ -16,7 +16,7 @@
 # SAIC CAMPUS — Project Documentation
 
 > Central project reference for developers and AI coding assistants (Codex / Antigravity).
-> Last updated: 17 December 2026
+> Last updated: 26 December 2026
 
 ## 1. Project Overview
 
@@ -81,13 +81,13 @@ Known important files:
 
 | File | Responsibility |
 |---|---|
-| `mobile/lib/main.dart` | Flutter entry point and Riverpod `ProviderScope` |
+| `mobile/lib/main.dart` | Flutter entry point and `SaicAppScope` |
 | `mobile/lib/app/app.dart` | `MaterialApp.router`, localization, themes, app-level overlays |
 | `mobile/lib/app/router/app_router.dart` | GoRouter routes, shell navigation, redirects and guards |
 
 ### State and navigation
 
-- State management uses Riverpod.
+- State management uses `flutter_bloc` (BLoC / Cubit) with `bloc_concurrency`, wired through `SaicAppScope` (`mobile/lib/core/bloc/saic_app_scope.dart`).
 - Navigation uses GoRouter.
 - Main tab navigation uses `StatefulShellRoute.indexedStack`.
 - The indexed shell preserves tab branch state.
@@ -203,12 +203,10 @@ Use status colors consistently and only when they communicate meaning:
 Known login implementation:
 
 - `mobile/lib/features/authentication/presentation/login_screen.dart`
-- Supports login, biometric sign-in, and local demo email detection.
-- Demo addresses identified during the audit:
-  - `student@saic.local`
-  - `teacher@saic.local`
-  - `admin@saic.local`
-- The audited UI indicated that a non-empty password is accepted for those local demo accounts.
+- Supports login, biometric sign-in, and an optional offline UI preview ("Demo" button) backed by in-memory data in `mobile/lib/core/demo/saic_demo_session.dart`.
+- The legacy local demo email bypass (`student@saic.local`, etc.) is no longer present.
+- Demo mode is compiled into **debug builds only** (`kDebugMode`); release builds hide the button and reject demo login unless the builder explicitly passes `--dart-define=ENABLE_DEMO=true`. Never enable that for store releases.
+- Demo data uses synthetic `@example.com` identities and never touches real backend data.
 
 Preserve authentication services, validation, submit handlers, biometric behavior, and API integration during visual changes. Do not remove or hide production login UI unless explicitly requested.
 
@@ -296,18 +294,22 @@ Do not claim a command passed unless it was actually executed and completed succ
 
 ## 9. Latest Verified Mobile Status
 
-The latest reported verification after the UI refinement pass:
+Latest verification after the security-hardening and CI-quality passes:
 
-| Check | Reported result |
+| Check | Result |
 |---|---|
 | `flutter analyze` | No issues found |
-| `flutter test` | 61 tests passed |
-| `flutter build apk --debug` | Succeeded |
+| `flutter test` | 136 tests passed |
+| `php tests/run.php` | 86 passed, 0 failed |
+| PHPStan (`phpstan.neon`) | Level 6, no errors |
+| Semgrep (`p/php`, `p/secrets`, `p/javascript`) | 0 blocking findings |
+| Secret scan (`composer check:secrets`) | Clean |
+| `flutter build apk --debug` | Succeeded after native Gradle/push-plugin changes |
 | `git diff --check` | Passed |
 
-The widget tests include floating dock positioning with zero and simulated 24 dp bottom insets.
-
 **Physical-device visual verification was not yet completed in the latest report.** A successful APK build and widget tests do not prove that the UI looks correct on the user's actual phone. Run the app on the USB-connected device and inspect real screen spacing, status/gesture bars, themes, and scroll behavior.
+
+**Release builds require a release keystore.** Configure `mobile/android/key.properties` (see the Flutter Android signing docs); Gradle now fails release tasks instead of silently falling back to the debug signing key.
 
 ## 11. Coding Rules for AI Assistants
 
@@ -333,10 +335,10 @@ When Codex, Antigravity, or another assistant works in this repository:
 
 These details must be inspected rather than guessed when relevant:
 
-- Exact backend framework, startup commands, database, and API contract in `backend/`.
-- Exact purpose and status of `backend-php/`.
-- Whether any web/admin interface exists outside the Flutter mobile app.
-- Full current screen and route inventory.
+- Backend is `backend-php/`: PHP 8.1+ + MySQL, REST API at `/api/v1`, plus web pages/portals under `backend-php/public/` (see `backend-php/README.md`). The old Node backend no longer exists.
+- Web surfaces: public site, student/teacher portal (`/portal`), admin dashboard (`/admin`) served by `backend-php/index.php`.
+- See `docs/production-backend-hardening-checklist.md` before deploying and `docs/nginx.example.conf` when not using Apache.
+- Push notifications on mobile require Firebase project files (`google-services.json` / `GoogleService-Info.plist`) and backend FCM service-account credentials, which are not committed. The Google Services Gradle plugin is applied automatically when `google-services.json` exists; until configured, the app reports push as not configured. See `mobile/README.md` for setup steps.
 - Whether the latest local changes have been committed or pushed.
 - Actual visual result on the physical Android phone.
 
