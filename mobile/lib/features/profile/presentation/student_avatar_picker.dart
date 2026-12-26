@@ -244,12 +244,13 @@ Future<AvatarActionResult> pickCropAndUploadStudentAvatar(
     return const AvatarActionResult();
   }
 
-  final croppedBytes = await Navigator.of(context).push<Uint8List>(
-    MaterialPageRoute<Uint8List>(
-      fullscreenDialog: true,
-      builder: (_) => StudentAvatarCropScreen(image: decoded),
-    ),
-  );
+  final croppedBytes = await Navigator.of(context, rootNavigator: true)
+      .push<Uint8List>(
+        MaterialPageRoute<Uint8List>(
+          fullscreenDialog: true,
+          builder: (_) => StudentAvatarCropScreen(image: decoded),
+        ),
+      );
   if (croppedBytes == null || croppedBytes.isEmpty || !context.mounted) {
     return const AvatarActionResult();
   }
@@ -282,8 +283,7 @@ Future<AvatarActionResult> confirmAndRemoveStudentAvatar(
   final confirmed = await showSaicConfirmDialog(
     context,
     title: 'Remove Profile Photo?',
-    message:
-        'Your custom profile photo will be removed and replaced with your default initials.',
+    message: 'Your custom profile photo will be removed and replaced with your default initials.',
     cancelLabel: 'Cancel',
     confirmLabel: 'Remove Photo',
   );
@@ -319,6 +319,7 @@ Future<AvatarActionResult> showStudentAvatarActionSheet(
 }) async {
   final action = await showModalBottomSheet<String>(
     context: context,
+    useRootNavigator: true,
     showDragHandle: true,
     builder: (sheetCtx) => SafeArea(
       child: Padding(
@@ -334,9 +335,8 @@ Future<AvatarActionResult> showStudentAvatarActionSheet(
           children: [
             Text(
               'Profile Photo',
-              style: Theme.of(
-                sheetCtx,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(sheetCtx).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: SaicSpacing.xs),
             ListTile(

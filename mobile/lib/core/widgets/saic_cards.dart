@@ -352,31 +352,7 @@ class SaicHeroIdentityCard extends StatelessWidget {
             ),
     );
 
-    final badgedAvatar = Stack(
-      clipBehavior: Clip.none,
-      children: [
-        avatarCore,
-        if (verified)
-          Positioned(
-            right: -2,
-            bottom: -2,
-            child: Container(
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.verified_rounded,
-                size: 20,
-                color: scheme.primary,
-              ),
-            ),
-          ),
-      ],
-    );
-
-    if (onAvatarTap == null) return badgedAvatar;
+    if (onAvatarTap == null) return avatarCore;
 
     final tappable = Material(
       color: Colors.transparent,
@@ -385,7 +361,7 @@ class SaicHeroIdentityCard extends StatelessWidget {
       child: InkWell(
         onTap: onAvatarTap,
         customBorder: const CircleBorder(),
-        child: Padding(padding: const EdgeInsets.all(2), child: badgedAvatar),
+        child: Padding(padding: const EdgeInsets.all(2), child: avatarCore),
       ),
     );
 
@@ -637,45 +613,45 @@ class SaicQuickActionTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-          SizedBox(
-            height: 58,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _QuickTileWavePainter(
-                      primaryColor: isDark
-                          ? SaicPalette.darkHeader
-                          : SaicPalette.brandNavyDark,
-                      waveHighlightColor: isDark
-                          ? SaicPalette.darkVector
-                          : SaicPalette.brandNavyWave,
-                      surfaceColor: cardSurface,
+            SizedBox(
+              height: 58,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _QuickTileWavePainter(
+                        primaryColor: isDark
+                            ? SaicPalette.darkHeader
+                            : SaicPalette.brandNavyDark,
+                        waveHighlightColor: isDark
+                            ? SaicPalette.darkVector
+                            : SaicPalette.brandNavyWave,
+                        surfaceColor: cardSurface,
+                      ),
                     ),
                   ),
-                ),
-                Positioned(
-                  left: 14,
-                  top: 13,
-                  child: Icon(icon, size: 22, color: Colors.white),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurface,
-                height: 1.2,
+                  Positioned(
+                    left: 14,
+                    top: 13,
+                    child: Icon(icon, size: 22, color: Colors.white),
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
-      ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                  height: 1.2,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

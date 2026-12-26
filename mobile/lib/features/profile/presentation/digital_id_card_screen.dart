@@ -138,6 +138,17 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
           ),
         ),
       );
+      // Ensure network avatar image is fully decoded before capturing for PDF.
+      final avatarUrl = cardData.avatarUrl?.trim() ?? '';
+      if (avatarUrl.isNotEmpty) {
+        try {
+          await precacheImage(NetworkImage(avatarUrl), context);
+        } catch (_) {
+          // Proceed with initials fallback if offline or image fails to load.
+        }
+      }
+      if (!mounted) return;
+
       overlay.insert(offscreenEntry);
 
       // Schedule & wait one frame so both RepaintBoundaries lay out and paint.

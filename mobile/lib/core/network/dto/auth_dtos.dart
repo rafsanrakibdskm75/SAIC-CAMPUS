@@ -1,3 +1,5 @@
+import '../../config/app_config.dart';
+
 class UserSummaryDto {
   const UserSummaryDto({
     required this.id,
@@ -60,7 +62,11 @@ class UserSummaryDto {
       accountStatus: json['accountStatus'] as String,
       studentIdNumber: json['studentIdNumber'] as String?,
       uniqueId: (json['uniqueId'] ?? json['studentIdNumber'] ?? json['employeeCode']) as String?,
-      avatarUrl: json['avatarUrl'] as String?,
+      avatarUrl: (() {
+        final raw = (json['avatarUrl'] as String?)?.trim() ?? '';
+        if (raw.isEmpty) return null;
+        return AppConfig.resolveMediaUri(raw).toString();
+      })(),
       address: json['address'] as String?,
       bio: json['bio'] as String?,
       dateOfBirth: json['dateOfBirth'] as String?,

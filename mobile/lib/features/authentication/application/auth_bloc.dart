@@ -305,6 +305,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthRestoreRequested event,
     Emitter<AuthState> emit,
   ) async {
+    // Hold the splash screen long enough for the native-to-Flutter building
+    // reveal animation to be clearly visible on cold start.
+    final isColdBoot = state.status == AuthSessionStatus.initializing;
+    final splashHold = isColdBoot
+        ? Future<void>.delayed(const Duration(milliseconds: 1350))
+        : Future<void>.value();
+
     var hydratedFromCache = false;
     try {
       final results = await Future.wait<String?>([
@@ -314,6 +321,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       final token = results[0];
       final cachedJson = results[1];
       if (token == null || token.isEmpty) {
+        await splashHold;
         emit(const AuthState.unauthenticated());
         return;
       }
@@ -322,6 +330,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         if (decoded is Map<String, dynamic>) {
           final cachedUser = UserSummaryDto.fromJson(decoded);
           hydratedFromCache = true;
+          await splashHold;
           emit(AuthState.authenticated(user: cachedUser));
         }
       }
@@ -334,12 +343,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       user = await _repo.restoreSession();
     } on AuthFailure {
       await _clearUserCacheBestEffort(state.user?.id);
+      await splashHold;
       emit(const AuthState.unauthenticated());
       return;
     }
 
     if (user == null) {
       if (!hydratedFromCache) {
+        await splashHold;
         emit(const AuthState.unauthenticated());
       }
       return;
@@ -354,6 +365,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       }
     }
 
+    await splashHold;
     emit(AuthState.authenticated(user: user, verificationStatus: verStatus));
   }
 

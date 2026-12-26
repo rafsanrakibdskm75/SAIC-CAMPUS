@@ -12,6 +12,7 @@ Future<bool> showSaicConfirmDialog(
   final duration = SaicMotion.duration(context, SaicMotion.fast);
   final result = await showGeneralDialog<bool>(
     context: context,
+    useRootNavigator: true,
     barrierDismissible: true,
     barrierLabel: cancelLabel,
     barrierColor: Colors.black.withValues(alpha: .42),

@@ -50,6 +50,7 @@ Future<void> _pumpLoginApp(WidgetTester tester) async {
       child: const SaicCampusApp(),
     ),
   );
+  await tester.pump(const Duration(milliseconds: 1450));
   await tester.pumpAndSettle();
 }
 

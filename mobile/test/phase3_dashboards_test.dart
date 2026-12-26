@@ -501,29 +501,12 @@ void main() {
         (vectorPaint.painter! as SaicHeaderVectorPainter).progress,
         SaicScrollMotion.progress.value,
       );
-      await tester.scrollUntilVisible(
-        find.text('17/20'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('85%'), findsOneWidget);
-      expect(SaicScrollMotion.progress.value, greaterThan(0));
-      expect(
-        find.byWidgetPredicate(
-          (widget) => widget is LinearProgressIndicator && widget.value == 0.85,
-        ),
-        findsOneWidget,
-      );
-      await tester.scrollUntilVisible(
-        find.textContaining('CST-101 — Computer Fundamentals'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(
-        find.textContaining('CST-101 — Computer Fundamentals'),
-        findsOneWidget,
-      );
+      expect(find.text('Quick Navigation'), findsOneWidget);
+      expect(find.byType(SaicQuickActionTile), findsNWidgets(6));
+      expect(find.text("Today's Schedule"), findsNothing);
+      expect(find.text('Campus Messages'), findsNothing);
+      expect(find.text('Enrolled Subjects'), findsNothing);
+      expect(find.text('Recent Notices'), findsNothing);
 
       final activeTabScroll = tester.state<ScrollableState>(
         find.byType(Scrollable).last,

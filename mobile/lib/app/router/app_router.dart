@@ -146,13 +146,35 @@ GoRouter createAppRouter(AuthBloc authBloc) {
       ),
       GoRoute(
         path: '/login',
-        pageBuilder: (context, state) => SaicRouteTransitions.canopyMorph(
-          state: state,
-          from: resolveOrigin(state.pageKey, SaicCanopyOrigin.login),
-          to: SaicCanopyOrigin.login,
-          duration: const Duration(milliseconds: 420),
-          child: const LoginScreen(),
-        ),
+        pageBuilder: (context, state) {
+          final origin = resolveOrigin(state.pageKey, SaicCanopyOrigin.login);
+          if (origin == SaicCanopyOrigin.splash) {
+            return CustomTransitionPage<void>(
+              key: state.pageKey,
+              transitionDuration: const Duration(milliseconds: 720),
+              reverseTransitionDuration: const Duration(milliseconds: 300),
+              child: const LoginScreen(),
+              transitionsBuilder:
+                  (context, animation, secondaryAnimation, child) {
+                    if (SaicMotion.isReduced(context)) return child;
+                    return FadeTransition(
+                      opacity: CurvedAnimation(
+                        parent: animation,
+                        curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
+                      ),
+                      child: child,
+                    );
+                  },
+            );
+          }
+          return SaicRouteTransitions.canopyMorph(
+            state: state,
+            from: origin,
+            to: SaicCanopyOrigin.login,
+            duration: const Duration(milliseconds: 420),
+            child: const LoginScreen(),
+          );
+        },
       ),
       GoRoute(
         path: '/register',
