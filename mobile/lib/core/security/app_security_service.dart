@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Runtime Android APK integrity & device security inspection report.
 class AppSecurityReport {
@@ -132,11 +131,3 @@ class AppSecurityService {
     return false;
   }
 }
-
-final appSecurityServiceProvider = Provider<AppSecurityService>((ref) {
-  return AppSecurityService();
-});
-
-final appSecurityReportProvider = FutureProvider<AppSecurityReport>((ref) {
-  return ref.read(appSecurityServiceProvider).inspect();
-});

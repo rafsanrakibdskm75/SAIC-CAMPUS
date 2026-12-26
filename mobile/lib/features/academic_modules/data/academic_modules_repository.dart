@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/network/dio_client.dart';
@@ -662,12 +661,3 @@ class ApiAcademicModulesRepository implements AcademicModulesRepository {
     String userId,
   ) => _cache.fetchStudentNoticesCached(userId);
 }
-
-final academicModulesRepositoryProvider = Provider<AcademicModulesRepository>((
-  ref,
-) {
-  return ApiAcademicModulesRepository(
-    ref.watch(dioProvider),
-    ref.watch(appDatabaseProvider),
-  );
-});

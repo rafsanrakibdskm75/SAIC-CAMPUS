@@ -1,7 +1,4 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
-
-import '../config/app_config.dart';
 
 typedef UrlLaunchFn = Future<bool> Function(Uri uri);
 
@@ -67,7 +64,3 @@ class DownloadLauncher {
     }
   }
 }
-
-final downloadLauncherProvider = Provider<DownloadLauncher>((ref) {
-  return DownloadLauncher(apiBaseUrl: AppConfig.apiBaseUrl);
-});

@@ -816,4 +816,224 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get academicFileRequirements =>
       'PDF, JPG, PNG, WebP, DOCX, PPTX or XLSX · up to 25 MB';
+
+  @override
+  String get idCardQrTitle => 'Verification QR';
+
+  @override
+  String get idCardQrHint =>
+      'Show this code at campus desk or library for quick identity verification.';
+
+  @override
+  String get idCardEmergencyTitle => 'Campus Emergency & Policy';
+
+  @override
+  String get idCardFlipHint => 'Tap to flip card';
+
+  @override
+  String get homeUpNext => 'Up Next';
+
+  @override
+  String get homeClassInProgress => 'In progress now';
+
+  @override
+  String homeStartsIn(String time) {
+    return 'Starts in $time';
+  }
+
+  @override
+  String get homeAttendanceWarning =>
+      'Your attendance is below 75%. Please attend upcoming classes to stay eligible.';
+
+  @override
+  String get homeNoClassesToday => 'No scheduled classes left today.';
+
+  @override
+  String get campusServicesTitle => 'Campus Services';
+
+  @override
+  String get servicesFees => 'Tuition & Fees';
+
+  @override
+  String get servicesLibrary => 'Library Loans';
+
+  @override
+  String get servicesTransport => 'Transport Routes';
+
+  @override
+  String get servicesRequests => 'Requests & Leave';
+
+  @override
+  String get securityTitle => 'Account Security';
+
+  @override
+  String get securityActiveSessions => 'Active Sessions';
+
+  @override
+  String get securityBiometric => 'Biometric Sign-In';
+
+  @override
+  String get securityTwoFactor => 'Two-Factor Authentication (2FA)';
+
+  @override
+  String get securityEmailVerification => 'Email Verification';
+
+  @override
+  String get feesTotalBilled => 'Total Billed';
+
+  @override
+  String get feesTotalPaid => 'Total Paid';
+
+  @override
+  String get feesTotalDue => 'Balance Due';
+
+  @override
+  String get feesUnpaidInvoices => 'Unpaid';
+
+  @override
+  String get feesFilterAll => 'All';
+
+  @override
+  String get feesFilterUnpaid => 'Due';
+
+  @override
+  String get feesFilterPaid => 'Paid';
+
+  @override
+  String get feesNoInvoicesTitle => 'No fee invoices yet';
+
+  @override
+  String get feesNoInvoicesDesc =>
+      'Your semester tuition and fee invoices will appear here once issued by accounts.';
+
+  @override
+  String get feesLineItems => 'Fee Breakdown';
+
+  @override
+  String get feesPayments => 'Payment Receipts';
+
+  @override
+  String get feesDueDate => 'Due date';
+
+  @override
+  String get libraryMyLoans => 'My Loans';
+
+  @override
+  String get libraryCatalog => 'Book Catalog';
+
+  @override
+  String get libraryActiveLoans => 'Active';
+
+  @override
+  String get libraryOverdue => 'Overdue';
+
+  @override
+  String get libraryReturned => 'Returned';
+
+  @override
+  String get libraryFines => 'Fines';
+
+  @override
+  String get librarySearchHint => 'Search title, author, or ISBN...';
+
+  @override
+  String get libraryNoLoansTitle => 'No borrowed books';
+
+  @override
+  String get libraryNoLoansDesc =>
+      'Books issued to your student account will appear here with due dates.';
+
+  @override
+  String get libraryNoCatalogTitle => 'No matching books';
+
+  @override
+  String get libraryNoCatalogDesc =>
+      'Try a different keyword or clear your search filter.';
+
+  @override
+  String libraryAvailableCopies(int available, int total) {
+    return '$available of $total available';
+  }
+
+  @override
+  String get transportMyRoute => 'My Assigned Route';
+
+  @override
+  String get transportNoAssignmentTitle => 'No transport route assigned';
+
+  @override
+  String get transportNoAssignmentDesc =>
+      'Contact the campus transport office to enroll in a bus route. Available routes are listed below.';
+
+  @override
+  String get transportAllRoutes => 'Campus Bus Routes';
+
+  @override
+  String get transportPickupStops => 'Pickup Stops';
+
+  @override
+  String get transportDriver => 'Driver';
+
+  @override
+  String get transportVehicle => 'Vehicle';
+
+  @override
+  String get transportMonthlyFee => 'Monthly Fee';
+
+  @override
+  String get transportNoRoutesTitle => 'No bus routes published';
+
+  @override
+  String get transportNoRoutesDesc =>
+      'Campus transport routes and schedules will appear here once published.';
+
+  @override
+  String get requestsLeaveTab => 'Leave Requests';
+
+  @override
+  String get requestsCorrectionsTab => 'Attendance Corrections';
+
+  @override
+  String get requestsNewLeave => 'Apply for Leave';
+
+  @override
+  String get requestsLeaveType => 'Leave Type';
+
+  @override
+  String get requestsFromDate => 'From Date';
+
+  @override
+  String get requestsToDate => 'To Date';
+
+  @override
+  String get requestsReason => 'Reason';
+
+  @override
+  String get requestsReasonHint => 'Briefly explain why you need leave...';
+
+  @override
+  String get requestsSubmit => 'Submit Request';
+
+  @override
+  String get requestsCancelLeave => 'Cancel Request';
+
+  @override
+  String get requestsCancelConfirm => 'Cancel this pending leave request?';
+
+  @override
+  String get requestsNoLeavesTitle => 'No leave requests';
+
+  @override
+  String get requestsNoLeavesDesc =>
+      'Tap Apply for Leave to submit an absence request for review.';
+
+  @override
+  String get requestsNoCorrectionsTitle => 'No attendance corrections';
+
+  @override
+  String get requestsNoCorrectionsDesc =>
+      'Attendance correction requests submitted on your behalf will appear here.';
+
+  @override
+  String get requestsReviewNote => 'Reviewer note';
 }

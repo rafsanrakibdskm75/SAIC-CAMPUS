@@ -167,10 +167,40 @@ HTML;
 
     private static function stripDangerousHtml(string $html): string
     {
-        $clean = preg_replace('/<\s*script\b[^>]*>[\s\S]*?<\s*\/\s*script\s*>/i', '', $html) ?? $html;
-        $clean = preg_replace('/\son[a-z]+\s*=\s*([\'"]).*?\1/i', '', $clean) ?? $clean;
-        $clean = preg_replace('/javascript\s*:/i', '', $clean) ?? $clean;
+        $clean = preg_replace('/<\s*(script|iframe|object|embed|svg|form|meta|link|base)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/i', '', $html) ?? $html;
+        $clean = preg_replace('/<\s*(script|iframe|object|embed|svg|form|meta|link|base)\b[^>]*\/?>/i', '', $clean) ?? $clean;
+        $clean = preg_replace('/\son[a-z]+\s*=\s*(?:(["\']).*?\1|[^\s>]+)/i', '', $clean) ?? $clean;
+        $clean = preg_replace('/(?:javascript|vbscript|data\s*:\s*text\/html)\s*:/i', '', $clean) ?? $clean;
         return $clean;
+    }
+
+    /**
+     * Strip CRLF/null bytes and keep only valid RFC email addresses to prevent
+     * SMTP header & command injection.
+     *
+     * @param string|array<int,string>|null $raw
+     * @return array<int,string>
+     */
+    private static function sanitizeEmailList(string|array|null $raw): array
+    {
+        if ($raw === null || $raw === '' || $raw === []) {
+            return [];
+        }
+        $parts = is_array($raw) ? $raw : explode(',', $raw);
+        $valid = [];
+        foreach ($parts as $item) {
+            $addr = trim(str_replace(["\r", "\n", "\0", '<', '>'], '', (string) $item));
+            if ($addr !== '' && filter_var($addr, FILTER_VALIDATE_EMAIL) !== false) {
+                $valid[] = $addr;
+            }
+        }
+        return array_values(array_unique($valid));
+    }
+
+    private static function sanitizeSingleEmail(string $raw): string
+    {
+        $list = self::sanitizeEmailList($raw);
+        return $list[0] ?? '';
     }
 
     private static function htmlToPlainText(string $html): string
@@ -193,61 +223,71 @@ HTML;
 
         $type = $opts['messageType'] ?? 'template';
         $normalizedType = ($type === 'html' || $type === 'text') ? $type : 'template';
-        $senderName = trim((string) (($opts['fromName'] ?? '') ?: $status['fromName'] ?: 'SAIC CAMPUS'));
-        $toRaw = $opts['to'];
-        $toList = is_array($toRaw) ? $toRaw : explode(',', (string) $toRaw);
-        $toList = array_values(array_filter(array_map('trim', $toList)));
-        $recipientsStr = implode(', ', $toList);
-        $subject = (string) ($opts['subject'] ?? '');
+        $senderName = trim(str_replace(["\r", "\n", "\0", '"'], '', (string) (($opts['fromName'] ?? '') ?: $status['fromName'] ?: 'SAIC CAMPUS')));
+        $fromAddr = self::sanitizeSingleEmail((string) $status['from']);
+        if ($fromAddr === '') {
+            return ['sent' => false, 'driver' => $status['driver'], 'message' => 'Configured SMTP From address is invalid.'];
+        }
+        $toList = self::sanitizeEmailList($opts['to'] ?? null);
+        $ccList = self::sanitizeEmailList($opts['cc'] ?? null);
+        $bccList = self::sanitizeEmailList($opts['bcc'] ?? null);
+        $replyTo = !empty($opts['replyTo']) ? self::sanitizeSingleEmail((string) $opts['replyTo']) : '';
+        $allRcpts = array_values(array_unique(array_merge($toList, $ccList, $bccList)));
+        if ($allRcpts === []) {
+            return ['sent' => false, 'driver' => $status['driver'], 'message' => 'No valid recipient email addresses provided.'];
+        }
+        $recipientsStr = $toList !== [] ? implode(', ', $toList) : "Undisclosed Recipients <{$fromAddr}>";
+        $subject = trim(str_replace(["\r", "\n", "\0"], ' ', (string) ($opts['subject'] ?? '')));
         $body = (string) ($opts['body'] ?? '');
 
         if ($status['driver'] === 'console') {
-            error_log("[SMTP:CONSOLE] Type={$normalizedType} | From=\"{$senderName}\" | To={$recipientsStr} | Subject={$subject}");
+            $count = count($allRcpts);
+            error_log("[SMTP:CONSOLE] Type={$normalizedType} | From=\"{$senderName}\" | Recipients={$count} | Subject={$subject}");
             return [
                 'sent' => true,
                 'driver' => 'console',
                 'messageType' => $normalizedType,
-                'message' => "Logged ({$normalizedType}) email in console mode for {$recipientsStr}",
+                'message' => "Logged ({$normalizedType}) email in console mode for {$count} recipient(s)",
             ];
         }
 
         if ($status['driver'] === 'mail') {
-            $safeSender = str_replace(['"', "\r", "\n"], '', $senderName);
+            $safeSender = $senderName;
             $mailHeaders = [
-                "From: \"{$safeSender}\" <{$status['from']}>",
+                "From: \"{$safeSender}\" <{$fromAddr}>",
                 'MIME-Version: 1.0',
                 $normalizedType === 'text' ? 'Content-Type: text/plain; charset=UTF-8' : 'Content-Type: text/html; charset=UTF-8',
             ];
-            if (!empty($opts['cc'])) {
-                $mailHeaders[] = 'Cc: ' . trim((string) $opts['cc']);
+            if (!empty($ccList)) {
+                $mailHeaders[] = 'Cc: ' . implode(', ', $ccList);
             }
-            if (!empty($opts['replyTo'])) {
-                $mailHeaders[] = 'Reply-To: ' . trim((string) $opts['replyTo']);
+            if (!empty($bccList)) {
+                $mailHeaders[] = 'Bcc: ' . implode(', ', $bccList);
+            }
+            if ($replyTo !== '') {
+                $mailHeaders[] = 'Reply-To: ' . $replyTo;
             }
             $payloadBody = $normalizedType === 'text'
                 ? $body
                 : ($normalizedType === 'html' ? self::stripDangerousHtml($body) : self::renderHtml($subject, $body));
-            $ok = @mail($recipientsStr, '=?UTF-8?B?' . base64_encode($subject) . '?=', $payloadBody, implode("\r\n", $mailHeaders));
+            $mailTo = $toList !== [] ? implode(', ', $toList) : $fromAddr;
+            $ok = @mail($mailTo, '=?UTF-8?B?' . base64_encode($subject) . '?=', $payloadBody, implode("\r\n", $mailHeaders));
             return [
                 'sent' => (bool) $ok,
                 'driver' => 'mail',
                 'messageType' => $normalizedType,
                 'message' => $ok
-                    ? "Email ({$normalizedType}) handed off to PHP mail() for {$recipientsStr}"
+                    ? "Email ({$normalizedType}) handed off to PHP mail() for " . count($allRcpts) . ' recipient(s)'
                     : 'PHP mail() failed on this server. Switch driver to SMTP with valid credentials.',
             ];
         }
 
-        $ccList = !empty($opts['cc']) ? array_values(array_filter(array_map('trim', explode(',', (string) $opts['cc'])))) : [];
-        $bccList = !empty($opts['bcc']) ? array_values(array_filter(array_map('trim', explode(',', (string) $opts['bcc'])))) : [];
-        $allRcpts = array_unique(array_merge($toList, $ccList, $bccList));
-
         $boundary = 'saic_' . bin2hex(random_bytes(12));
         $encodedSubject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
-        $safeSender = str_replace(['"', "\r", "\n"], '', $senderName);
+        $safeSender = $senderName;
 
         $headers = [
-            "From: \"{$safeSender}\" <{$status['from']}>",
+            "From: \"{$safeSender}\" <{$fromAddr}>",
             "To: {$recipientsStr}",
             "Subject: {$encodedSubject}",
             'Date: ' . gmdate('D, d M Y H:i:s') . ' +0000',
@@ -256,8 +296,8 @@ HTML;
         if (!empty($ccList)) {
             $headers[] = 'Cc: ' . implode(', ', $ccList);
         }
-        if (!empty($opts['replyTo'])) {
-            $headers[] = 'Reply-To: ' . trim((string) $opts['replyTo']);
+        if ($replyTo !== '') {
+            $headers[] = 'Reply-To: ' . $replyTo;
         }
 
         if ($normalizedType === 'text') {
@@ -290,7 +330,7 @@ HTML;
 
         $sock = self::openSmtpSession($status);
         try {
-            self::smtpCommand($sock, "MAIL FROM:<{$status['from']}>", [250]);
+            self::smtpCommand($sock, "MAIL FROM:<{$fromAddr}>", [250]);
             foreach ($allRcpts as $rcpt) {
                 self::smtpCommand($sock, "RCPT TO:<{$rcpt}>", [250, 251]);
             }
@@ -306,7 +346,7 @@ HTML;
             'sent' => true,
             'driver' => 'smtp',
             'messageType' => $normalizedType,
-            'message' => "Email ({$normalizedType}) sent via {$status['host']}:{$status['port']} to {$recipientsStr}",
+            'message' => "Email ({$normalizedType}) sent via {$status['host']}:{$status['port']} to " . count($allRcpts) . ' recipient(s)',
         ];
     }
 

@@ -59,15 +59,31 @@ if ($method !== 'POST') {
 header('Content-Type: text/plain; charset=utf-8');
 
 $req = Request::capture();
+$lockFile = Env::storageRoot() . DIRECTORY_SEPARATOR . '.installed.lock';
+if (is_file($lockFile)) {
+    http_response_code(403);
+    echo "Installer already completed. Delete install.php from the server.\n";
+    exit;
+}
+
+// Enforce IP brute-force lockout BEFORE comparing secrets.
+$attemptKey = 'install-attempts:' . $req->ip;
+$existingState = Cache::get($attemptKey);
+if (is_array($existingState) && (int) ($existingState['count'] ?? 0) > 10) {
+    http_response_code(429);
+    echo "Too many attempts. Try again later.\n";
+    exit;
+}
+
 $providedSecret = trim((string) ($_POST['secret'] ?? $req->header('x-install-secret')));
 
 if (!$installerReady || !hash_equals($expectedSecret, $providedSecret)) {
     // Slow down guessing without revealing which part was wrong.
-    $key = 'install-attempts:' . $req->ip;
-    $state = Cache::get($key);
-    $count = (is_array($state) ? (int) ($state['count'] ?? 0) : 0) + 1;
-    Cache::set($key, ['count' => $count], 60 * 60 * 1000);
-    if ($count > 10) {
+    $state = Cache::mutate($attemptKey, static function ($prev): array {
+        $next = ['count' => (is_array($prev) ? (int) ($prev['count'] ?? 0) : 0) + 1];
+        return [$next, 60 * 60 * 1000];
+    });
+    if ((int) ($state['count'] ?? 0) > 10) {
         http_response_code(429);
         echo "Too many attempts. Try again later.\n";
         exit;
@@ -94,8 +110,10 @@ try {
     require __DIR__ . '/database/seed.php';
     echo trim((string) ob_get_clean()) . "\n";
 
-    echo "\nDone. Delete install.php from the server now.\n";
+    @file_put_contents($lockFile, gmdate('c') . "\n");
+    echo "\nDone. Installer locked. Delete install.php from the server now.\n";
 } catch (Throwable $e) {
+    error_log('[SAIC INSTALL ERROR] ' . $e->getMessage());
     http_response_code(500);
-    echo '[ERROR] ' . $e->getMessage() . "\n";
+    echo "[ERROR] Installation failed. Check server error logs for details.\n";
 }

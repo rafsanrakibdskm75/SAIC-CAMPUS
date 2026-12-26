@@ -1,24 +1,23 @@
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
 import '../../../core/widgets/saic_cards.dart';
-import '../../authentication/application/auth_controller.dart';
+import '../../authentication/application/auth_bloc.dart';
 import '../data/blueprint_api.dart';
 import 'blueprint_widgets.dart';
 
 Future<void> _act(
   BuildContext context,
-  WidgetRef ref,
   Future<dynamic> Function(BlueprintApi api) action,
   String doneMessage,
   VoidCallback reload,
 ) async {
   try {
-    await action(ref.read(blueprintApiProvider));
+    await action(context.read<BlueprintApi>());
     if (context.mounted) bpToast(context, doneMessage);
     reload();
   } catch (e) {
@@ -40,12 +39,12 @@ Widget _listPage(
   );
 }
 
-class AdminHomeScreen extends ConsumerWidget {
+class AdminHomeScreen extends StatelessWidget {
   const AdminHomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authControllerProvider).user;
+  Widget build(BuildContext context) {
+    final user = context.select((AuthBloc bloc) => bloc.state.user);
     final isSuper = user?.isSuperAdmin ?? false;
     final modules = <(IconData, String, String)>[
       (
@@ -174,7 +173,7 @@ class AdminHomeScreen extends ConsumerWidget {
           SaicQuickActionTile(
             icon: Icons.logout_outlined,
             label: 'Sign Out',
-            onTap: () => ref.read(authControllerProvider.notifier).logout(),
+            onTap: () => context.read<AuthBloc>().logout(),
           ),
         ],
       ),
@@ -182,11 +181,11 @@ class AdminHomeScreen extends ConsumerWidget {
   }
 }
 
-class AdminVerificationsScreen extends ConsumerWidget {
+class AdminVerificationsScreen extends StatelessWidget {
   const AdminVerificationsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return BpScaffold(
       title: 'Student Verifications',
       child: BpLoader<dynamic>(
@@ -209,8 +208,7 @@ class AdminVerificationsScreen extends ConsumerWidget {
                   onPressed: decided
                       ? null
                       : () => _act(
-                          context,
-                          ref,
+      context,
                           (api) => api.post(
                             '/admin/verifications/${v['id']}/approve',
                           ),
@@ -223,8 +221,7 @@ class AdminVerificationsScreen extends ConsumerWidget {
                   onPressed: decided
                       ? null
                       : () => _act(
-                          context,
-                          ref,
+      context,
                           (api) => api.post(
                             '/admin/verifications/${v['id']}/reject',
                           ),
@@ -242,11 +239,11 @@ class AdminVerificationsScreen extends ConsumerWidget {
   }
 }
 
-class AdminFeesScreen extends ConsumerWidget {
+class AdminFeesScreen extends StatelessWidget {
   const AdminFeesScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return BpScaffold(
       title: 'Fees & Accounts',
       floatingActionButton: FloatingActionButton.extended(
@@ -265,8 +262,7 @@ class AdminFeesScreen extends ConsumerWidget {
           );
           if (values == null || !context.mounted) return;
           await _act(
-            context,
-            ref,
+      context,
             (api) => api.post('/admin/fees/invoices', {
               'studentProfileId': values['studentProfileId'],
               'title': values['title'],
@@ -364,8 +360,7 @@ class AdminFeesScreen extends ConsumerWidget {
                               );
                               if (values == null || !context.mounted) return;
                               await _act(
-                                context,
-                                ref,
+      context,
                                 (api) => api.post('/admin/fees/payments', {
                                   'invoiceId': inv['id'],
                                   'amount': bpNum(values['amount']),
@@ -387,14 +382,14 @@ class AdminFeesScreen extends ConsumerWidget {
   }
 }
 
-class AdminLibraryScreen extends ConsumerStatefulWidget {
+class AdminLibraryScreen extends StatefulWidget {
   const AdminLibraryScreen({super.key});
 
   @override
-  ConsumerState<AdminLibraryScreen> createState() => _AdminLibraryScreenState();
+  State<AdminLibraryScreen> createState() => _AdminLibraryScreenState();
 }
 
-class _AdminLibraryScreenState extends ConsumerState<AdminLibraryScreen> {
+class _AdminLibraryScreenState extends State<AdminLibraryScreen> {
   String _search = '';
 
   @override
@@ -416,8 +411,7 @@ class _AdminLibraryScreenState extends ConsumerState<AdminLibraryScreen> {
           );
           if (values == null || !context.mounted) return;
           await _act(
-            context,
-            ref,
+      context,
             (api) => api.post('/admin/library/books', {
               'title': values['title'],
               'author': values['author'],
@@ -475,8 +469,7 @@ class _AdminLibraryScreenState extends ConsumerState<AdminLibraryScreen> {
                           );
                           if (values == null || !context.mounted) return;
                           await _act(
-                            context,
-                            ref,
+      context,
                             (api) => api.post('/admin/library/issue', {
                               'bookId': book['id'],
                               'studentProfileId': values['studentProfileId'],
@@ -503,11 +496,11 @@ class _AdminLibraryScreenState extends ConsumerState<AdminLibraryScreen> {
   }
 }
 
-class AdminLibraryIssuesScreen extends ConsumerWidget {
+class AdminLibraryIssuesScreen extends StatelessWidget {
   const AdminLibraryIssuesScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return BpScaffold(
       title: 'Book Issues',
       child: BpLoader<dynamic>(
@@ -529,8 +522,7 @@ class AdminLibraryIssuesScreen extends ConsumerWidget {
                 FilledButton(
                   onPressed: status == 'ISSUED'
                       ? () => _act(
-                          context,
-                          ref,
+      context,
                           (api) => api.post('/admin/library/return', {
                             'issueId': issue['id'],
                           }),
@@ -549,11 +541,11 @@ class AdminLibraryIssuesScreen extends ConsumerWidget {
   }
 }
 
-class AdminTransportScreen extends ConsumerWidget {
+class AdminTransportScreen extends StatelessWidget {
   const AdminTransportScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return DefaultTabController(
       length: 3,
       child: BpScaffold(
@@ -615,7 +607,7 @@ class AdminTransportScreen extends ConsumerWidget {
   }
 }
 
-class _TransportTab extends ConsumerWidget {
+class _TransportTab extends StatelessWidget {
   const _TransportTab({
     required this.path,
     required this.titleField,
@@ -629,7 +621,7 @@ class _TransportTab extends ConsumerWidget {
   final List<({String key, String label, bool number, bool obscure})> fields;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return BpLoader<dynamic>(
       loader: (api) => api.get(path),
       builder: (context, data, reload) {
@@ -662,8 +654,7 @@ class _TransportTab extends ConsumerWidget {
                   );
                   if (values == null || !context.mounted) return;
                   await _act(
-                    context,
-                    ref,
+      context,
                     (api) => api.post(path, {
                       for (final field in fields)
                         field.key: field.number
@@ -685,11 +676,11 @@ class _TransportTab extends ConsumerWidget {
   }
 }
 
-class AdminLeaveScreen extends ConsumerWidget {
+class AdminLeaveScreen extends StatelessWidget {
   const AdminLeaveScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return BpScaffold(
       title: 'Leave Approvals',
       child: BpLoader<dynamic>(
@@ -716,8 +707,7 @@ class AdminLeaveScreen extends ConsumerWidget {
                   onPressed: decided
                       ? null
                       : () => _act(
-                          context,
-                          ref,
+      context,
                           (api) => api.post(
                             '/admin/leave-requests/${item['id']}/approve',
                           ),
@@ -730,8 +720,7 @@ class AdminLeaveScreen extends ConsumerWidget {
                   onPressed: decided
                       ? null
                       : () => _act(
-                          context,
-                          ref,
+      context,
                           (api) => api.post(
                             '/admin/leave-requests/${item['id']}/reject',
                           ),
@@ -749,11 +738,11 @@ class AdminLeaveScreen extends ConsumerWidget {
   }
 }
 
-class AdminCorrectionsScreen extends ConsumerWidget {
+class AdminCorrectionsScreen extends StatelessWidget {
   const AdminCorrectionsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return BpScaffold(
       title: 'Attendance Corrections',
       child: BpLoader<dynamic>(
@@ -776,8 +765,7 @@ class AdminCorrectionsScreen extends ConsumerWidget {
                   onPressed: decided
                       ? null
                       : () => _act(
-                          context,
-                          ref,
+      context,
                           (api) => api.post(
                             '/admin/attendance/corrections/${item['id']}/approve',
                           ),
@@ -790,8 +778,7 @@ class AdminCorrectionsScreen extends ConsumerWidget {
                   onPressed: decided
                       ? null
                       : () => _act(
-                          context,
-                          ref,
+      context,
                           (api) => api.post(
                             '/admin/attendance/corrections/${item['id']}/reject',
                           ),
@@ -809,14 +796,14 @@ class AdminCorrectionsScreen extends ConsumerWidget {
   }
 }
 
-class AdminReportsScreen extends ConsumerStatefulWidget {
+class AdminReportsScreen extends StatefulWidget {
   const AdminReportsScreen({super.key});
 
   @override
-  ConsumerState<AdminReportsScreen> createState() => _AdminReportsScreenState();
+  State<AdminReportsScreen> createState() => _AdminReportsScreenState();
 }
 
-class _AdminReportsScreenState extends ConsumerState<AdminReportsScreen> {
+class _AdminReportsScreenState extends State<AdminReportsScreen> {
   String _type = 'summary';
   static const _types = [
     'summary',
@@ -900,16 +887,16 @@ class _AdminReportsScreenState extends ConsumerState<AdminReportsScreen> {
   }
 }
 
-class AdminMaintenanceScreen extends ConsumerStatefulWidget {
+class AdminMaintenanceScreen extends StatefulWidget {
   const AdminMaintenanceScreen({super.key});
 
   @override
-  ConsumerState<AdminMaintenanceScreen> createState() =>
+  State<AdminMaintenanceScreen> createState() =>
       _AdminMaintenanceScreenState();
 }
 
 class _AdminMaintenanceScreenState
-    extends ConsumerState<AdminMaintenanceScreen> {
+    extends State<AdminMaintenanceScreen> {
   bool _enabled = false;
   String _animation = 'orbit';
   bool _loading = true;
@@ -935,7 +922,7 @@ class _AdminMaintenanceScreenState
   Future<void> _load() async {
     try {
       final data = bpMap(
-        await ref.read(blueprintApiProvider).get('/settings/public'),
+        await context.read<BlueprintApi>().get('/settings/public'),
       );
       if (!mounted) return;
       setState(() {
@@ -956,7 +943,7 @@ class _AdminMaintenanceScreenState
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      await ref.read(blueprintApiProvider).put('/admin/maintenance', {
+      await context.read<BlueprintApi>().put('/admin/maintenance', {
         'enabled': _enabled,
         'title': _title.text.trim(),
         'message': _message.text.trim(),
@@ -981,8 +968,7 @@ class _AdminMaintenanceScreenState
     final bytes = await file.readAsBytes();
     if (!mounted) return;
     try {
-      await ref
-          .read(blueprintApiProvider)
+      await context.read<BlueprintApi>()
           .postForm(
             '/admin/maintenance/media',
             FormData.fromMap({
@@ -1066,8 +1052,7 @@ class _AdminMaintenanceScreenState
                 ),
                 OutlinedButton.icon(
                   onPressed: () => _act(
-                    context,
-                    ref,
+      context,
                     (api) => api.delete('/admin/maintenance/media'),
                     'Media removed.',
                     () {},
@@ -1081,11 +1066,11 @@ class _AdminMaintenanceScreenState
   }
 }
 
-class SuperCampusesScreen extends ConsumerWidget {
+class SuperCampusesScreen extends StatelessWidget {
   const SuperCampusesScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return BpScaffold(
       title: 'Campuses',
       floatingActionButton: FloatingActionButton.extended(
@@ -1102,8 +1087,7 @@ class SuperCampusesScreen extends ConsumerWidget {
           );
           if (values == null || !context.mounted) return;
           await _act(
-            context,
-            ref,
+      context,
             (api) => api.post('/superadmin/campuses', values),
             'Campus created.',
             () {},
@@ -1129,8 +1113,7 @@ class SuperCampusesScreen extends ConsumerWidget {
                 if (status != 'SUSPENDED')
                   OutlinedButton(
                     onPressed: () => _act(
-                      context,
-                      ref,
+      context,
                       (api) => api.put('/superadmin/campuses/${campus['id']}', {
                         'status': 'SUSPENDED',
                       }),
@@ -1142,8 +1125,7 @@ class SuperCampusesScreen extends ConsumerWidget {
                 else
                   FilledButton(
                     onPressed: () => _act(
-                      context,
-                      ref,
+      context,
                       (api) => api.put('/superadmin/campuses/${campus['id']}', {
                         'status': 'ACTIVE',
                       }),
@@ -1161,11 +1143,11 @@ class SuperCampusesScreen extends ConsumerWidget {
   }
 }
 
-class SuperUsersScreen extends ConsumerWidget {
+class SuperUsersScreen extends StatelessWidget {
   const SuperUsersScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return BpScaffold(
       title: 'Users',
       floatingActionButton: FloatingActionButton.extended(
@@ -1186,8 +1168,7 @@ class SuperUsersScreen extends ConsumerWidget {
           );
           if (values == null || !context.mounted) return;
           await _act(
-            context,
-            ref,
+      context,
             (api) => api.post('/superadmin/users', values),
             'User created.',
             () {},
@@ -1203,8 +1184,7 @@ class SuperUsersScreen extends ConsumerWidget {
           return _listPage(items, (user) {
             Widget action(String label, String verb) => OutlinedButton(
               onPressed: () => _act(
-                context,
-                ref,
+      context,
                 (api) => api.post('/superadmin/users/${user['id']}/$verb'),
                 '$label done.',
                 reload,
@@ -1233,11 +1213,11 @@ class SuperUsersScreen extends ConsumerWidget {
   }
 }
 
-class SuperRolesScreen extends ConsumerWidget {
+class SuperRolesScreen extends StatelessWidget {
   const SuperRolesScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return BpScaffold(
       title: 'Roles & Permissions',
       child: BpLoader<dynamic>(
@@ -1281,11 +1261,11 @@ class SuperRolesScreen extends ConsumerWidget {
   }
 }
 
-class SuperSystemScreen extends ConsumerWidget {
+class SuperSystemScreen extends StatelessWidget {
   const SuperSystemScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return BpScaffold(
       title: 'System Health & Backup',
       child: ListView(
@@ -1332,8 +1312,7 @@ class SuperSystemScreen extends ConsumerWidget {
               );
               if (values == null || !context.mounted) return;
               await _act(
-                context,
-                ref,
+      context,
                 (api) => api.post('/superadmin/database/backup', values),
                 'Backup created.',
                 () {},

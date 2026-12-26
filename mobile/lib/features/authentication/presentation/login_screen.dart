@@ -1,32 +1,33 @@
 import 'dart:async';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/app_config.dart';
-import '../../../core/localization/locale_controller.dart';
+import '../../../core/localization/locale_cubit.dart';
 import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/motion/saic_route_transitions.dart';
 import '../../../core/motion/saic_vector_scene.dart';
 import '../../../core/network/api_error_helper.dart';
-import '../../../core/network/dio_client.dart';
 import '../../../core/security/biometric_auth_service.dart';
 import '../../../core/storage/secure_token_storage.dart';
 import '../../../core/widgets/saic_brand_logo.dart';
 import '../../../core/widgets/saic_form_section.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../app/theme/saic_tokens.dart';
-import '../application/auth_controller.dart';
+import '../application/auth_bloc.dart';
 
-class LoginScreen extends ConsumerStatefulWidget {
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  ConsumerState<LoginScreen> createState() => _LoginScreenState();
+  State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends ConsumerState<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen> {
   static const _demoEmails = <String>{
     'admin@saic.local',
     'teacher@saic.local',
@@ -49,7 +50,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _loadSavedSecurityPrefs() async {
-    final bio = ref.read(biometricAuthServiceProvider);
+    final bio = context.read<BiometricAuthService>();
     final remembered = await bio.readRememberedEmail();
     final cred = await bio.readBiometricCredential();
     if (!mounted) return;
@@ -67,33 +68,41 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final cred = _savedBio;
     if (cred == null) return;
     setState(() => _bioError = null);
-    final bio = ref.read(biometricAuthServiceProvider);
+    final bio = context.read<BiometricAuthService>();
+    final dio = context.read<Dio>();
+    final tokenStorage = context.read<SecureTokenStorage>();
+    final authBloc = context.read<AuthBloc>();
     final available = await bio.isBiometricAvailable();
-    if (available) {
-      final passed = await bio.authenticate(
-        reason: 'Verify your fingerprint to sign in to SAIC CAMPUS',
+    if (!available) {
+      if (!mounted) return;
+      setState(
+        () => _bioError =
+            'Biometric verification is unavailable on this device. Please sign in with your password.',
       );
-      if (!passed) {
-        if (!mounted) return;
-        setState(() => _bioError = 'Fingerprint authentication cancelled.');
-        return;
-      }
+      return;
+    }
+    final passed = await bio.authenticate(
+      reason: 'Verify your fingerprint to sign in to SAIC CAMPUS',
+    );
+    if (!passed) {
+      if (!mounted) return;
+      setState(() => _bioError = 'Fingerprint authentication cancelled.');
+      return;
     }
     try {
-      final res = await ref
-          .read(dioProvider)
-          .post<Map<String, dynamic>>(
-            '/auth/biometric/login',
-            data: {'email': cred.email, 'biometricToken': cred.token},
-          );
+      final res = await dio.post<Map<String, dynamic>>(
+        '/auth/biometric/login',
+        data: {'email': cred.email, 'biometricToken': cred.token},
+      );
       final data = res.data?['data'] as Map<String, dynamic>?;
       final access = data?['accessToken'] as String?;
       final refresh = data?['refreshToken'] as String?;
       if (access != null && refresh != null) {
-        await ref
-            .read(secureTokenStorageProvider)
-            .saveTokens(accessToken: access, refreshToken: refresh);
-        await ref.read(authControllerProvider.notifier).restoreSession();
+        await tokenStorage.saveTokens(
+          accessToken: access,
+          refreshToken: refresh,
+        );
+        authBloc.add(const AuthRestoreRequested());
       }
     } catch (e) {
       if (!mounted) return;
@@ -108,6 +117,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _onEmailChanged() {
+    if (!kDebugMode) return;
     final normalized = _emailController.text.trim().toLowerCase();
     final nextIsDemo = _demoEmails.contains(normalized);
     if (nextIsDemo != _isDemoEmail) {
@@ -124,19 +134,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    final bio = ref.read(biometricAuthServiceProvider);
+    final bio = context.read<BiometricAuthService>();
+    final authBloc = context.read<AuthBloc>();
     unawaited(
       bio.saveRememberedEmail(_rememberMe ? _emailController.text : null),
     );
-    final controller = ref.read(authControllerProvider.notifier);
-    var ok = await controller.login(
+    var ok = await authBloc.login(
       email: _emailController.text,
       password: _passwordController.text,
     );
     // Two-factor: server asks for the authenticator code, then retry.
     while (!ok &&
         mounted &&
-        ['MFA_REQUIRED', 'MFA_INVALID'].contains(ref.read(authControllerProvider).errorCode)) {
+        ['MFA_REQUIRED', 'MFA_INVALID', 'INVALID_MFA'].contains(
+          authBloc.state.errorCode,
+        )) {
       if (!mounted) return;
       final codeController = TextEditingController();
       final code = await showDialog<String>(
@@ -169,13 +181,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       );
       codeController.dispose();
       if (code == null || code.isEmpty || !mounted) break;
-      ok = await controller.login(
+      ok = await authBloc.login(
         email: _emailController.text,
         password: _passwordController.text,
         totpCode: code,
       );
       if (!ok &&
-          ref.read(authControllerProvider).errorCode == 'MFA_INVALID') {
+          (authBloc.state.errorCode == 'MFA_INVALID' ||
+              authBloc.state.errorCode == 'INVALID_MFA')) {
         // Wrong code: ask again.
         continue;
       }
@@ -186,8 +199,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final authState = ref.watch(authControllerProvider);
-    final currentLocale = ref.watch(localeControllerProvider);
+    final authState = context.watch<AuthBloc>().state;
+    final currentLocale = context.watch<LocaleCubit>().state;
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -570,15 +583,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ChoiceChip(
                                 label: Text(l10n.languageEnglish),
                                 selected: currentLocale.languageCode == 'en',
-                                onSelected: (_) => ref
-                                    .read(localeControllerProvider.notifier)
+                                onSelected: (_) => context
+                                    .read<LocaleCubit>()
                                     .setLocale(const Locale('en')),
                               ),
                               ChoiceChip(
                                 label: Text(l10n.languageBangla),
                                 selected: currentLocale.languageCode == 'bn',
-                                onSelected: (_) => ref
-                                    .read(localeControllerProvider.notifier)
+                                onSelected: (_) => context
+                                    .read<LocaleCubit>()
                                     .setLocale(const Locale('bn')),
                               ),
                             ],

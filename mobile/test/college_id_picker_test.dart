@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saic_campus/core/bloc/saic_app_scope.dart';
 import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
@@ -132,23 +132,24 @@ void main() {
 
       var mode = 'cancel';
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            appDatabaseProvider.overrideWithValue(memoryDb),
-            authRepositoryProvider.overrideWithValue(_StubCatalogAuthRepo()),
-            collegeIdPickerProvider.overrideWithValue(() async {
-              if (mode == 'cancel') return null;
-              if (mode == 'error') {
-                throw const CollegeIdPickerException(
-                  'Image exceeds the 5 MB upload limit.',
-                );
-              }
-              return PickedCollegeIdFile(
-                bytes: Uint8List.fromList(<int>[0x89, 0x50, 0x4E, 0x47]),
-                filename: 'real_id.png',
+        SaicAppScope(
+          database: memoryDb,
+          authRepository: _StubCatalogAuthRepo(),
+          hydratePreferences: false,
+          autoCheckAppGate: false,
+          autoRestoreAuth: false,
+          collegeIdPicker: () async {
+            if (mode == 'cancel') return null;
+            if (mode == 'error') {
+              throw const CollegeIdPickerException(
+                'Image exceeds the 5 MB upload limit.',
               );
-            }),
-          ],
+            }
+            return PickedCollegeIdFile(
+              bytes: Uint8List.fromList(<int>[0x89, 0x50, 0x4E, 0x47]),
+              filename: 'real_id.png',
+            );
+          },
           child: const MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,

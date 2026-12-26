@@ -121,14 +121,46 @@ final class IdCardPdfService
             return null;
         }
         $info = @getimagesize($path);
-        if ($info === false || ($info[2] ?? 0) !== IMAGETYPE_JPEG) {
+        if ($info === false) {
             return null;
         }
-        $data = file_get_contents($path);
-        if ($data === false || strlen($data) > 5 * 1024 * 1024) {
+        $type = (int) ($info[2] ?? 0);
+        if ($type === IMAGETYPE_JPEG) {
+            $data = file_get_contents($path);
+            if ($data === false || strlen($data) > 5 * 1024 * 1024) {
+                return null;
+            }
+            return ['w' => (int) $info[0], 'h' => (int) $info[1], 'data' => $data];
+        }
+        // Convert PNG or WebP avatars to JPEG on the fly when GD is available
+        $img = null;
+        if ($type === IMAGETYPE_PNG && function_exists('imagecreatefrompng')) {
+            $img = @imagecreatefrompng($path);
+        } elseif ($type === IMAGETYPE_WEBP && function_exists('imagecreatefromwebp')) {
+            $img = @imagecreatefromwebp($path);
+        }
+        if ($img === null || $img === false) {
             return null;
         }
-        return ['w' => (int) $info[0], 'h' => (int) $info[1], 'data' => $data];
+        $w = imagesx($img);
+        $h = imagesy($img);
+        $canvas = imagecreatetruecolor($w, $h);
+        if ($canvas === false) {
+            imagedestroy($img);
+            return null;
+        }
+        $white = imagecolorallocate($canvas, 255, 255, 255);
+        imagefilledrectangle($canvas, 0, 0, $w, $h, $white);
+        imagecopy($canvas, $img, 0, 0, 0, 0, $w, $h);
+        imagedestroy($img);
+        ob_start();
+        imagejpeg($canvas, null, 88);
+        $data = (string) ob_get_clean();
+        imagedestroy($canvas);
+        if ($data === '' || strlen($data) > 5 * 1024 * 1024) {
+            return null;
+        }
+        return ['w' => $w, 'h' => $h, 'data' => $data];
     }
 
     private static function clean(string $s): string

@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saic_campus/core/bloc/saic_app_scope.dart';
+import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/features/messages/data/messages_repository.dart';
 import 'package:saic_campus/features/messages/presentation/messages_screen.dart';
 import 'package:saic_campus/l10n/app_localizations.dart';
@@ -51,9 +53,15 @@ void main() {
     tester,
   ) async {
     final repo = _FailOnceMessages();
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [messagesRepositoryProvider.overrideWithValue(repo)],
+      SaicAppScope(
+        database: db,
+        messagesRepository: repo,
+        hydratePreferences: false,
+        autoCheckAppGate: false,
+        autoRestoreAuth: false,
         child: const MaterialApp(
           localizationsDelegates: [
             AppLocalizations.delegate,
@@ -92,13 +100,15 @@ void main() {
         ) async {
           await tester.binding.setSurfaceSize(Size(width, 900));
           addTearDown(() => tester.binding.setSurfaceSize(null));
+          final db = AppDatabase(NativeDatabase.memory());
+          addTearDown(db.close);
           await tester.pumpWidget(
-            ProviderScope(
-              overrides: [
-                messagesRepositoryProvider.overrideWithValue(
-                  _FailOnceMessages(),
-                ),
-              ],
+            SaicAppScope(
+              database: db,
+              messagesRepository: _FailOnceMessages(),
+              hydratePreferences: false,
+              autoCheckAppGate: false,
+              autoRestoreAuth: false,
               child: MaterialApp(
                 theme: ThemeData.light(),
                 darkTheme: ThemeData.dark(),

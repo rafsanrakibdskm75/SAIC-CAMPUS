@@ -1,14 +1,17 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/saic_tokens.dart';
 import '../../core/motion/saic_route_transitions.dart';
+import '../../core/network/dto/auth_dtos.dart';
 import '../../core/widgets/role_shell_scaffold.dart';
 import '../../features/academics/presentation/teacher_directory_screen.dart';
 import '../../features/assignments/presentation/student_assignments_screen.dart';
 import '../../features/attendance/presentation/student_attendance_screen.dart';
-import '../../features/authentication/application/auth_controller.dart';
+import '../../features/authentication/application/auth_bloc.dart';
 import '../../features/authentication/presentation/account_security_screen.dart';
 import '../../features/authentication/presentation/forgot_reset_password_screen.dart';
 import '../../features/authentication/presentation/login_screen.dart';
@@ -19,6 +22,10 @@ import '../../features/authentication/presentation/teacher_registration_screen.d
 import '../../features/authentication/presentation/verification_status_screen.dart';
 import '../../features/blueprint/presentation/admin_blueprint_screens.dart';
 import '../../features/blueprint/presentation/teacher_blueprint_screens.dart';
+import '../../features/campus_services/presentation/student_fees_screen.dart';
+import '../../features/campus_services/presentation/student_library_screen.dart';
+import '../../features/campus_services/presentation/student_requests_screen.dart';
+import '../../features/campus_services/presentation/student_transport_screen.dart';
 import '../../features/dashboard/presentation/student_home_screen.dart';
 import '../../features/messages/presentation/messages_screen.dart';
 import '../../features/notices/presentation/notices_screen.dart';
@@ -39,13 +46,22 @@ import '../../features/teacher/presentation/teacher_home_screen.dart';
 import '../../features/teacher/presentation/teacher_materials_screen.dart';
 import '../../l10n/app_localizations.dart';
 
-class _RouterRefreshListenable extends ChangeNotifier {
-  void trigger() => notifyListeners();
+class _GoRouterRefreshStream extends ChangeNotifier {
+  _GoRouterRefreshStream(Stream<dynamic> stream) {
+    _sub = stream.asBroadcastStream().listen((_) => notifyListeners());
+  }
+
+  late final StreamSubscription<dynamic> _sub;
+
+  @override
+  void dispose() {
+    _sub.cancel();
+    super.dispose();
+  }
 }
 
-final appRouterProvider = Provider<GoRouter>((ref) {
-  final refreshListenable = _RouterRefreshListenable();
-  ref.onDispose(refreshListenable.dispose);
+GoRouter createAppRouter(AuthBloc authBloc) {
+  final refreshListenable = _GoRouterRefreshStream(authBloc.stream);
 
   var lastCanopyOrigin = SaicCanopyOrigin.splash;
   LocalKey? lastPageKey;
@@ -62,15 +78,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     return from;
   }
 
-  ref.listen<AuthState>(authControllerProvider, (prev, next) {
-    refreshListenable.trigger();
-  });
-
   return GoRouter(
     initialLocation: '/splash',
     refreshListenable: refreshListenable,
     redirect: (context, state) {
-      final authState = ref.read(authControllerProvider);
+      final authState = authBloc.state;
       final location = state.matchedLocation;
 
       if (authState.status == AuthSessionStatus.initializing) {
@@ -95,6 +107,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // /verification-status screen (which calls GET /verification/status and
       // returns 404 for accounts with no student profile).
       if (user.isAdmin) {
+        final isSuperOnlyRoute =
+            location.startsWith('/admin/campuses') ||
+            location.startsWith('/admin/users') ||
+            location.startsWith('/admin/roles') ||
+            location.startsWith('/admin/system');
+        if (isSuperOnlyRoute && !user.isSuperAdmin) {
+          return '/admin';
+        }
         return location.startsWith('/admin') ? null : '/admin';
       }
 
@@ -187,9 +207,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             state: state,
             from: resolveOrigin(state.pageKey, SaicCanopyOrigin.portal),
             to: SaicCanopyOrigin.portal,
-            child: Consumer(
-              builder: (context, ref, _) {
-                final user = ref.watch(authControllerProvider).user;
+            child: BlocSelector<AuthBloc, AuthState, UserSummaryDto?>(
+              selector: (state) => state.user,
+              builder: (context, user) {
                 return RoleShellScaffold(
                   navigationShell: navigationShell,
                   profileDrawer: user == null
@@ -308,6 +328,38 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                         SaicRouteTransitions.layeredPush(
                           state: state,
                           child: const DigitalIdCardScreen(),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'fees',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const StudentFeesScreen(),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'library',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const StudentLibraryScreen(),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'transport',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const StudentTransportScreen(),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'requests',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const StudentRequestsScreen(),
                         ),
                   ),
                   GoRoute(
@@ -486,6 +538,38 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                         ),
                   ),
                   GoRoute(
+                    path: 'fees',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const StudentFeesScreen(),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'library',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const StudentLibraryScreen(),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'transport',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const StudentTransportScreen(),
+                        ),
+                  ),
+                  GoRoute(
+                    path: 'requests',
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const StudentRequestsScreen(),
+                        ),
+                  ),
+                  GoRoute(
                     path: 'notifications',
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
@@ -607,4 +691,4 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
-});
+}

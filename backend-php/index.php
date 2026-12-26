@@ -67,7 +67,7 @@ try {
             if ($rel !== '' && !str_contains($rel, '..')) {
                 $assetsRoot = realpath($publicDir . DIRECTORY_SEPARATOR . 'assets');
                 $target = realpath($publicDir . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel));
-                if ($assetsRoot !== false && $target !== false && str_starts_with($target, $assetsRoot) && is_file($target)) {
+                if ($assetsRoot !== false && $target !== false && str_starts_with($target, $assetsRoot . DIRECTORY_SEPARATOR) && is_file($target)) {
                     Response::sendFile($target, null, $isProd ? 'public, max-age=604800' : 'no-cache');
                 }
             }

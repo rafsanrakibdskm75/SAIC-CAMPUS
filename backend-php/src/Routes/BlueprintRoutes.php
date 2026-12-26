@@ -80,21 +80,14 @@ final class BlueprintRoutes
         return $ids === [] ? "''" : implode(',', array_fill(0, count($ids), '?'));
     }
 
-    private static function gradeFor(float $marks, float $max): array
+    private static function dhakaNow(): \DateTimeImmutable
     {
-        $pct = $max > 0 ? ($marks / $max) * 100 : 0;
-        return match (true) {
-            $pct >= 80 => ['A+', 4.00],
-            $pct >= 75 => ['A', 3.75],
-            $pct >= 70 => ['A-', 3.50],
-            $pct >= 65 => ['B+', 3.25],
-            $pct >= 60 => ['B', 3.00],
-            $pct >= 55 => ['B-', 2.75],
-            $pct >= 50 => ['C+', 2.50],
-            $pct >= 45 => ['C', 2.25],
-            $pct >= 40 => ['D', 2.00],
-            default => ['F', 0.00],
-        };
+        return new \DateTimeImmutable('now', new \DateTimeZone('Asia/Dhaka'));
+    }
+
+    private static function gradeFor(float $marks, float $max, ?string $gradingScaleId = null, ?string $programId = null): array
+    {
+        return CampusRoutes::resolveGradeFromScale($gradingScaleId, $programId, $marks, $max);
     }
 
     public static function register(Router $router): void
@@ -107,7 +100,9 @@ final class BlueprintRoutes
         $router->get('/api/v1/teacher/dashboard', $auth, $teacher, static function (Request $req): void {
             $offeringIds = self::teacherOfferingIds($req);
             $ph = self::placeholders($offeringIds);
-            $weekday = strtoupper(date('l'));
+            $dhaka = self::dhakaNow();
+            $weekday = strtoupper($dhaka->format('l'));
+            $todayDate = $dhaka->format('Y-m-d');
             $classes = count($offeringIds);
             $students = (int) (Db::queryOne(
                 "SELECT COUNT(DISTINCT sp.id) AS c FROM student_profiles sp
@@ -120,12 +115,12 @@ final class BlueprintRoutes
                 array_merge([$weekday], $offeringIds)
             )['c'] ?? 0);
             $todayAttendance = (int) (Db::queryOne(
-                "SELECT COUNT(*) AS c FROM attendance_sessions WHERE session_date = CURDATE() AND subject_offering_id IN ({$ph})",
-                $offeringIds
+                "SELECT COUNT(*) AS c FROM attendance_sessions WHERE session_date = ? AND subject_offering_id IN ({$ph})",
+                array_merge([$todayDate], $offeringIds)
             )['c'] ?? 0);
             $upcomingExams = (int) (Db::queryOne(
-                "SELECT COUNT(*) AS c FROM exams WHERE exam_date >= CURDATE() AND status != 'ARCHIVED' AND subject_offering_id IN ({$ph})",
-                $offeringIds
+                "SELECT COUNT(*) AS c FROM exams WHERE exam_date >= ? AND status != 'ARCHIVED' AND subject_offering_id IN ({$ph})",
+                array_merge([$todayDate], $offeringIds)
             )['c'] ?? 0);
             $pendingMarks = (int) (Db::queryOne(
                 "SELECT COUNT(*) AS c FROM exams WHERE status = 'DRAFT' AND subject_offering_id IN ({$ph})",
@@ -268,7 +263,7 @@ final class BlueprintRoutes
         $router->post('/api/v1/teacher/attendance', $auth, $teacher, static function (Request $req): void {
             $b = self::body($req);
             $offeringId = self::str($b, 'offeringId') ?: self::str($b, 'subjectOfferingId');
-            $date = self::str($b, 'date') ?: date('Y-m-d');
+            $date = self::str($b, 'date') ?: self::dhakaNow()->format('Y-m-d');
             $records = is_array($b['records'] ?? null) ? $b['records'] : [];
             if ($offeringId === '' || !in_array($offeringId, self::teacherOfferingIds($req), true) || $records === []) {
                 Response::fail(422, 'VALIDATION_ERROR', 'offeringId (assigned) and records[] are required');
@@ -329,9 +324,18 @@ final class BlueprintRoutes
         $router->post('/api/v1/teacher/attendance/correction-request', $auth, $teacher, static function (Request $req): void {
             $b = self::body($req);
             self::requireFields($b, ['attendanceRecordId', 'newStatus']);
-            $record = Db::queryOne('SELECT * FROM attendance_records WHERE id = ?', [self::str($b, 'attendanceRecordId')]);
+            $record = Db::queryOne(
+                'SELECT ar.*, s.subject_offering_id
+                 FROM attendance_records ar
+                 JOIN attendance_sessions s ON s.id = ar.session_id
+                 WHERE ar.id = ?',
+                [self::str($b, 'attendanceRecordId')]
+            );
             if (!$record) {
                 Response::fail(404, 'NOT_FOUND', 'Attendance record not found');
+            }
+            if (!self::isAdmin($req) && !in_array((string) $record['subject_offering_id'], self::teacherOfferingIds($req), true)) {
+                Response::fail(403, 'FORBIDDEN', 'You are not assigned to this class offering');
             }
             $new = strtoupper(self::str($b, 'newStatus'));
             if (!in_array($new, ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED', 'LEAVE'], true)) {
@@ -1336,6 +1340,7 @@ final class BlueprintRoutes
             if ($out === false) {
                 Response::fail(500, 'BACKUP_FAILED', 'Could not create the backup file');
             }
+            $pdo = Db::pdo();
             fwrite($out, "-- SAIC CAMPUS backup " . date('c') . "\nSET FOREIGN_KEY_CHECKS=0;\n");
             foreach ($tables as $table) {
                 $create = Db::queryOne("SHOW CREATE TABLE `{$table}`");
@@ -1343,12 +1348,15 @@ final class BlueprintRoutes
                 if ($createSql) {
                     fwrite($out, "\nDROP TABLE IF EXISTS `{$table}`;\n{$createSql};\n");
                 }
-                foreach (Db::query("SELECT * FROM `{$table}`") as $row) {
-                    $values = array_map(
-                        static fn($v) => $v === null ? 'NULL' : "'" . str_replace(["\\", "'"], ["\\\\", "\\'"], (string) $v) . "'",
-                        array_values($row)
-                    );
-                    fwrite($out, "INSERT INTO `{$table}` VALUES (" . implode(',', $values) . ");\n");
+                $stmt = $pdo->query("SELECT * FROM `{$table}`");
+                if ($stmt !== false) {
+                    while (($row = $stmt->fetch(\PDO::FETCH_NUM)) !== false) {
+                        $values = array_map(
+                            static fn($v): string => $v === null ? 'NULL' : $pdo->quote((string) $v),
+                            $row
+                        );
+                        fwrite($out, "INSERT INTO `{$table}` VALUES (" . implode(',', $values) . ");\n");
+                    }
                 }
             }
             fwrite($out, "SET FOREIGN_KEY_CHECKS=1;\n");
@@ -1365,6 +1373,402 @@ final class BlueprintRoutes
                 [Db::uuid(), $req->user['id'], $fileName, $size]);
             AuditService::record($req->user['id'], 'DATABASE_BACKUP_CREATED', 'backup', $fileName, ['sizeBytes' => $size]);
             Response::ok(['fileName' => $fileName, 'sizeBytes' => $size], 201);
+        });
+
+        // -------------------------------------------------- Verified Student Services (Phase 5)
+        $requireVerifiedStudentProfile = static function (Request $req): array {
+            if (($req->user['accountStatus'] ?? '') !== 'VERIFIED') {
+                Response::fail(403, 'ACCOUNT_NOT_VERIFIED', 'Your student account must be verified to access campus services');
+            }
+            $profile = Db::queryOne('SELECT * FROM student_profiles WHERE user_id = ?', [$req->user['id']]);
+            if (!$profile) {
+                Response::fail(403, 'STUDENT_PROFILE_REQUIRED', 'Student profile not found');
+            }
+            return $profile;
+        };
+
+        $router->get('/api/v1/students/me/fees', $auth, static function (Request $req) use ($requireVerifiedStudentProfile): void {
+            $profile = $requireVerifiedStudentProfile($req);
+            $invoices = Db::query(
+                'SELECT id, invoice_number, title, total_amount, discount_amount, scholarship_amount,
+                        fine_amount, paid_amount, status, due_date, created_at
+                 FROM student_invoices
+                 WHERE student_profile_id = ?
+                 ORDER BY created_at DESC LIMIT 100',
+                [$profile['id']]
+            );
+
+            $invoiceIds = array_column($invoices, 'id');
+            $itemsByInv = [];
+            $paymentsByInv = [];
+            if ($invoiceIds !== []) {
+                $ph = self::placeholders($invoiceIds);
+                $items = Db::query(
+                    "SELECT ii.id, ii.invoice_id, ii.description, ii.amount, fc.name AS category_name
+                     FROM invoice_items ii
+                     LEFT JOIN fee_categories fc ON fc.id = ii.fee_category_id
+                     WHERE ii.invoice_id IN ({$ph})",
+                    $invoiceIds
+                );
+                foreach ($items as $it) {
+                    $itemsByInv[(string) $it['invoice_id']][] = [
+                        'id' => $it['id'],
+                        'description' => $it['description'],
+                        'categoryName' => $it['category_name'],
+                        'amount' => (float) $it['amount'],
+                    ];
+                }
+                $payments = Db::query(
+                    "SELECT id, invoice_id, receipt_number, amount, method, transaction_ref, status, created_at
+                     FROM payments
+                     WHERE invoice_id IN ({$ph})
+                     ORDER BY created_at DESC",
+                    $invoiceIds
+                );
+                foreach ($payments as $p) {
+                    $paymentsByInv[(string) $p['invoice_id']][] = [
+                        'id' => $p['id'],
+                        'receiptNumber' => $p['receipt_number'],
+                        'amount' => (float) $p['amount'],
+                        'method' => $p['method'],
+                        'transactionRef' => $p['transaction_ref'],
+                        'status' => $p['status'],
+                        'createdAt' => $p['created_at'],
+                    ];
+                }
+            }
+
+            $totalBilled = 0.0;
+            $totalPaid = 0.0;
+            $totalDiscount = 0.0;
+            $totalScholarship = 0.0;
+            $totalFine = 0.0;
+            $totalDue = 0.0;
+            $unpaidCount = 0;
+
+            $formatted = [];
+            foreach ($invoices as $inv) {
+                $total = (float) $inv['total_amount'];
+                $discount = (float) $inv['discount_amount'];
+                $scholarship = (float) $inv['scholarship_amount'];
+                $fine = (float) $inv['fine_amount'];
+                $paid = (float) $inv['paid_amount'];
+                $net = max(0.0, $total - $discount - $scholarship + $fine);
+                $due = $inv['status'] === 'CANCELLED' ? 0.0 : max(0.0, $net - $paid);
+
+                if ($inv['status'] !== 'CANCELLED') {
+                    $totalBilled += $total;
+                    $totalDiscount += $discount;
+                    $totalScholarship += $scholarship;
+                    $totalFine += $fine;
+                    $totalPaid += $paid;
+                    $totalDue += $due;
+                    if ($due > 0.009) {
+                        $unpaidCount++;
+                    }
+                }
+
+                $formatted[] = [
+                    'id' => $inv['id'],
+                    'invoiceNumber' => $inv['invoice_number'],
+                    'title' => $inv['title'],
+                    'totalAmount' => $total,
+                    'discountAmount' => $discount,
+                    'scholarshipAmount' => $scholarship,
+                    'fineAmount' => $fine,
+                    'netAmount' => $net,
+                    'paidAmount' => $paid,
+                    'dueAmount' => $due,
+                    'status' => $inv['status'],
+                    'dueDate' => $inv['due_date'],
+                    'createdAt' => $inv['created_at'],
+                    'items' => $itemsByInv[(string) $inv['id']] ?? [],
+                    'payments' => $paymentsByInv[(string) $inv['id']] ?? [],
+                ];
+            }
+
+            Response::ok([
+                'summary' => [
+                    'totalBilled' => round($totalBilled, 2),
+                    'totalPaid' => round($totalPaid, 2),
+                    'totalDiscount' => round($totalDiscount, 2),
+                    'totalScholarship' => round($totalScholarship, 2),
+                    'totalFine' => round($totalFine, 2),
+                    'totalDue' => round($totalDue, 2),
+                    'unpaidCount' => $unpaidCount,
+                ],
+                'invoices' => $formatted,
+            ]);
+        });
+
+        $router->get('/api/v1/students/me/library', $auth, static function (Request $req) use ($requireVerifiedStudentProfile): void {
+            $requireVerifiedStudentProfile($req);
+            $today = self::dhakaNow()->format('Y-m-d');
+            $loans = Db::query(
+                "SELECT bi.id, bi.book_id, bi.issued_at, bi.due_date, bi.returned_at, bi.fine_amount, bi.status,
+                        b.title AS book_title, b.author AS book_author, b.isbn AS book_isbn, bc.name AS category_name
+                 FROM book_issues bi
+                 JOIN books b ON b.id = bi.book_id
+                 LEFT JOIN book_categories bc ON bc.id = b.category_id
+                 WHERE bi.user_id = ?
+                 ORDER BY bi.issued_at DESC LIMIT 100",
+                [$req->user['id']]
+            );
+
+            $search = trim((string) ($req->query['search'] ?? ''));
+            $catalogParams = [];
+            $catalogWhere = 'WHERE b.is_active = 1';
+            if ($search !== '') {
+                $catalogWhere .= ' AND (b.title LIKE ? OR b.author LIKE ? OR b.isbn LIKE ?)';
+                $like = Validator::likeContains($search);
+                $catalogParams = [$like, $like, $like];
+            }
+            $catalog = Db::query(
+                "SELECT b.id, b.title, b.author, b.isbn, b.total_copies, b.available_copies, bc.name AS category_name
+                 FROM books b
+                 LEFT JOIN book_categories bc ON bc.id = b.category_id
+                 {$catalogWhere}
+                 ORDER BY b.title ASC LIMIT 100",
+                $catalogParams
+            );
+
+            $activeLoans = 0;
+            $overdueCount = 0;
+            $returnedCount = 0;
+            $totalFine = 0.0;
+            $formattedLoans = [];
+            foreach ($loans as $l) {
+                $status = (string) $l['status'];
+                $dueDate = (string) ($l['due_date'] ?? '');
+                $isOverdue = $status === 'ISSUED' && $dueDate !== '' && $dueDate < $today;
+                if ($status === 'ISSUED') {
+                    $activeLoans++;
+                    if ($isOverdue) {
+                        $overdueCount++;
+                    }
+                } elseif ($status === 'RETURNED') {
+                    $returnedCount++;
+                }
+                $fine = (float) ($l['fine_amount'] ?? 0);
+                $totalFine += $fine;
+                $formattedLoans[] = [
+                    'id' => $l['id'],
+                    'bookId' => $l['book_id'],
+                    'title' => $l['book_title'],
+                    'author' => $l['book_author'],
+                    'isbn' => $l['book_isbn'],
+                    'categoryName' => $l['category_name'],
+                    'issuedAt' => $l['issued_at'],
+                    'dueDate' => $dueDate,
+                    'returnedAt' => $l['returned_at'],
+                    'fineAmount' => $fine,
+                    'status' => $status,
+                    'isOverdue' => $isOverdue,
+                ];
+            }
+
+            $formattedCatalog = array_map(static fn(array $b): array => [
+                'id' => $b['id'],
+                'title' => $b['title'],
+                'author' => $b['author'],
+                'isbn' => $b['isbn'],
+                'categoryName' => $b['category_name'],
+                'totalCopies' => (int) $b['total_copies'],
+                'availableCopies' => (int) $b['available_copies'],
+            ], $catalog);
+
+            Response::ok([
+                'summary' => [
+                    'activeLoans' => $activeLoans,
+                    'overdueCount' => $overdueCount,
+                    'returnedCount' => $returnedCount,
+                    'totalFine' => round($totalFine, 2),
+                ],
+                'loans' => $formattedLoans,
+                'catalog' => $formattedCatalog,
+            ]);
+        });
+
+        $router->get('/api/v1/students/me/transport', $auth, static function (Request $req) use ($requireVerifiedStudentProfile): void {
+            $profile = $requireVerifiedStudentProfile($req);
+            $assignmentRow = Db::queryOne(
+                "SELECT sta.id, sta.route_id, sta.pickup_point_id, sta.created_at,
+                        tr.name AS route_name, tr.monthly_fee,
+                        v.name AS vehicle_name, v.registration_number, v.capacity,
+                        d.full_name AS driver_name, d.phone AS driver_phone,
+                        pp.name AS pickup_point_name, pp.pickup_time
+                 FROM student_transport_assignments sta
+                 JOIN transport_routes tr ON tr.id = sta.route_id
+                 LEFT JOIN vehicles v ON v.id = tr.vehicle_id
+                 LEFT JOIN drivers d ON d.id = tr.driver_id
+                 LEFT JOIN pickup_points pp ON pp.id = sta.pickup_point_id
+                 WHERE sta.student_profile_id = ? AND sta.is_active = 1
+                 ORDER BY sta.created_at DESC LIMIT 1",
+                [$profile['id']]
+            );
+
+            $routes = Db::query(
+                "SELECT tr.id, tr.name, tr.monthly_fee,
+                        v.name AS vehicle_name, v.registration_number, v.capacity,
+                        d.full_name AS driver_name, d.phone AS driver_phone
+                 FROM transport_routes tr
+                 LEFT JOIN vehicles v ON v.id = tr.vehicle_id
+                 LEFT JOIN drivers d ON d.id = tr.driver_id
+                 WHERE tr.is_active = 1
+                 ORDER BY tr.name ASC LIMIT 100"
+            );
+
+            $routeIds = array_column($routes, 'id');
+            $stopsByRoute = [];
+            if ($routeIds !== []) {
+                $ph = self::placeholders($routeIds);
+                $stops = Db::query(
+                    "SELECT id, route_id, name, pickup_time, sort_order
+                     FROM pickup_points
+                     WHERE route_id IN ({$ph})
+                     ORDER BY sort_order ASC, name ASC",
+                    $routeIds
+                );
+                foreach ($stops as $st) {
+                    $stopsByRoute[(string) $st['route_id']][] = [
+                        'id' => $st['id'],
+                        'name' => $st['name'],
+                        'pickupTime' => $st['pickup_time'],
+                        'sortOrder' => (int) $st['sort_order'],
+                    ];
+                }
+            }
+
+            $assignment = $assignmentRow ? [
+                'id' => $assignmentRow['id'],
+                'routeId' => $assignmentRow['route_id'],
+                'routeName' => $assignmentRow['route_name'],
+                'monthlyFee' => (float) $assignmentRow['monthly_fee'],
+                'vehicleName' => $assignmentRow['vehicle_name'],
+                'registrationNumber' => $assignmentRow['registration_number'],
+                'capacity' => $assignmentRow['capacity'] !== null ? (int) $assignmentRow['capacity'] : null,
+                'driverName' => $assignmentRow['driver_name'],
+                'driverPhone' => $assignmentRow['driver_phone'],
+                'pickupPointName' => $assignmentRow['pickup_point_name'],
+                'pickupTime' => $assignmentRow['pickup_time'],
+                'pickupPoints' => $stopsByRoute[(string) $assignmentRow['route_id']] ?? [],
+            ] : null;
+
+            $formattedRoutes = array_map(static fn(array $r): array => [
+                'id' => $r['id'],
+                'name' => $r['name'],
+                'monthlyFee' => (float) $r['monthly_fee'],
+                'vehicleName' => $r['vehicle_name'],
+                'registrationNumber' => $r['registration_number'],
+                'capacity' => $r['capacity'] !== null ? (int) $r['capacity'] : null,
+                'driverName' => $r['driver_name'],
+                'driverPhone' => $r['driver_phone'],
+                'pickupPoints' => $stopsByRoute[(string) $r['id']] ?? [],
+            ], $routes);
+
+            Response::ok([
+                'assignment' => $assignment,
+                'routes' => $formattedRoutes,
+            ]);
+        });
+
+        $router->get('/api/v1/students/me/requests', $auth, static function (Request $req) use ($requireVerifiedStudentProfile): void {
+            $requireVerifiedStudentProfile($req);
+            $leaves = Db::query(
+                'SELECT id, leave_type, from_date, to_date, reason, status, review_note, created_at, updated_at
+                 FROM leave_requests
+                 WHERE user_id = ?
+                 ORDER BY created_at DESC LIMIT 100',
+                [$req->user['id']]
+            );
+            $corrections = Db::query(
+                "SELECT ac.id, ac.old_status, ac.new_status, ac.reason, ac.status, ac.created_at,
+                        s.session_date, sub.code AS subject_code, sub.name AS subject_name
+                 FROM attendance_corrections ac
+                 JOIN attendance_records ar ON ar.id = ac.attendance_record_id
+                 JOIN attendance_sessions s ON s.id = ar.session_id
+                 JOIN subject_offerings so ON so.id = s.subject_offering_id
+                 JOIN subjects sub ON sub.id = so.subject_id
+                 WHERE ac.requested_by_user_id = ?
+                 ORDER BY ac.created_at DESC LIMIT 50",
+                [$req->user['id']]
+            );
+            Response::ok([
+                'leaveRequests' => array_map(static fn(array $r): array => [
+                    'id' => $r['id'],
+                    'leaveType' => $r['leave_type'],
+                    'fromDate' => $r['from_date'],
+                    'toDate' => $r['to_date'],
+                    'reason' => $r['reason'],
+                    'status' => $r['status'],
+                    'reviewNote' => $r['review_note'],
+                    'createdAt' => $r['created_at'],
+                ], $leaves),
+                'attendanceCorrections' => array_map(static fn(array $c): array => [
+                    'id' => $c['id'],
+                    'oldStatus' => $c['old_status'],
+                    'newStatus' => $c['new_status'],
+                    'reason' => $c['reason'],
+                    'status' => $c['status'],
+                    'sessionDate' => $c['session_date'],
+                    'subjectCode' => $c['subject_code'],
+                    'subjectName' => $c['subject_name'],
+                    'createdAt' => $c['created_at'],
+                ], $corrections),
+            ]);
+        });
+
+        $router->post('/api/v1/students/me/requests/leave', $auth, static function (Request $req) use ($requireVerifiedStudentProfile): void {
+            $requireVerifiedStudentProfile($req);
+            $b = self::body($req);
+            self::requireFields($b, ['fromDate', 'toDate', 'reason']);
+            $leaveType = strtoupper(self::str($b, 'leaveType', 'CASUAL'));
+            if (!in_array($leaveType, ['SICK', 'CASUAL', 'EMERGENCY', 'ACADEMIC'], true)) {
+                Response::fail(422, 'VALIDATION_ERROR', 'leaveType must be SICK, CASUAL, EMERGENCY, or ACADEMIC');
+            }
+            $fromDate = self::str($b, 'fromDate');
+            $toDate = self::str($b, 'toDate');
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromDate) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $toDate)) {
+                Response::fail(422, 'VALIDATION_ERROR', 'fromDate and toDate must be YYYY-MM-DD');
+            }
+            if ($toDate < $fromDate) {
+                Response::fail(422, 'VALIDATION_ERROR', 'toDate cannot be earlier than fromDate');
+            }
+            $reason = mb_substr(self::str($b, 'reason'), 0, 1000);
+            $id = Db::uuid();
+            Db::execute(
+                'INSERT INTO leave_requests (id, user_id, leave_type, from_date, to_date, reason, status)
+                 VALUES (?, ?, ?, ?, ?, ?, \'PENDING\')',
+                [$id, $req->user['id'], $leaveType, $fromDate, $toDate, $reason]
+            );
+            AuditService::record($req->user['id'], 'STUDENT_LEAVE_REQUESTED', 'leave_request', $id);
+            Response::ok([
+                'id' => $id,
+                'leaveType' => $leaveType,
+                'fromDate' => $fromDate,
+                'toDate' => $toDate,
+                'reason' => $reason,
+                'status' => 'PENDING',
+                'createdAt' => Db::isoUtc(),
+            ], 201);
+        });
+
+        $router->delete('/api/v1/students/me/requests/leave/:id', $auth, static function (Request $req) use ($requireVerifiedStudentProfile): void {
+            $requireVerifiedStudentProfile($req);
+            $id = (string) $req->params['id'];
+            $existing = Db::queryOne(
+                'SELECT id, status FROM leave_requests WHERE id = ? AND user_id = ?',
+                [$id, $req->user['id']]
+            );
+            if (!$existing) {
+                Response::fail(404, 'NOT_FOUND', 'Leave request not found');
+            }
+            if ($existing['status'] !== 'PENDING') {
+                Response::fail(409, 'ALREADY_REVIEWED', 'Only pending leave requests can be cancelled');
+            }
+            Db::execute('DELETE FROM leave_requests WHERE id = ? AND user_id = ? AND status = \'PENDING\'', [$id, $req->user['id']]);
+            AuditService::record($req->user['id'], 'STUDENT_LEAVE_CANCELLED', 'leave_request', $id);
+            Response::ok(['deleted' => true, 'id' => $id]);
         });
 
     }

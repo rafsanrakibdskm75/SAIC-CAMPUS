@@ -64,18 +64,24 @@ jobs:
           composer lint
           find . -path './vendor' -prune -o -name '*.php' -print0 | xargs -0 -n 1 php -l
 
+      - name: Static analysis (PHPStan)
+        working-directory: backend-php
+        run: |
+          composer global require phpstan/phpstan:^1.12 --no-interaction --no-progress
+          "$(composer global config bin-dir --absolute)/phpstan" analyse -c phpstan.neon --no-progress
+
       - name: Unit tests
         working-directory: backend-php
         run: php tests/run.php
 
-      - name: Setup schema and seed
+      - name: Setup schema, blueprint migrations, and seed
         working-directory: backend-php
         run: |
           php database/setup.php
           php database/seed.php
           php database/seed.php
 
-      - name: Smoke test HTTP API
+      - name: Smoke, MySQL integration, RBAC & Push Queue tests
         working-directory: backend-php
         run: |
           php -S 127.0.0.1:3001 router.php > /tmp/php-server.log 2>&1 &
@@ -84,6 +90,7 @@ jobs:
             sleep 1
           done
           BASE_URL=http://127.0.0.1:3001 php tests/smoke.php
+          BASE_URL=http://127.0.0.1:3001 php tests/integration_rbac_push.php
           curl -fs -X POST http://127.0.0.1:3001/api/v1/auth/login \
             -H 'Content-Type: application/json' \
             -d '{"email":"admin@saiccampus.edu.bd","password":"CiTestAdminPass123!"}' \

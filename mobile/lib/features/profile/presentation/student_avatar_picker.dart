@@ -4,14 +4,14 @@ import 'dart:ui' as ui;
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/widgets/saic_dialogs.dart';
-import '../../authentication/application/auth_controller.dart';
+import '../../authentication/application/auth_bloc.dart';
 
 /// Allowed profile picture extensions matching backend `IMAGE_MIME_TYPES`.
 const List<String> allowedAvatarExtensions = <String>[
@@ -155,10 +155,6 @@ Future<PickedAvatarImage?> pickAvatarFromGallery() async {
   return validateAvatarImageFile(filename: file.name, bytes: bytes);
 }
 
-final studentAvatarPickerProvider = Provider<StudentAvatarPickerFn>(
-  (ref) => pickAvatarFromGallery,
-);
-
 /// Extracts `user` from an API envelope `{ data: { user: ... } }` or `{ user: ... }`.
 UserSummaryDto? _parseUpdatedUser(dynamic raw) {
   if (raw is! Map) return null;
@@ -173,9 +169,14 @@ UserSummaryDto? _parseUpdatedUser(dynamic raw) {
   return null;
 }
 
-/// Uploads cropped PNG bytes to `POST /auth/me/avatar` and syncs [AuthController].
-Future<void> uploadStudentAvatarBytes(WidgetRef ref, Uint8List pngBytes) async {
-  final oldUrl = ref.read(authControllerProvider).user?.avatarUrl?.trim();
+/// Uploads cropped PNG bytes to `POST /auth/me/avatar` and syncs [AuthBloc].
+Future<void> uploadStudentAvatarBytes(
+  BuildContext context,
+  Uint8List pngBytes,
+) async {
+  final authBloc = context.read<AuthBloc>();
+  final dio = context.read<Dio>();
+  final oldUrl = authBloc.state.user?.avatarUrl?.trim();
   final form = FormData.fromMap(<String, dynamic>{
     'avatar': MultipartFile.fromBytes(
       pngBytes,
@@ -183,46 +184,47 @@ Future<void> uploadStudentAvatarBytes(WidgetRef ref, Uint8List pngBytes) async {
       contentType: DioMediaType('image', 'png'),
     ),
   });
-  final response = await ref
-      .read(dioProvider)
-      .post<Map<String, dynamic>>('/auth/me/avatar', data: form);
+  final response = await dio.post<Map<String, dynamic>>(
+    '/auth/me/avatar',
+    data: form,
+  );
   if (oldUrl != null && oldUrl.isNotEmpty) {
     PaintingBinding.instance.imageCache.evict(NetworkImage(oldUrl));
   }
   final updated = _parseUpdatedUser(response.data);
   if (updated != null) {
-    await ref.read(authControllerProvider.notifier).updateCurrentUser(updated);
+    authBloc.add(AuthUserUpdated(updated));
   } else {
-    await ref.read(authControllerProvider.notifier).restoreSession();
+    authBloc.add(const AuthRestoreRequested());
   }
 }
 
 /// Removes the custom profile photo via `DELETE /auth/me/avatar` and restores initials.
-Future<void> removeStudentAvatar(WidgetRef ref) async {
-  final oldUrl = ref.read(authControllerProvider).user?.avatarUrl?.trim();
-  final response = await ref
-      .read(dioProvider)
-      .delete<Map<String, dynamic>>('/auth/me/avatar');
+Future<void> removeStudentAvatar(BuildContext context) async {
+  final authBloc = context.read<AuthBloc>();
+  final dio = context.read<Dio>();
+  final oldUrl = authBloc.state.user?.avatarUrl?.trim();
+  final response = await dio.delete<Map<String, dynamic>>('/auth/me/avatar');
   if (oldUrl != null && oldUrl.isNotEmpty) {
     PaintingBinding.instance.imageCache.evict(NetworkImage(oldUrl));
   }
   final updated = _parseUpdatedUser(response.data);
   if (updated != null) {
-    await ref.read(authControllerProvider.notifier).updateCurrentUser(updated);
+    authBloc.add(AuthUserUpdated(updated));
   } else {
-    await ref.read(authControllerProvider.notifier).restoreSession();
+    authBloc.add(const AuthRestoreRequested());
   }
 }
 
 /// Runs gallery pick -> validate -> decode -> interactive crop -> upload.
 Future<AvatarActionResult> pickCropAndUploadStudentAvatar(
-  BuildContext context,
-  WidgetRef ref, {
+  BuildContext context, {
   VoidCallback? onUploadStarted,
 }) async {
+  final picker = context.read<StudentAvatarPickerFn>();
   final PickedAvatarImage? picked;
   try {
-    picked = await ref.read(studentAvatarPickerProvider)();
+    picked = await picker();
   } on AvatarPickerException catch (err) {
     return AvatarActionResult(message: err.message, isError: true);
   }
@@ -248,13 +250,13 @@ Future<AvatarActionResult> pickCropAndUploadStudentAvatar(
       builder: (_) => StudentAvatarCropScreen(image: decoded),
     ),
   );
-  if (croppedBytes == null || croppedBytes.isEmpty) {
+  if (croppedBytes == null || croppedBytes.isEmpty || !context.mounted) {
     return const AvatarActionResult();
   }
 
   onUploadStarted?.call();
   try {
-    await uploadStudentAvatarBytes(ref, croppedBytes);
+    await uploadStudentAvatarBytes(context, croppedBytes);
     return const AvatarActionResult(
       changed: true,
       message: 'Profile picture updated!',
@@ -274,24 +276,24 @@ Future<AvatarActionResult> pickCropAndUploadStudentAvatar(
 
 /// Prompts confirmation and removes the custom student profile photo.
 Future<AvatarActionResult> confirmAndRemoveStudentAvatar(
-  BuildContext context,
-  WidgetRef ref, {
+  BuildContext context, {
   VoidCallback? onRemoveStarted,
 }) async {
   final confirmed = await showSaicConfirmDialog(
     context,
     title: 'Remove Profile Photo?',
-    message: 'Your custom profile photo will be removed and replaced with your default initials.',
+    message:
+        'Your custom profile photo will be removed and replaced with your default initials.',
     cancelLabel: 'Cancel',
     confirmLabel: 'Remove Photo',
   );
-  if (!confirmed) {
+  if (!confirmed || !context.mounted) {
     return const AvatarActionResult();
   }
 
   onRemoveStarted?.call();
   try {
-    await removeStudentAvatar(ref);
+    await removeStudentAvatar(context);
     return const AvatarActionResult(
       changed: true,
       message: 'Profile picture removed.',
@@ -311,8 +313,7 @@ Future<AvatarActionResult> confirmAndRemoveStudentAvatar(
 
 /// Reusable bottom sheet exposing Choose / Replace and Remove avatar actions.
 Future<AvatarActionResult> showStudentAvatarActionSheet(
-  BuildContext context,
-  WidgetRef ref, {
+  BuildContext context, {
   required bool hasCustomAvatar,
   VoidCallback? onProcessingStart,
 }) async {
@@ -333,8 +334,9 @@ Future<AvatarActionResult> showStudentAvatarActionSheet(
           children: [
             Text(
               'Profile Photo',
-              style: Theme.of(sheetCtx).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(
+                sheetCtx,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: SaicSpacing.xs),
             ListTile(
@@ -368,14 +370,12 @@ Future<AvatarActionResult> showStudentAvatarActionSheet(
   if (action == 'pick') {
     return pickCropAndUploadStudentAvatar(
       context,
-      ref,
       onUploadStarted: onProcessingStart,
     );
   }
   if (action == 'remove') {
     return confirmAndRemoveStudentAvatar(
       context,
-      ref,
       onRemoveStarted: onProcessingStart,
     );
   }

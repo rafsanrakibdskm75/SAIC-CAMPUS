@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saic_campus/app/app.dart';
-import 'package:saic_campus/app/router/app_router.dart';
-import 'package:saic_campus/app/theme/theme_controller.dart';
+import 'package:saic_campus/app/theme/theme_cubit.dart';
+import 'package:saic_campus/core/bloc/saic_app_scope.dart';
 import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
@@ -358,7 +358,9 @@ class _EmptyAcademicModulesRepository implements AcademicModulesRepository {
   }) async {}
 }
 
-Future<ProviderContainer> _bootAndLogin(
+typedef _Phase3Handle = ({ThemeCubit themeCubit});
+
+Future<_Phase3Handle> _bootAndLogin(
   WidgetTester tester,
   _Phase3TestAuthRepository repo, {
   Size viewportSize = const Size(390, 844),
@@ -373,19 +375,18 @@ Future<ProviderContainer> _bootAndLogin(
   final memoryDb = AppDatabase(NativeDatabase.memory());
   addTearDown(memoryDb.close);
 
-  final container = ProviderContainer(
-    overrides: [
-      appDatabaseProvider.overrideWithValue(memoryDb),
-      secureTokenStorageProvider.overrideWithValue(_TestSecureTokenStorage()),
-      authRepositoryProvider.overrideWithValue(repo),
-      academicModulesRepositoryProvider.overrideWithValue(modulesRepository),
-    ],
-  );
-  addTearDown(container.dispose);
+  final themeCubit = ThemeCubit(hydrate: false);
+  addTearDown(themeCubit.close);
 
   await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: container,
+    SaicAppScope(
+      database: memoryDb,
+      tokenStorage: _TestSecureTokenStorage(),
+      authRepository: repo,
+      academicModulesRepository: modulesRepository,
+      themeCubit: themeCubit,
+      hydratePreferences: false,
+      autoCheckAppGate: false,
       child: const SaicCampusApp(),
     ),
   );
@@ -401,7 +402,7 @@ Future<ProviderContainer> _bootAndLogin(
   await tester.tap(find.byType(FilledButton));
   await tester.pumpAndSettle();
 
-  return container;
+  return (themeCubit: themeCubit);
 }
 
 void main() {
@@ -449,7 +450,7 @@ void main() {
   testWidgets(
     'Student shell supports 4 tabs, profile drawer, data, Bangla l10n, and dark theme',
     (tester) async {
-      final container = await _bootAndLogin(
+      final handle = await _bootAndLogin(
         tester,
         _Phase3TestAuthRepository(isTeacher: false, failOverviewOnce: true),
         modulesRepository: const _EmptyAcademicModulesRepository(
@@ -559,7 +560,7 @@ void main() {
       );
 
       // Cross-role route guard prevents verified student from navigating to /teacher
-      container.read(appRouterProvider).go('/teacher');
+      GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/teacher');
       await tester.pumpAndSettle();
       expect(find.byType(StudentHomeScreen), findsOneWidget);
       expect(find.text('Student Portal'), findsNothing);
@@ -656,11 +657,9 @@ void main() {
 
       await tester.drag(profileScrollable, const Offset(0, -150));
       await tester.pumpAndSettle();
-      container
-          .read(themeControllerProvider.notifier)
-          .setThemeMode(ThemeMode.dark);
+      handle.themeCubit.setThemeMode(ThemeMode.dark);
       await tester.pumpAndSettle();
-      expect(container.read(themeControllerProvider), ThemeMode.dark);
+      expect(handle.themeCubit.state, ThemeMode.dark);
       expect(
         Theme.of(tester.element(find.byType(ProfileScreen))).brightness,
         Brightness.dark,
@@ -671,7 +670,7 @@ void main() {
   testWidgets(
     'Teacher shell routes to 4 tabs, enforces student route guard, and shows class roster',
     (tester) async {
-      final container = await _bootAndLogin(
+      await _bootAndLogin(
         tester,
         _Phase3TestAuthRepository(isTeacher: true),
       );
@@ -681,7 +680,7 @@ void main() {
       expect(find.text('Assigned Subjects'), findsOneWidget);
 
       // Cross-role route guard prevents verified teacher from navigating to /student
-      container.read(appRouterProvider).go('/student');
+      GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/student');
       await tester.pumpAndSettle();
       expect(find.text('Teacher Portal'), findsOneWidget);
 

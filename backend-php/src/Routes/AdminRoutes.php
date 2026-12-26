@@ -381,22 +381,8 @@ final class AdminRoutes
         );
 
         // ───────────────────── EMAIL TEMPLATES MANAGER (SUPER ADMIN) ─────────────────────
-        $ensureTemplatesTable = static function (): void {
-            Db::pdo()->exec("
-                CREATE TABLE IF NOT EXISTS email_templates (
-                  id CHAR(36) PRIMARY KEY,
-                  slug VARCHAR(80) NOT NULL UNIQUE,
-                  name VARCHAR(160) NOT NULL,
-                  category VARCHAR(64) NOT NULL DEFAULT 'GENERAL',
-                  subject VARCHAR(255) NOT NULL,
-                  body TEXT NOT NULL,
-                  message_type ENUM('template','html','text') NOT NULL DEFAULT 'template',
-                  is_system TINYINT(1) NOT NULL DEFAULT 0,
-                  is_active TINYINT(1) NOT NULL DEFAULT 1,
-                  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-                  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            ");
+        // Schema is managed via database/migration-blueprint.sql (run via database/setup.php).
+        $ensureDefaultTemplates = static function (): void {
             $countRow = Db::queryOne('SELECT COUNT(*) AS total FROM email_templates');
             if ((int) ($countRow['total'] ?? 0) === 0) {
                 $defaults = [
@@ -424,8 +410,8 @@ final class AdminRoutes
             '/api/v1/admin/mail-templates',
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireSuperAdmin(),
-            static function (Request $req) use ($ensureTemplatesTable): void {
-                $ensureTemplatesTable();
+            static function (Request $req) use ($ensureDefaultTemplates): void {
+                $ensureDefaultTemplates();
                 $items = Db::query('SELECT * FROM email_templates ORDER BY is_system DESC, category ASC, name ASC');
                 Response::ok(['items' => $items, 'total' => count($items)]);
             }
@@ -435,8 +421,8 @@ final class AdminRoutes
             '/api/v1/admin/mail-templates',
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireSuperAdmin(),
-            static function (Request $req) use ($ensureTemplatesTable): void {
-                $ensureTemplatesTable();
+            static function (Request $req) use ($ensureDefaultTemplates): void {
+                $ensureDefaultTemplates();
                 $name = trim((string) ($req->body['name'] ?? ''));
                 $subject = trim((string) ($req->body['subject'] ?? ''));
                 $body = (string) ($req->body['body'] ?? '');
@@ -475,8 +461,8 @@ final class AdminRoutes
             '/api/v1/admin/mail-templates/:id',
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireSuperAdmin(),
-            static function (Request $req) use ($ensureTemplatesTable): void {
-                $ensureTemplatesTable();
+            static function (Request $req) use ($ensureDefaultTemplates): void {
+                $ensureDefaultTemplates();
                 $id = $req->params['id'];
                 $existing = Db::queryOne('SELECT * FROM email_templates WHERE id = ?', [$id]);
                 if (!$existing) {
@@ -505,8 +491,8 @@ final class AdminRoutes
             '/api/v1/admin/mail-templates/:id',
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireSuperAdmin(),
-            static function (Request $req) use ($ensureTemplatesTable): void {
-                $ensureTemplatesTable();
+            static function (Request $req) use ($ensureDefaultTemplates): void {
+                $ensureDefaultTemplates();
                 $id = $req->params['id'];
                 $existing = Db::queryOne('SELECT id, name FROM email_templates WHERE id = ?', [$id]);
                 if (!$existing) {
@@ -519,21 +505,9 @@ final class AdminRoutes
         );
 
         // ───────────────────── ROLE-SCOPED SPECIAL SETTINGS & STUDENT-TEACHER ASSIGNMENTS ─────────────────────
+        // Schema for teacher_student_assignments is managed via database/migration-blueprint.sql.
         $ensureTsaTable = static function (): void {
-            Db::pdo()->exec("
-                CREATE TABLE IF NOT EXISTS teacher_student_assignments (
-                  id CHAR(36) PRIMARY KEY,
-                  teacher_profile_id CHAR(36) NOT NULL,
-                  student_profile_id CHAR(36) NOT NULL,
-                  assigned_by_user_id CHAR(36) NULL,
-                  assignment_type ENUM('ADMIN_ASSIGNED','GUIDE_LINKED') NOT NULL DEFAULT 'ADMIN_ASSIGNED',
-                  notes VARCHAR(255) NULL,
-                  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-                  UNIQUE KEY uq_tsa_teacher_student (teacher_profile_id, student_profile_id),
-                  INDEX idx_tsa_teacher (teacher_profile_id),
-                  INDEX idx_tsa_student (student_profile_id)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            ");
+            // No runtime DDL; table created by database/setup.php + migration-blueprint.sql.
         };
 
         // Strictly role-scoped Special Settings — each role ONLY receives its own settings
@@ -564,11 +538,6 @@ final class AdminRoutes
                             'requireStudentCollegeId' => $settings['require_student_college_id'] !== 'false',
                             'maintenanceMode' => strtolower((string) ($settings['maintenance_mode'] ?? 'false')) === 'true',
                             'maintenanceMessage' => (string) ($settings['maintenance_message'] ?? 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.'),
-                            'maintenanceTitle' => (string) ($settings['maintenance_title'] ?? 'Scheduled Maintenance'),
-                            'maintenanceEta' => (string) ($settings['maintenance_eta'] ?? ''),
-                            'maintenanceAnimation' => (string) ($settings['maintenance_animation'] ?? 'orbit'),
-                            'maintenanceMedia' => (string) ($settings['maintenance_media'] ?? ''),
-                            'maintenanceMediaType' => (string) ($settings['maintenance_media_type'] ?? ''),
                             'maintenanceTitle' => (string) ($settings['maintenance_title'] ?? 'Scheduled Maintenance'),
                             'maintenanceEta' => (string) ($settings['maintenance_eta'] ?? ''),
                             'maintenanceAnimation' => (string) ($settings['maintenance_animation'] ?? 'orbit'),

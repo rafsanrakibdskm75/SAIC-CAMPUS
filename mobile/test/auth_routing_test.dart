@@ -1,10 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saic_campus/app/app.dart';
+import 'package:saic_campus/core/bloc/saic_app_scope.dart';
 import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
@@ -383,15 +383,13 @@ Future<void> _signInWithScenario(
   addTearDown(memoryDb.close);
 
   await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        appDatabaseProvider.overrideWithValue(memoryDb),
-        authRepositoryProvider.overrideWithValue(repo),
-        secureTokenStorageProvider.overrideWithValue(_TestSecureTokenStorage()),
-        academicModulesRepositoryProvider.overrideWithValue(
-          _EmptyAcademicModulesRepository(),
-        ),
-      ],
+    SaicAppScope(
+      database: memoryDb,
+      authRepository: repo,
+      tokenStorage: _TestSecureTokenStorage(),
+      academicModulesRepository: _EmptyAcademicModulesRepository(),
+      hydratePreferences: false,
+      autoCheckAppGate: false,
       child: const SaicCampusApp(),
     ),
   );

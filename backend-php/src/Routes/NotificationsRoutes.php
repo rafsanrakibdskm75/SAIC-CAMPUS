@@ -8,6 +8,7 @@ use SaicCampus\Core\Request;
 use SaicCampus\Core\Response;
 use SaicCampus\Core\Router;
 use SaicCampus\Middleware\AuthMiddleware;
+use SaicCampus\Services\PushQueueService;
 
 final class NotificationsRoutes
 {
@@ -142,6 +143,26 @@ final class NotificationsRoutes
                     [$req->user['id'], $token]
                 );
                 Response::ok(['unregistered' => true]);
+            }
+        );
+
+        // Admin observability & manual trigger for the async FCM push queue
+        $router->get(
+            '/api/v1/admin/notifications/push-queue',
+            AuthMiddleware::requireAuth(),
+            AuthMiddleware::requireAdminOrHigher(),
+            static function (): void {
+                Response::ok(PushQueueService::queueStats());
+            }
+        );
+
+        $router->post(
+            '/api/v1/admin/notifications/push-queue/process',
+            AuthMiddleware::requireAuth(),
+            AuthMiddleware::requireAdminOrHigher(),
+            static function (Request $req): void {
+                $limit = (int) ($req->body['limit'] ?? 50);
+                Response::ok(PushQueueService::processBatch($limit));
             }
         );
     }

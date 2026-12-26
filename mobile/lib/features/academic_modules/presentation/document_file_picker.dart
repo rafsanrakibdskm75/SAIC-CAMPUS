@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Allowed document/image extensions matching backend `FileValidationService`
 /// for `study_resource` and `assignment_submission`.
@@ -94,9 +93,3 @@ Future<PickedAcademicDocument?> pickAcademicDocumentFromDevice() async {
   final bytes = await file.readAsBytes();
   return validateAcademicDocumentFile(filename: file.name, bytes: bytes);
 }
-
-final academicDocumentPickerProvider = Provider<AcademicDocumentPickerFn>((
-  ref,
-) {
-  return pickAcademicDocumentFromDevice;
-});

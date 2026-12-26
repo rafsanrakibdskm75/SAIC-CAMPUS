@@ -1,8 +1,8 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_localizations.dart';
-import '../application/auth_controller.dart';
+import '../application/auth_bloc.dart';
 import 'college_id_picker.dart';
 import 'auth_form_widgets.dart';
 import '../../../core/widgets/saic_form_section.dart';
@@ -11,16 +11,15 @@ import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 
-class VerificationStatusScreen extends ConsumerStatefulWidget {
+class VerificationStatusScreen extends StatefulWidget {
   const VerificationStatusScreen({super.key});
 
   @override
-  ConsumerState<VerificationStatusScreen> createState() =>
+  State<VerificationStatusScreen> createState() =>
       _VerificationStatusScreenState();
 }
 
-class _VerificationStatusScreenState
-    extends ConsumerState<VerificationStatusScreen> {
+class _VerificationStatusScreenState extends State<VerificationStatusScreen> {
   final _studentIdController = TextEditingController();
   PickedCollegeIdFile? _replacementFile;
   String? _pickerError;
@@ -33,7 +32,7 @@ class _VerificationStatusScreenState
 
   Future<void> _pickReplacement() async {
     try {
-      final picked = await ref.read(collegeIdPickerProvider)();
+      final picked = await context.read<CollegeIdPickerFn>()();
       if (!mounted) return;
       if (picked != null) {
         setState(() {
@@ -54,21 +53,19 @@ class _VerificationStatusScreenState
   }
 
   Future<void> _resubmit() async {
-    await ref
-        .read(authControllerProvider.notifier)
-        .resubmitVerification(
-          studentIdNumber: _studentIdController.text.trim().isEmpty
-              ? null
-              : _studentIdController.text.trim(),
-          collegeIdBytes: _replacementFile?.bytes,
-          filename: _replacementFile?.filename,
-        );
+    await context.read<AuthBloc>().resubmitVerification(
+      studentIdNumber: _studentIdController.text.trim().isEmpty
+          ? null
+          : _studentIdController.text.trim(),
+      collegeIdBytes: _replacementFile?.bytes,
+      filename: _replacementFile?.filename,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final authState = ref.watch(authControllerProvider);
+    final authState = context.watch<AuthBloc>().state;
     final accountStatus =
         authState.verificationStatus?.accountStatus ??
         authState.user?.accountStatus ??
@@ -101,7 +98,7 @@ class _VerificationStatusScreenState
         actions: [
           TextButton(
             style: TextButton.styleFrom(foregroundColor: Colors.white),
-            onPressed: () => ref.read(authControllerProvider.notifier).logout(),
+            onPressed: () => context.read<AuthBloc>().logout(),
             child: Text(l10n.signOutButton),
           ),
         ],
@@ -187,8 +184,8 @@ class _VerificationStatusScreenState
               OutlinedButton(
                 onPressed: authState.isBusy
                     ? null
-                    : () => ref
-                          .read(authControllerProvider.notifier)
+                    : () => context
+                          .read<AuthBloc>()
                           .refreshVerificationStatus(),
                 child: Text(l10n.refreshStatusButton),
               ),

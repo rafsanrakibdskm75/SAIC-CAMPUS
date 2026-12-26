@@ -30,17 +30,23 @@ Future<List<ResolvedIpAddress>> platformSystemDnsLookup(
 
 /// Opens a TCP or TLS connection appropriate for [uri.scheme].
 ///
-/// `dart:io` `HttpClient.connectionFactory` does NOT automatically wrap raw
-/// sockets in TLS for `https://` URIs — returning a plain `Socket` sends
-/// unencrypted HTTP to port 443 (causing 301/400 errors on HTTPS servers).
-/// Using [SecureSocket.startConnect] establishes a proper TLS 1.2/1.3 session
-/// with SNI and strict X.509 certificate verification.
+/// When [hostOrAddress] is a DoH-resolved [InternetAddress] on `https://`,
+/// opens a raw TCP socket to the resolved IP and upgrades via
+/// [SecureSocket.secure] with `host: uri.host` so TLS SNI and strict X.509
+/// hostname verification succeed against the real domain instead of the IP.
 Future<ConnectionTask<Socket>> _connectWithOptionalTls(
   dynamic hostOrAddress,
   int port,
   Uri uri,
 ) async {
   if (uri.scheme.toLowerCase() == 'https') {
+    if (hostOrAddress is InternetAddress) {
+      final rawTask = await Socket.startConnect(hostOrAddress, port);
+      final secured = rawTask.socket.then(
+        (socket) => SecureSocket.secure(socket, host: uri.host),
+      );
+      return ConnectionTask.fromSocket<Socket>(secured, rawTask.cancel);
+    }
     return SecureSocket.startConnect(hostOrAddress, port);
   }
   return Socket.startConnect(hostOrAddress, port);

@@ -1,37 +1,72 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
-import '../../../app/theme/theme_controller.dart';
+import '../../../app/theme/theme_cubit.dart';
+import '../../../core/bloc/async_data_cubit.dart';
 import '../../../core/config/app_config.dart';
-import '../../../core/localization/locale_controller.dart';
+import '../../../core/localization/locale_cubit.dart';
 import '../../../core/motion/saic_motion_widgets.dart';
-import '../../../core/network/dio_client.dart';
+import '../../../core/network/api_error_helper.dart';
+import '../../../core/network/dto/auth_dtos.dart';
+import '../../../core/widgets/role_shell_scaffold.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_dialogs.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
-import '../../authentication/application/auth_controller.dart';
-import '../../dashboard/presentation/student_home_screen.dart';
-import '../../teacher/presentation/teacher_home_screen.dart';
+import '../../authentication/application/auth_bloc.dart';
+import '../../authentication/data/auth_repository.dart';
 import 'student_avatar_picker.dart';
 
-class ProfileScreen extends ConsumerWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.isTeacher});
 
   final bool isTeacher;
 
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  AsyncDataCubit<StudentAcademicOverviewDto>? _studentOverviewCubit;
+  AsyncDataCubit<TeacherAssignmentsResponseDto>? _teacherAssignmentsCubit;
+
+  @override
+  void initState() {
+    super.initState();
+    final authRepo = context.read<AuthRepository>();
+    if (widget.isTeacher) {
+      _teacherAssignmentsCubit = AsyncDataCubit(
+        authRepo.fetchTeacherAssignments,
+        fallbackErrorMessage: 'Unable to load faculty details.',
+      );
+    } else {
+      _studentOverviewCubit = AsyncDataCubit(
+        authRepo.fetchStudentAcademicOverview,
+        fallbackErrorMessage: 'Unable to load academic details.',
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _studentOverviewCubit?.close();
+    _teacherAssignmentsCubit?.close();
+    super.dispose();
+  }
+
   Future<void> _openEditPhoneDialog(
     BuildContext context,
-    WidgetRef ref,
     AppLocalizations l10n,
   ) async {
+    final repo = context.read<AcademicModulesRepository>();
     final ctrl = TextEditingController();
     String? errorText;
-    bool saving = false;
+    var saving = false;
 
     await showDialog<void>(
       context: context,
@@ -69,9 +104,7 @@ class ProfileScreen extends ConsumerWidget {
                         errorText = null;
                       });
                       try {
-                        await ref
-                            .read(academicModulesRepositoryProvider)
-                            .updateMyPhone(phone);
+                        await repo.updateMyPhone(phone);
                         if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -79,9 +112,13 @@ class ProfileScreen extends ConsumerWidget {
                           );
                         }
                       } catch (err) {
+                        if (!ctx.mounted) return;
                         setDlgState(() {
                           saving = false;
-                          errorText = err.toString();
+                          errorText = SaicApiError.message(
+                            err,
+                            fallback: 'Unable to update phone number.',
+                          );
                         });
                       }
                     },
@@ -96,13 +133,13 @@ class ProfileScreen extends ConsumerWidget {
 
   Future<void> _openChangePasswordDialog(
     BuildContext context,
-    WidgetRef ref,
     AppLocalizations l10n,
   ) async {
+    final repo = context.read<AcademicModulesRepository>();
     final currentCtrl = TextEditingController();
     final nextCtrl = TextEditingController();
     String? errorText;
-    bool saving = false;
+    var saving = false;
 
     await showDialog<void>(
       context: context,
@@ -155,12 +192,10 @@ class ProfileScreen extends ConsumerWidget {
                         errorText = null;
                       });
                       try {
-                        await ref
-                            .read(academicModulesRepositoryProvider)
-                            .changeMyPassword(
-                              currentPassword: curr,
-                              newPassword: next,
-                            );
+                        await repo.changeMyPassword(
+                          currentPassword: curr,
+                          newPassword: next,
+                        );
                         if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -170,9 +205,13 @@ class ProfileScreen extends ConsumerWidget {
                           );
                         }
                       } catch (err) {
+                        if (!ctx.mounted) return;
                         setDlgState(() {
                           saving = false;
-                          errorText = err.toString();
+                          errorText = SaicApiError.message(
+                            err,
+                            fallback: 'Unable to change password.',
+                          );
                         });
                       }
                     },
@@ -186,18 +225,17 @@ class ProfileScreen extends ConsumerWidget {
     nextCtrl.dispose();
   }
 
-  Future<void> _openSetBoardRollDialog(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
+  Future<void> _openSetBoardRollDialog(BuildContext context) async {
+    final dio = context.read<Dio>();
+    final authBloc = context.read<AuthBloc>();
     final ctrl = TextEditingController(
-      text: ref.read(authControllerProvider).user?.studentIdNumber ?? '',
+      text: authBloc.state.user?.studentIdNumber ?? '',
     );
     String? errorText;
-    bool saving = false;
+    var saving = false;
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (dlgCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('Set BTEB Board Roll'),
           content: Column(
@@ -227,7 +265,7 @@ class ProfileScreen extends ConsumerWidget {
           ),
           actions: [
             TextButton(
-              onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+              onPressed: saving ? null : () => Navigator.of(dlgCtx).pop(),
               child: const Text('Cancel'),
             ),
             FilledButton(
@@ -246,20 +284,20 @@ class ProfileScreen extends ConsumerWidget {
                         errorText = null;
                       });
                       try {
-                        await ref
-                            .read(dioProvider)
-                            .patch<Map<String, dynamic>>(
-                              '/auth/me/profile',
-                              data: {'boardRoll': roll},
-                            );
-                        await ref
-                            .read(authControllerProvider.notifier)
-                            .restoreSession();
-                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        await dio.patch<Map<String, dynamic>>(
+                          '/auth/me/profile',
+                          data: {'boardRoll': roll},
+                        );
+                        authBloc.add(const AuthRestoreRequested());
+                        if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
                       } catch (err) {
+                        if (!ctx.mounted) return;
                         setDialogState(() {
                           saving = false;
-                          errorText = err.toString();
+                          errorText = SaicApiError.message(
+                            err,
+                            fallback: 'Unable to save Board Roll.',
+                          );
                         });
                       }
                     },
@@ -274,7 +312,6 @@ class ProfileScreen extends ConsumerWidget {
 
   Future<void> _confirmLogout(
     BuildContext context,
-    WidgetRef ref,
     AppLocalizations l10n,
   ) async {
     final confirmed = await showSaicConfirmDialog(
@@ -284,30 +321,40 @@ class ProfileScreen extends ConsumerWidget {
       cancelLabel: l10n.cancelButton,
       confirmLabel: l10n.signOutButton,
     );
-    if (confirmed) {
-      await ref.read(authControllerProvider.notifier).logout();
+    if (confirmed && context.mounted) {
+      await context.read<AuthBloc>().logout();
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final authState = ref.watch(authControllerProvider);
-    final currentLocale = ref.watch(localeControllerProvider);
-    final currentTheme = ref.watch(themeControllerProvider);
+    final authState = context.watch<AuthBloc>().state;
+    final currentLocale = context.watch<LocaleCubit>().state;
+    final currentTheme = context.watch<ThemeCubit>().state;
     final user = authState.user;
     final scheme = Theme.of(context).colorScheme;
+    final dockClearance =
+        RoleShellScope.maybeOf(context)?.bottomDockClearance ?? 0;
 
     return Scaffold(
-      appBar: SaicPortalAppBar(
-        title: l10n.profileTabLabel,
-        fullName: user?.fullName,
-        avatarUrl: user?.avatarUrl,
-      ),
+      appBar: widget.isTeacher
+          ? SaicPortalAppBar(
+              title: l10n.profileTabLabel,
+              fullName: user?.fullName,
+              avatarUrl: user?.avatarUrl,
+            )
+          : SaicPageAppBar(title: Text(l10n.profileTabLabel)),
       body: SaicLayeredBody(
         child: SafeArea(
+          bottom: false,
           child: ListView(
-            padding: const EdgeInsets.all(SaicSpacing.md),
+            padding: EdgeInsets.fromLTRB(
+              SaicSpacing.md,
+              SaicSpacing.md,
+              SaicSpacing.md,
+              SaicSpacing.lg + dockClearance,
+            ),
             children: [
               // Identity Header
               SaicStaggeredEntrance(
@@ -318,13 +365,14 @@ class ProfileScreen extends ConsumerWidget {
                   badgeLabel: user?.accountStatus ?? '',
                   verified: user?.isVerified ?? false,
                   avatarUrl: user?.avatarUrl,
-                  avatarTooltip: isTeacher ? null : 'Customize profile photo',
-                  onAvatarTap: isTeacher
+                  avatarTooltip: widget.isTeacher
+                      ? null
+                      : 'Customize profile photo',
+                  onAvatarTap: widget.isTeacher
                       ? null
                       : () async {
                           final result = await showStudentAvatarActionSheet(
                             context,
-                            ref,
                             hasCustomAvatar:
                                 user?.avatarUrl?.trim().isNotEmpty ?? false,
                           );
@@ -339,14 +387,17 @@ class ProfileScreen extends ConsumerWidget {
               ),
               const SizedBox(height: SaicSpacing.lg),
 
-              // Academic / Faculty Profile Info (from verified APIs only; zero College ID URLs)
               SaicSectionHeader(title: l10n.academicDetailsTitle),
               const SizedBox(height: SaicSpacing.xs),
-              if (isTeacher)
-                ref
-                    .watch(teacherAssignmentsProvider)
-                    .when(
-                      data: (data) => SaicSurfaceCard(
+              if (widget.isTeacher)
+                BlocBuilder<
+                  AsyncDataCubit<TeacherAssignmentsResponseDto>,
+                  AsyncDataState<TeacherAssignmentsResponseDto>
+                >(
+                  bloc: _teacherAssignmentsCubit,
+                  builder: (context, state) => switch (state) {
+                    AsyncSuccess<TeacherAssignmentsResponseDto>(:final data) =>
+                      SaicSurfaceCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -367,19 +418,28 @@ class ProfileScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      loading: () => const SaicLoadingView(),
-                      error: (err, _) => SaicErrorState(
-                        message: err.toString(),
+                    AsyncFailure<TeacherAssignmentsResponseDto>(
+                      :final message,
+                    ) =>
+                      SaicErrorState(
+                        message: message,
                         retryLabel: l10n.retryButton,
-                        onRetry: () =>
-                            ref.invalidate(teacherAssignmentsProvider),
+                        onRetry: () => _teacherAssignmentsCubit?.load(),
                       ),
-                    )
+                    _ => const SaicLoadingView(),
+                  },
+                )
               else ...[
-                ref
-                    .watch(studentOverviewProvider)
-                    .when(
-                      data: (overview) => SaicSurfaceCard(
+                BlocBuilder<
+                  AsyncDataCubit<StudentAcademicOverviewDto>,
+                  AsyncDataState<StudentAcademicOverviewDto>
+                >(
+                  bloc: _studentOverviewCubit,
+                  builder: (context, state) => switch (state) {
+                    AsyncSuccess<StudentAcademicOverviewDto>(
+                      data: final overview,
+                    ) =>
+                      SaicSurfaceCard(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -418,23 +478,25 @@ class ProfileScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      loading: () => const SaicLoadingView(),
-                      error: (err, _) => SaicErrorState(
-                        message: err.toString(),
+                    AsyncFailure<StudentAcademicOverviewDto>(:final message) =>
+                      SaicErrorState(
+                        message: message,
                         retryLabel: l10n.retryButton,
-                        onRetry: () => ref.invalidate(studentOverviewProvider),
+                        onRetry: () => _studentOverviewCubit?.load(),
                       ),
-                    ),
+                    _ => const SaicLoadingView(),
+                  },
+                ),
                 const SizedBox(height: SaicSpacing.xs),
                 Text(
                   l10n.privacyIdNotice,
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: scheme.onSurfaceVariant),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ],
               const SizedBox(height: SaicSpacing.lg),
 
-              // Account Settings: Language & Theme
               SaicSectionHeader(title: l10n.accountSettingsTitle),
               const SizedBox(height: SaicSpacing.xs),
               SaicSurfaceCard(
@@ -443,8 +505,9 @@ class ProfileScreen extends ConsumerWidget {
                   children: [
                     Text(
                       l10n.languagePreferenceLabel,
-                      style: Theme.of(context).textTheme.labelLarge
-                          ?.copyWith(fontWeight: FontWeight.w600),
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: SaicSpacing.xs),
                     Wrap(
@@ -453,15 +516,15 @@ class ProfileScreen extends ConsumerWidget {
                         ChoiceChip(
                           label: Text(l10n.languageEnglish),
                           selected: currentLocale.languageCode == 'en',
-                          onSelected: (_) => ref
-                              .read(localeControllerProvider.notifier)
+                          onSelected: (_) => context
+                              .read<LocaleCubit>()
                               .setLocale(const Locale('en')),
                         ),
                         ChoiceChip(
                           label: Text(l10n.languageBangla),
                           selected: currentLocale.languageCode == 'bn',
-                          onSelected: (_) => ref
-                              .read(localeControllerProvider.notifier)
+                          onSelected: (_) => context
+                              .read<LocaleCubit>()
                               .setLocale(const Locale('bn')),
                         ),
                       ],
@@ -469,8 +532,9 @@ class ProfileScreen extends ConsumerWidget {
                     const Divider(height: SaicSpacing.lg),
                     Text(
                       l10n.themePreferenceLabel,
-                      style: Theme.of(context).textTheme.labelLarge
-                          ?.copyWith(fontWeight: FontWeight.w600),
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: SaicSpacing.xs),
                     Wrap(
@@ -485,8 +549,8 @@ class ProfileScreen extends ConsumerWidget {
                           ChoiceChip(
                             label: Text(option.$2),
                             selected: currentTheme == option.$1,
-                            onSelected: (_) => ref
-                                .read(themeControllerProvider.notifier)
+                            onSelected: (_) => context
+                                .read<ThemeCubit>()
                                 .setThemeMode(option.$1),
                           ),
                       ],
@@ -507,31 +571,30 @@ class ProfileScreen extends ConsumerWidget {
                 children: [
                   OutlinedButton.icon(
                     onPressed: () => context.push(
-                      isTeacher ? '/teacher/id-card' : '/student/id-card',
+                      widget.isTeacher ? '/teacher/id-card' : '/student/id-card',
                     ),
                     icon: const Icon(Icons.credit_card_outlined, size: 18),
                     label: const Text('Digital ID Card & Edit Info'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: () => _openEditPhoneDialog(context, ref, l10n),
+                    onPressed: () => _openEditPhoneDialog(context, l10n),
                     icon: const Icon(Icons.phone_outlined, size: 18),
                     label: Text(l10n.editPhoneButton),
                   ),
-                  if (!isTeacher)
+                  if (!widget.isTeacher)
                     OutlinedButton.icon(
-                      onPressed: () => _openSetBoardRollDialog(context, ref),
+                      onPressed: () => _openSetBoardRollDialog(context),
                       icon: const Icon(Icons.badge_outlined, size: 18),
                       label: const Text('Set Board Roll'),
                     ),
                   OutlinedButton.icon(
-                    onPressed: () =>
-                        _openChangePasswordDialog(context, ref, l10n),
+                    onPressed: () => _openChangePasswordDialog(context, l10n),
                     icon: const Icon(Icons.lock_outline, size: 18),
                     label: Text(l10n.changePasswordButton),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => context.push(
-                      isTeacher ? '/teacher/security' : '/student/security',
+                      widget.isTeacher ? '/teacher/security' : '/student/security',
                     ),
                     icon: const Icon(Icons.shield_outlined, size: 18),
                     label: const Text('Security & Verify Email'),
@@ -541,7 +604,7 @@ class ProfileScreen extends ConsumerWidget {
               const SizedBox(height: SaicSpacing.md),
 
               OutlinedButton.icon(
-                onPressed: () => _confirmLogout(context, ref, l10n),
+                onPressed: () => _confirmLogout(context, l10n),
                 icon: const Icon(Icons.logout),
                 label: Text(l10n.signOutButton),
               ),
@@ -564,13 +627,15 @@ class _KeyValueRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final labelText = Text(
       label,
-      style: Theme.of(context).textTheme.bodySmall
-          ?.copyWith(color: scheme.onSurfaceVariant),
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: scheme.onSurfaceVariant,
+      ),
     );
     final valueText = Text(
       value,
-      style: Theme.of(context).textTheme.bodyMedium
-          ?.copyWith(fontWeight: FontWeight.w600),
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+      ),
     );
     return LayoutBuilder(
       builder: (context, constraints) {

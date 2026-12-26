@@ -149,13 +149,15 @@ class NotificationPreferenceDto {
   NotificationPreferenceDto copyWith({
     bool? inAppEnabled,
     bool? pushEnabled,
+    bool? emailEnabled,
+    bool? smsEnabled,
   }) {
     return NotificationPreferenceDto(
       category: category,
       inAppEnabled: inAppEnabled ?? this.inAppEnabled,
       pushEnabled: pushEnabled ?? this.pushEnabled,
-      emailEnabled: emailEnabled,
-      smsEnabled: smsEnabled,
+      emailEnabled: emailEnabled ?? this.emailEnabled,
+      smsEnabled: smsEnabled ?? this.smsEnabled,
     );
   }
 }
@@ -178,6 +180,11 @@ bool isAllowedNotificationRoute(String? route, {required bool isTeacher}) {
     '/student/notices',
     '/student/notifications',
     '/student/profile',
+    '/student/messages',
+    '/student/fees',
+    '/student/library',
+    '/student/transport',
+    '/student/requests',
   };
   const teacherRoutes = <String>{
     '/teacher',

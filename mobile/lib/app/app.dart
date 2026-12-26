@@ -1,146 +1,128 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../core/localization/locale_controller.dart';
+import '../core/config/app_config.dart';
+import '../core/localization/locale_cubit.dart';
 import '../core/motion/saic_vector_scene.dart';
-import '../core/network/dio_client.dart';
-import '../core/security/app_security_service.dart';
 import '../core/widgets/saic_app_bar.dart';
-import '../features/authentication/application/auth_controller.dart';
-import '../features/notifications/application/notifications_controller.dart';
+import '../features/authentication/application/auth_bloc.dart';
+import '../features/notifications/application/notifications_bloc.dart';
 import '../features/notifications/application/push_notification_service.dart';
 import '../l10n/app_localizations.dart';
+import 'app_gate_cubit.dart';
 import 'router/app_router.dart';
 import 'theme/saic_theme.dart';
 import 'theme/saic_tokens.dart';
-import 'theme/theme_controller.dart';
+import 'theme/theme_cubit.dart';
 
-class SaicCampusApp extends ConsumerWidget {
+class SaicCampusApp extends StatefulWidget {
   const SaicCampusApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final router = ref.watch(appRouterProvider);
-    final locale = ref.watch(localeControllerProvider);
-    final themeMode = ref.watch(themeControllerProvider);
+  State<SaicCampusApp> createState() => _SaicCampusAppState();
+}
 
-    ref.listen<AuthState>(authControllerProvider, (prev, next) {
-      final user = next.user;
-      if (next.status == AuthSessionStatus.authenticated &&
-          user != null &&
-          user.isVerified &&
-          prev?.user?.id != user.id) {
-        ref
-            .read(pushNotificationServiceProvider)
-            .initializeAndSync(
-              isTeacher: user.isTeacher,
-              onUnreadChanged: () {
-                ref.invalidate(unreadNotificationCountProvider);
-                ref.invalidate(notificationsListProvider);
-              },
-              onNavigate: (route) => router.push(route),
-            );
-      }
-    });
+class _SaicCampusAppState extends State<SaicCampusApp> {
+  late final GoRouter _router;
+  String? _lastSyncedPushUserId;
 
-    return MaterialApp.router(
-      onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
-      debugShowCheckedModeBanner: false,
-      theme: SaicTheme.light(),
-      darkTheme: SaicTheme.dark(),
-      themeMode: themeMode,
-      locale: locale,
-      supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-        AppLocalizations.delegate,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      routerConfig: router,
-      builder: (context, child) {
-        final isDark = Theme.of(context).brightness == Brightness.dark;
-        return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness: Brightness.light,
-            statusBarBrightness: Brightness.dark,
-            systemNavigationBarColor: Colors.transparent,
-            systemNavigationBarIconBrightness: isDark
-                ? Brightness.light
-                : Brightness.dark,
-            systemNavigationBarDividerColor: Colors.transparent,
-            systemNavigationBarContrastEnforced: false,
-          ),
-          child: NotificationListener<ScrollNotification>(
-            onNotification: SaicScrollMotion.handle,
-            child: _SecurityGateOverlay(
-              child: child ?? const SizedBox.shrink(),
+  @override
+  void initState() {
+    super.initState();
+    _router = createAppRouter(context.read<AuthBloc>());
+  }
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
+
+  void _handleAuthChanged(BuildContext context, AuthState next) {
+    final user = next.user;
+    if (next.status == AuthSessionStatus.unauthenticated || user == null) {
+      _lastSyncedPushUserId = null;
+      context.read<NotificationsBloc>().add(const NotificationsReset());
+      return;
+    }
+
+    if (next.status == AuthSessionStatus.authenticated &&
+        user.isVerified &&
+        _lastSyncedPushUserId != user.id) {
+      _lastSyncedPushUserId = user.id;
+      final notificationsBloc = context.read<NotificationsBloc>();
+      notificationsBloc.add(const NotificationsUnreadRequested());
+      context.read<PushNotificationService>().initializeAndSync(
+        isTeacher: user.isTeacher,
+        onUnreadChanged: () {
+          notificationsBloc.add(const NotificationsUnreadRequested());
+          notificationsBloc.add(NotificationsListRequested(userId: user.id));
+        },
+        onNavigate: (route) => _router.push(route),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = context.watch<LocaleCubit>().state;
+    final themeMode = context.watch<ThemeCubit>().state;
+
+    return BlocListener<AuthBloc, AuthState>(
+      listener: _handleAuthChanged,
+      child: MaterialApp.router(
+        onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
+        debugShowCheckedModeBanner: false,
+        theme: SaicTheme.light(),
+        darkTheme: SaicTheme.dark(),
+        themeMode: themeMode,
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        routerConfig: _router,
+        builder: (context, child) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness: isDark
+                  ? Brightness.light
+                  : Brightness.dark,
+              statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+              systemNavigationBarColor: Colors.transparent,
+              systemNavigationBarIconBrightness: isDark
+                  ? Brightness.light
+                  : Brightness.dark,
+              systemNavigationBarDividerColor: Colors.transparent,
+              systemNavigationBarContrastEnforced: false,
             ),
-          ),
-        );
-      },
+            child: NotificationListener<ScrollNotification>(
+              onNotification: SaicScrollMotion.handle,
+              child: _SecurityGateOverlay(
+                child: child ?? const SizedBox.shrink(),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
 
-class MaintenanceStatus {
-  const MaintenanceStatus({
-    required this.enabled,
-    required this.message,
-    this.title = 'Scheduled Maintenance',
-    this.eta = '',
-    this.animation = 'orbit',
-    this.media = '',
-    this.mediaType = '',
-  });
-
-  final bool enabled;
-  final String message;
-  final String title;
-  final String eta;
-  final String animation;
-  final String media;
-  final String mediaType;
-
-  static const MaintenanceStatus inactive = MaintenanceStatus(
-    enabled: false,
-    message: '',
-  );
-}
-
-final maintenanceStatusProvider = FutureProvider<MaintenanceStatus>((
-  ref,
-) async {
-  try {
-    final dio = ref.read(dioProvider);
-    final res = await dio.get<Map<String, dynamic>>('/settings/public');
-    final data = res.data?['data'] as Map<String, dynamic>?;
-    if (data != null && data['maintenanceMode'] == true) {
-      return MaintenanceStatus(
-        enabled: true,
-        message: (data['maintenanceMessage'] as String?) ?? 'SAIC CAMPUS is undergoing scheduled maintenance. Please check back shortly.',
-        title: (data['maintenanceTitle'] as String?) ?? 'Scheduled Maintenance',
-        eta: (data['maintenanceEta'] as String?) ?? '',
-        animation: (data['maintenanceAnimation'] as String?) ?? 'orbit',
-        media: (data['maintenanceMedia'] as String?) ?? '',
-        mediaType: (data['maintenanceMediaType'] as String?) ?? '',
-      );
-    }
-  } catch (_) {
-    // Non-blocking: if offline or unreachable, keep app usable with cached data.
-  }
-  return MaintenanceStatus.inactive;
-}, retry: (retryCount, error) => null);
-
-class _SecurityGateOverlay extends ConsumerWidget {
+class _SecurityGateOverlay extends StatelessWidget {
   const _SecurityGateOverlay({required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final report = ref.watch(appSecurityReportProvider).asData?.value;
-    if (report != null && report.hasCriticalThreat) {
+  Widget build(BuildContext context) {
+    final gate = context.watch<AppGateCubit>().state;
+    if (gate.securityReport.hasCriticalThreat) {
       return Scaffold(
         body: SafeArea(
           child: Center(
@@ -158,8 +140,9 @@ class _SecurityGateOverlay extends ConsumerWidget {
                   Text(
                     'Security Integrity Check Failed',
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -176,10 +159,10 @@ class _SecurityGateOverlay extends ConsumerWidget {
       );
     }
 
-    final maintenance = ref.watch(maintenanceStatusProvider).asData?.value;
-    final authUser = ref.watch(authControllerProvider.select((s) => s.user));
+    final maintenance = gate.maintenance;
+    final authUser = context.select((AuthBloc bloc) => bloc.state.user);
     final isAdminBypass = authUser != null && authUser.isAdmin;
-    if (maintenance != null && maintenance.enabled && !isAdminBypass) {
+    if (maintenance.enabled && !isAdminBypass) {
       final scheme = Theme.of(context).colorScheme;
       return Scaffold(
         body: SaicVectorCanopy(
@@ -196,7 +179,9 @@ class _SecurityGateOverlay extends ConsumerWidget {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(18),
                         child: Image.network(
-                          'https://server.mytsbd.top${maintenance.media}',
+                          AppConfig.resolveMediaUri(
+                            maintenance.media,
+                          ).toString(),
                           height: 200,
                           width: double.infinity,
                           fit: BoxFit.cover,
@@ -258,7 +243,7 @@ class _SecurityGateOverlay extends ConsumerWidget {
                         ),
                       ),
                       onPressed: () =>
-                          ref.invalidate(maintenanceStatusProvider),
+                          context.read<AppGateCubit>().refreshMaintenance(),
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text(
                         'Check Again',
@@ -278,7 +263,6 @@ class _SecurityGateOverlay extends ConsumerWidget {
   }
 }
 
-
 /// Built-in maintenance animation: orbit rings, pulse dot, or wave bars.
 class _MaintenanceAnimation extends StatefulWidget {
   const _MaintenanceAnimation({required this.type, required this.color});
@@ -292,24 +276,45 @@ class _MaintenanceAnimation extends StatefulWidget {
 
 class _MaintenanceAnimationState extends State<_MaintenanceAnimation>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1600),
-  )..repeat();
+  AnimationController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.type != 'none') {
+      _controller = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1600),
+      );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ctrl = _controller;
+    if (ctrl == null) return;
+    if (SaicMotion.isReduced(context)) {
+      if (ctrl.isAnimating) ctrl.stop();
+    } else if (!ctrl.isAnimating) {
+      ctrl.repeat();
+    }
+  }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.type == 'none') return const SizedBox.shrink();
+    final ctrl = _controller;
+    if (widget.type == 'none' || ctrl == null) return const SizedBox.shrink();
     return AnimatedBuilder(
-      animation: _controller,
+      animation: ctrl,
       builder: (context, _) {
-        final t = _controller.value;
+        final t = ctrl.value;
         switch (widget.type) {
           case 'pulse':
             final scale = 1 + 0.7 * (t < 0.5 ? t * 2 : (1 - t) * 2);

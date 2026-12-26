@@ -1,21 +1,17 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saic_campus/app/theme/saic_theme.dart';
+import 'package:saic_campus/core/bloc/saic_app_scope.dart';
+import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/motion/saic_route_transitions.dart';
 import 'package:saic_campus/core/motion/saic_vector_scene.dart';
 import 'package:saic_campus/core/widgets/role_shell_scaffold.dart';
 import 'package:saic_campus/core/widgets/saic_app_bar.dart';
-import 'package:saic_campus/features/authentication/application/auth_controller.dart';
 import 'package:saic_campus/features/authentication/presentation/login_screen.dart';
 import 'package:saic_campus/features/authentication/presentation/splash_screen.dart';
 import 'package:saic_campus/l10n/app_localizations.dart';
-
-class _StaticUnauthController extends AuthController {
-  @override
-  AuthState build() => const AuthState.unauthenticated();
-}
 
 void main() {
   setUp(() {
@@ -87,11 +83,14 @@ void main() {
 
       for (final mode in [ThemeMode.light, ThemeMode.dark]) {
         for (final locale in const [Locale('en'), Locale('bn')]) {
+          final db = AppDatabase(NativeDatabase.memory());
+          addTearDown(db.close);
           await tester.pumpWidget(
-            ProviderScope(
-              overrides: [
-                authControllerProvider.overrideWith(_StaticUnauthController.new),
-              ],
+            SaicAppScope(
+              database: db,
+              hydratePreferences: false,
+              autoCheckAppGate: false,
+              autoRestoreAuth: false,
               child: MaterialApp(
                 theme: SaicTheme.light(),
                 darkTheme: SaicTheme.dark(),

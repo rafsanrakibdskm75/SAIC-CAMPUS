@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../storage/secure_token_storage.dart';
 import 'dns_cache.dart';
@@ -21,8 +20,9 @@ class _SingleFlightRefreshCoordinator {
     Dio dio,
     SecureTokenStorage tokenStorage,
     DnsFailoverManager failoverManager,
-    NetworkConfig config,
-  ) async {
+    NetworkConfig config, {
+    void Function()? onTerminalSessionExpired,
+  }) async {
     final existing = _inFlight;
     if (existing != null) {
       return existing.future;
@@ -31,6 +31,8 @@ class _SingleFlightRefreshCoordinator {
     final completer = Completer<bool>();
     _inFlight = completer;
 
+    Dio? refreshDio;
+    var ownsAdapter = false;
     try {
       final refreshToken = await tokenStorage.readRefreshToken();
       if (refreshToken == null || refreshToken.isEmpty) {
@@ -38,7 +40,7 @@ class _SingleFlightRefreshCoordinator {
         return false;
       }
 
-      final refreshDio = Dio(
+      refreshDio = Dio(
         BaseOptions(
           baseUrl: dio.options.baseUrl,
           connectTimeout: config.connectTimeout,
@@ -53,9 +55,14 @@ class _SingleFlightRefreshCoordinator {
 
       // Preserve Smart DNS failover on token refresh requests as well,
       // while keeping custom mock adapters intact during tests.
-      if (dio.httpClientAdapter.runtimeType.toString().contains('IOHttpClientAdapter') ||
-          dio.httpClientAdapter.runtimeType.toString().contains('BrowserHttpClientAdapter')) {
+      if (dio.httpClientAdapter.runtimeType.toString().contains(
+            'IOHttpClientAdapter',
+          ) ||
+          dio.httpClientAdapter.runtimeType.toString().contains(
+            'BrowserHttpClientAdapter',
+          )) {
         platformConfigureDioAdapter(refreshDio, failoverManager, config);
+        ownsAdapter = true;
       } else {
         refreshDio.httpClientAdapter = dio.httpClientAdapter;
       }
@@ -83,13 +90,26 @@ class _SingleFlightRefreshCoordinator {
       }
 
       await tokenStorage.clearTokens();
+      onTerminalSessionExpired?.call();
+      completer.complete(false);
+      return false;
+    } on DioException catch (err) {
+      final status = err.response?.statusCode;
+      // Only wipe tokens on terminal auth rejection (401/403), NEVER on
+      // transient offline / timeout errors.
+      if (status == 401 || status == 403) {
+        await tokenStorage.clearTokens();
+        onTerminalSessionExpired?.call();
+      }
       completer.complete(false);
       return false;
     } catch (_) {
-      await tokenStorage.clearTokens();
       completer.complete(false);
       return false;
     } finally {
+      if (ownsAdapter) {
+        refreshDio?.close(force: false);
+      }
       _inFlight = null;
     }
   }
@@ -164,8 +184,19 @@ class NetworkClient {
               tokenStorage,
               failoverManager,
               config,
+              onTerminalSessionExpired: () {
+                if (!_sessionExpiredController.isClosed) {
+                  _sessionExpiredController.add(null);
+                }
+              },
             );
             if (refreshed) {
+              // Finalized multipart FormData cannot be replayed safely.
+              final data = request.data;
+              if (data is FormData && data.isFinalized) {
+                handler.next(error);
+                return;
+              }
               final newToken = await tokenStorage.readAccessToken();
               if (newToken != null && newToken.isNotEmpty) {
                 request.extra['_saicRetried'] = true;
@@ -203,6 +234,16 @@ class NetworkClient {
   final DnsFailoverManager failoverManager;
   final SecureTokenStorage tokenStorage;
   late final Dio dio;
+  final StreamController<void> _sessionExpiredController =
+      StreamController<void>.broadcast();
+
+  /// Fires whenever token refresh fails with a terminal 401/403 so auth
+  /// state transitions immediately to unauthenticated instead of staying stuck.
+  Stream<void> get onSessionExpired => _sessionExpiredController.stream;
+
+  void dispose() {
+    _sessionExpiredController.close();
+  }
 
   Future<ApiHealthCheckResult> checkHealth() =>
       failoverManager.checkApiHealth(dio);
@@ -236,25 +277,3 @@ DnsFailoverManager createDefaultDnsFailoverManager(NetworkConfig config) {
     connectivityMonitor: connectivityMonitor,
   );
 }
-
-final networkConfigProvider = Provider<NetworkConfig>((ref) {
-  return NetworkConfig.defaults();
-});
-
-final dnsFailoverManagerProvider = Provider<DnsFailoverManager>((ref) {
-  final config = ref.watch(networkConfigProvider);
-  final manager = createDefaultDnsFailoverManager(config);
-  ref.onDispose(manager.dispose);
-  return manager;
-});
-
-final networkClientProvider = Provider<NetworkClient>((ref) {
-  final config = ref.watch(networkConfigProvider);
-  final failoverManager = ref.watch(dnsFailoverManagerProvider);
-  final tokenStorage = ref.watch(secureTokenStorageProvider);
-  return NetworkClient(
-    config: config,
-    failoverManager: failoverManager,
-    tokenStorage: tokenStorage,
-  );
-});

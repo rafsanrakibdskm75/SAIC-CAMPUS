@@ -1,29 +1,27 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../l10n/app_localizations.dart';
-import '../../authentication/application/auth_controller.dart';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
+import '../../../app/theme/saic_tokens.dart';
 import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_form_section.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../authentication/application/auth_bloc.dart';
 import 'auth_form_widgets.dart';
-import '../../../app/theme/saic_tokens.dart';
 
 /// Shown to a teacher whose account is not yet VERIFIED — for example, a
 /// teacher whose invitation link has not been accepted yet (INCOMPLETE status).
 ///
 /// This screen does NOT call GET /verification/status, which is a student-only
 /// endpoint that returns 404 for accounts without a student profile.
-class TeacherPendingScreen extends ConsumerWidget {
+class TeacherPendingScreen extends StatelessWidget {
   const TeacherPendingScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final authState = ref.watch(authControllerProvider);
+    final authState = context.watch<AuthBloc>().state;
 
     return Scaffold(
       appBar: SaicPageAppBar(
@@ -31,7 +29,7 @@ class TeacherPendingScreen extends ConsumerWidget {
         actions: [
           TextButton(
             style: TextButton.styleFrom(foregroundColor: Colors.white),
-            onPressed: () => ref.read(authControllerProvider.notifier).logout(),
+            onPressed: () => context.read<AuthBloc>().logout(),
             child: Text(l10n.signOutButton),
           ),
         ],
@@ -56,8 +54,9 @@ class TeacherPendingScreen extends ConsumerWidget {
                   const SizedBox(height: 18),
                   Text(
                     l10n.teacherPendingTitle,
-                    style: Theme.of(context).textTheme.headlineSmall
-                        ?.copyWith(fontWeight: FontWeight.w800),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 10),
@@ -82,6 +81,16 @@ class TeacherPendingScreen extends ConsumerWidget {
                       tone: SaicTone.danger,
                     ),
                   ],
+                  const SizedBox(height: 18),
+                  OutlinedButton.icon(
+                    onPressed: authState.isBusy
+                        ? null
+                        : () => context
+                              .read<AuthBloc>()
+                              .refreshVerificationStatus(),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(l10n.refreshStatusButton),
+                  ),
                 ],
               ),
             ),

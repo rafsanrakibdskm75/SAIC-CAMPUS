@@ -323,11 +323,20 @@ HTML;
             [['Priority', $priority]],
             'Sign in to SAIC CAMPUS to view attachments and full notice details.'
         );
-        self::safeSend([
-            'to' => $to,
+        // Privacy protection: broadcast notices use BCC so recipients never
+        // see other students' or teachers' personal email addresses.
+        $recipients = is_array($to) ? $to : [$to];
+        $opts = [
             'subject' => "SAIC CAMPUS Notice ({$priority}): {$title}",
             'body' => $html,
             'messageType' => 'html',
-        ]);
+        ];
+        if (count($recipients) > 1) {
+            $opts['to'] = [];
+            $opts['bcc'] = implode(',', $recipients);
+        } else {
+            $opts['to'] = $recipients;
+        }
+        self::safeSend($opts);
     }
 }

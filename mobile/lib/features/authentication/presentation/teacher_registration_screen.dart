@@ -1,9 +1,10 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/network/api_error_helper.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/widgets/password_strength_indicator.dart';
@@ -15,16 +16,15 @@ import '../../../core/widgets/saic_form_section.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 
-class TeacherRegistrationScreen extends ConsumerStatefulWidget {
+class TeacherRegistrationScreen extends StatefulWidget {
   const TeacherRegistrationScreen({super.key});
 
   @override
-  ConsumerState<TeacherRegistrationScreen> createState() =>
+  State<TeacherRegistrationScreen> createState() =>
       _TeacherRegistrationScreenState();
 }
 
-class _TeacherRegistrationScreenState
-    extends ConsumerState<TeacherRegistrationScreen> {
+class _TeacherRegistrationScreenState extends State<TeacherRegistrationScreen> {
   final _fullNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -68,8 +68,8 @@ class _TeacherRegistrationScreenState
 
   Future<void> _loadCatalog() async {
     try {
-      final catalog = await ref
-          .read(authRepositoryProvider)
+      final catalog = await context
+          .read<AuthRepository>()
           .fetchAcademicCatalog();
       if (!mounted) return;
       setState(() {
@@ -79,7 +79,12 @@ class _TeacherRegistrationScreenState
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      setState(
+        () => _error = SaicApiError.message(
+          e,
+          fallback: 'Unable to load academic catalog.',
+        ),
+      );
     }
   }
 
@@ -100,7 +105,7 @@ class _TeacherRegistrationScreenState
     });
 
     try {
-      final dio = ref.read(dioProvider);
+      final dio = context.read<Dio>();
       final res = await dio.post<Map<String, dynamic>>(
         '/auth/register/teacher',
         data: <String, dynamic>{
@@ -119,14 +124,17 @@ class _TeacherRegistrationScreenState
       final data = res.data?['data'] as Map<String, dynamic>? ?? const {};
       setState(() {
         _assignedTeacherId = (data['employeeCode'] as String?) ?? 'Assigned';
-        _submitting = false;
       });
     } on DioException catch (err) {
       if (!mounted) return;
-      setState(() {
-        _error = classifyDioException(err).message;
-        _submitting = false;
-      });
+      setState(() => _error = classifyDioException(err).message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(
+        () => _error = 'Teacher registration failed. Please try again.',
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 

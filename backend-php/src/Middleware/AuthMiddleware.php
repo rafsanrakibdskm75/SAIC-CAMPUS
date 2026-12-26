@@ -57,7 +57,7 @@ final class AuthMiddleware
             Response::setHeader(
                 'Set-Cookie',
                 self::WEB_REFRESH_COOKIE . '=' . rawurlencode($refreshToken)
-                    . "; Path=/api/v1/auth; HttpOnly; SameSite=Lax; Max-Age={$maxAge}{$secure}",
+                    . "; Path=/; HttpOnly; SameSite=Lax; Max-Age={$maxAge}{$secure}",
                 false
             );
         }
@@ -79,6 +79,8 @@ final class AuthMiddleware
     {
         $secure = Env::isProd() ? '; Secure' : '';
         Response::setHeader('Set-Cookie', self::WEB_SESSION_COOKIE . "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{$secure}", false);
+        Response::setHeader('Set-Cookie', self::WEB_REFRESH_COOKIE . "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{$secure}", false);
+        // Also clear legacy scoped refresh cookie if still present in browser
         Response::setHeader('Set-Cookie', self::WEB_REFRESH_COOKIE . "=; Path=/api/v1/auth; HttpOnly; SameSite=Lax; Max-Age=0{$secure}", false);
         Response::setHeader('Set-Cookie', self::CSRF_COOKIE . "=; Path=/; SameSite=Lax; Max-Age=0{$secure}", false);
     }
@@ -128,26 +130,34 @@ final class AuthMiddleware
      */
     public static function rotateRefreshSession(string $rawRefresh, Request $req): ?array
     {
-        if (trim($rawRefresh) === '') {
+        $trimmed = trim($rawRefresh);
+        if ($trimmed === '') {
             return null;
         }
-        $session = Db::queryOne('SELECT * FROM refresh_sessions WHERE token_hash = ?', [hash('sha256', trim($rawRefresh))]);
-        if (!$session) {
+        $hash = hash('sha256', $trimmed);
+        $result = Db::withTransaction(static function () use ($hash, $req): ?array {
+            $session = Db::queryOne('SELECT * FROM refresh_sessions WHERE token_hash = ? FOR UPDATE', [$hash]);
+            if (!$session) {
+                return null;
+            }
+            $expired = strtotime((string) $session['expires_at'] . ' UTC') < time();
+            if (!empty($session['revoked_at']) || $expired) {
+                Db::execute('UPDATE refresh_sessions SET revoked_at = NOW(3) WHERE family_id = ? AND revoked_at IS NULL', [$session['family_id']]);
+                return null;
+            }
+            $user = Db::queryOne('SELECT id, token_version, is_active, account_status FROM users WHERE id = ?', [$session['user_id']]);
+            if (!$user || empty($user['is_active']) || $user['account_status'] === 'SUSPENDED' || $user['account_status'] === 'DEACTIVATED') {
+                return null;
+            }
+            Db::execute('UPDATE refresh_sessions SET revoked_at = NOW(3) WHERE id = ?', [$session['id']]);
+            $tokens = self::issueTokenPair($user, $req, (string) $session['family_id']);
+            return ['tokens' => $tokens, 'user' => $user];
+        });
+        if ($result === null) {
             return null;
         }
-        $expired = strtotime((string) $session['expires_at'] . ' UTC') < time();
-        if (!empty($session['revoked_at']) || $expired) {
-            Db::execute('UPDATE refresh_sessions SET revoked_at = NOW(3) WHERE family_id = ? AND revoked_at IS NULL', [$session['family_id']]);
-            return null;
-        }
-        $user = Db::queryOne('SELECT id, token_version, is_active, account_status FROM users WHERE id = ?', [$session['user_id']]);
-        if (!$user || empty($user['is_active']) || $user['account_status'] === 'SUSPENDED' || $user['account_status'] === 'DEACTIVATED') {
-            return null;
-        }
-        Db::execute('UPDATE refresh_sessions SET revoked_at = NOW(3) WHERE id = ?', [$session['id']]);
-        $tokens = self::issueTokenPair($user, $req, (string) $session['family_id']);
-        self::setWebSessionCookie($tokens['accessToken'], $tokens['refreshToken']);
-        return ['tokens' => $tokens, 'user' => $user];
+        self::setWebSessionCookie($result['tokens']['accessToken'], $result['tokens']['refreshToken']);
+        return $result;
     }
 
     /** Silent web refresh for page gates when the access cookie expired. */

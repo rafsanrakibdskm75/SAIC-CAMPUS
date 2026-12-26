@@ -1,37 +1,56 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/bloc/async_data_cubit.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/permissions/app_role.dart';
+import '../../../core/widgets/role_shell_scaffold.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_entrance.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
-import '../../authentication/application/auth_controller.dart';
-import '../../blueprint/presentation/teacher_blueprint_screens.dart';
+import '../../authentication/application/auth_bloc.dart';
 import '../../authentication/data/auth_repository.dart';
-import '../../notifications/application/notifications_controller.dart';
-import '../../routine/presentation/routine_screen.dart';
+import '../../blueprint/presentation/teacher_blueprint_screens.dart';
+import '../../notifications/application/notifications_bloc.dart';
 
-final teacherAssignmentsProvider =
-    FutureProvider<TeacherAssignmentsResponseDto>((ref) async {
-      // Watch user id so account switches reload assignments cleanly.
-      ref.watch(authControllerProvider.select((state) => state.user?.id));
-      return ref.read(authRepositoryProvider).fetchTeacherAssignments();
-    }, retry: (retryCount, error) => null);
-
-final teacherNoticesProvider = FutureProvider<List<NoticeDto>>((ref) async {
-  ref.watch(authControllerProvider.select((s) => s.user?.id));
-  return ref.read(academicModulesRepositoryProvider).fetchTeacherNotices();
-}, retry: (retryCount, error) => null);
-
-class TeacherHomeScreen extends ConsumerWidget {
+class TeacherHomeScreen extends StatefulWidget {
   const TeacherHomeScreen({super.key});
+
+  @override
+  State<TeacherHomeScreen> createState() => _TeacherHomeScreenState();
+}
+
+class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
+  late final AsyncDataCubit<TeacherAssignmentsResponseDto> _assignmentsCubit;
+  late final AsyncDataCubit<List<RoutineEntryDto>> _routineCubit;
+
+  @override
+  void initState() {
+    super.initState();
+    final authRepo = context.read<AuthRepository>();
+    final modulesRepo = context.read<AcademicModulesRepository>();
+    _assignmentsCubit = AsyncDataCubit(
+      authRepo.fetchTeacherAssignments,
+      fallbackErrorMessage: 'Unable to load assigned classes.',
+    );
+    _routineCubit = AsyncDataCubit(
+      modulesRepo.fetchTeacherRoutine,
+      fallbackErrorMessage: 'Unable to load teaching schedule.',
+    );
+  }
+
+  @override
+  void dispose() {
+    _assignmentsCubit.close();
+    _routineCubit.close();
+    super.dispose();
+  }
 
   String _greeting(AppLocalizations l10n) {
     final hour = DateTime.now().hour;
@@ -41,12 +60,12 @@ class TeacherHomeScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final authState = ref.watch(authControllerProvider);
-    final assignmentsAsync = ref.watch(teacherAssignmentsProvider);
-    final routineAsync = ref.watch(teacherRoutineProvider);
-    final unreadCount = ref.watch(unreadNotificationCountProvider).value ?? 0;
+    final user = context.select((AuthBloc bloc) => bloc.state.user);
+    final unreadCount = context.select(
+      (NotificationsBloc bloc) => bloc.state.unreadCount,
+    );
     final scheme = Theme.of(context).colorScheme;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final horizontalPadding = screenWidth > 1152
@@ -54,9 +73,10 @@ class TeacherHomeScreen extends ConsumerWidget {
         : screenWidth >= 760
         ? SaicSpacing.xl
         : SaicSpacing.md;
+    final dockClearance =
+        RoleShellScope.maybeOf(context)?.bottomDockClearance ?? 0;
     final canGradeExams =
-        authState.user?.permissions.contains(AppPermissions.assignmentGrade) ??
-        false;
+        user?.permissions.contains(AppPermissions.assignmentGrade) ?? false;
 
     return Scaffold(
       body: NestedScrollView(
@@ -64,7 +84,7 @@ class TeacherHomeScreen extends ConsumerWidget {
           SaicPortalSliverAppBar(
             title: l10n.teacherHomeTitle,
             tagline: l10n.teacherPortalTagline,
-            fullName: authState.user?.fullName,
+            fullName: user?.fullName,
             unreadNotificationsCount: unreadCount,
             onNotificationsPressed: () =>
                 context.push('/teacher/notifications'),
@@ -75,89 +95,112 @@ class TeacherHomeScreen extends ConsumerWidget {
           child: SafeArea(
             top: false,
             child: RefreshIndicator(
-              onRefresh: () async {
-                ref.invalidate(teacherAssignmentsProvider);
-                ref.invalidate(teacherRoutineProvider);
-                ref.invalidate(teacherNoticesProvider);
-                await ref.read(teacherAssignmentsProvider.future);
-              },
+              onRefresh: () => Future.wait([
+                _assignmentsCubit.refresh(),
+                _routineCubit.refresh(),
+              ]),
               child: ListView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: horizontalPadding,
-                  vertical: SaicSpacing.md,
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  SaicSpacing.md,
+                  horizontalPadding,
+                  SaicSpacing.lg + dockClearance,
                 ),
                 children: [
-                  SaicEntrance(
-                    index: 0,
-                    child: assignmentsAsync.when(
-                      data: (data) => SaicHeroIdentityCard(
-                        greeting: '${_greeting(l10n)},',
-                        fullName: authState.user?.fullName ?? '',
-                        badgeLabel: l10n.verifiedFacultyBadge,
-                        leftIcon: Icons.workspace_premium_outlined,
-                        leftValue: data.designation.isNotEmpty
-                            ? data.designation
-                            : l10n.teacherHomeTitle,
-                        rightIcon: Icons.account_balance_outlined,
-                        rightTitle: data.departmentName,
-                        onAvatarTap: () => context.go('/teacher/profile'),
-                      ),
-                      loading: () => SaicHeroIdentityCard(
-                        greeting: '${_greeting(l10n)},',
-                        fullName: authState.user?.fullName ?? '',
-                        badgeLabel: l10n.verifiedFacultyBadge,
-                        footerWidget: const LinearProgressIndicator(),
-                      ),
-                      error: (err, st) => SaicHeroIdentityCard(
-                        greeting: '${_greeting(l10n)},',
-                        fullName: authState.user?.fullName ?? '',
-                        badgeLabel: l10n.verifiedFacultyBadge,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: SaicSpacing.lg),
-
-                  assignmentsAsync.when(
-                    data: (data) {
-                      final distinctSectionCount = data.assignments
-                          .map((a) => a.sectionId)
-                          .toSet()
-                          .length;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SaicSectionHeader(
-                            title: l10n.todayTeachingScheduleTitle,
-                            actionLabel: l10n.viewAllLabel,
-                            pillAction: true,
-                            onAction: () => context.go('/teacher/routine'),
-                          ),
-                          const SizedBox(height: SaicSpacing.sm),
-                          routineAsync.when(
-                            data: (routineResult) {
-                              final today = const [
-                                'MONDAY',
-                                'TUESDAY',
-                                'WEDNESDAY',
-                                'THURSDAY',
-                                'FRIDAY',
-                                'SATURDAY',
-                                'SUNDAY',
-                              ][DateTime.now().weekday - 1];
-                              final entries =
-                                  routineResult.data
-                                      .where(
-                                        (e) => e.weekday.toUpperCase() == today,
-                                      )
-                                      .toList()
-                                    ..sort(
-                                      (a, b) =>
-                                          a.startTime.compareTo(b.startTime),
-                                    );
-                              if (entries.isEmpty) {
-                                return SaicSurfaceCard(
-                                  onTap: () => context.go('/teacher/routine'),
-                                  child: Row(
+                  BlocBuilder<
+                    AsyncDataCubit<TeacherAssignmentsResponseDto>,
+                    AsyncDataState<TeacherAssignmentsResponseDto>
+                  >(
+                    bloc: _assignmentsCubit,
+                    builder: (context, assignState) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SaicEntrance(
+                          index: 0,
+                          child: switch (assignState) {
+                            AsyncSuccess<TeacherAssignmentsResponseDto>(
+                              :final data,
+                            ) => SaicHeroIdentityCard(
+                              greeting: '${_greeting(l10n)},',
+                              fullName: user?.fullName ?? '',
+                              badgeLabel: l10n.verifiedFacultyBadge,
+                              leftIcon: Icons.workspace_premium_outlined,
+                              leftValue: data.designation.isNotEmpty
+                                  ? data.designation
+                                  : l10n.teacherHomeTitle,
+                              rightIcon: Icons.account_balance_outlined,
+                              rightTitle: data.departmentName,
+                              onAvatarTap: () => context.go('/teacher/profile'),
+                            ),
+                            AsyncFailure<TeacherAssignmentsResponseDto>() =>
+                              SaicHeroIdentityCard(
+                                greeting: '${_greeting(l10n)},',
+                                fullName: user?.fullName ?? '',
+                                badgeLabel: l10n.verifiedFacultyBadge,
+                              ),
+                            _ => SaicHeroIdentityCard(
+                              greeting: '${_greeting(l10n)},',
+                              fullName: user?.fullName ?? '',
+                              badgeLabel: l10n.verifiedFacultyBadge,
+                              footerWidget: const LinearProgressIndicator(),
+                            ),
+                          },
+                        ),
+                        const SizedBox(height: SaicSpacing.lg),
+                        switch (assignState) {
+                          AsyncSuccess<TeacherAssignmentsResponseDto>(
+                            :final data,
+                          ) => () {
+                            final distinctSectionCount = data.assignments
+                                .map((a) => a.sectionId)
+                                .toSet()
+                                .length;
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SaicSectionHeader(
+                                  title: l10n.todayTeachingScheduleTitle,
+                                  actionLabel: l10n.viewAllLabel,
+                                  pillAction: true,
+                                  onAction: () =>
+                                      context.go('/teacher/routine'),
+                                ),
+                                const SizedBox(height: SaicSpacing.sm),
+                                BlocBuilder<
+                                  AsyncDataCubit<List<RoutineEntryDto>>,
+                                  AsyncDataState<List<RoutineEntryDto>>
+                                >(
+                                  bloc: _routineCubit,
+                                  builder: (context, rState) => switch (rState) {
+                                    AsyncSuccess<List<RoutineEntryDto>>(
+                                      data: final routineList,
+                                    ) => () {
+                                      final today = const [
+                                        'MONDAY',
+                                        'TUESDAY',
+                                        'WEDNESDAY',
+                                        'THURSDAY',
+                                        'FRIDAY',
+                                        'SATURDAY',
+                                        'SUNDAY',
+                                      ][DateTime.now().weekday - 1];
+                                      final entries = routineList
+                                          .where(
+                                            (e) =>
+                                                e.weekday.toUpperCase() ==
+                                                today,
+                                          )
+                                          .toList()
+                                        ..sort(
+                                          (a, b) => a.startTime.compareTo(
+                                            b.startTime,
+                                          ),
+                                        );
+                                      if (entries.isEmpty) {
+                                        return SaicSurfaceCard(
+                                          onTap: () =>
+                                              context.go('/teacher/routine'),
+                                          child: Row(
                                     children: [
                                       const SaicIconBadge(
                                         icon: Icons.event_note_outlined,
@@ -221,14 +264,16 @@ class TeacherHomeScreen extends ConsumerWidget {
                                   ),
                                 ],
                               );
-                            },
-                            loading: () => const LinearProgressIndicator(),
-                            error: (err, _) => SaicErrorState(
-                              message: err.toString(),
+                            }(),
+                            AsyncFailure<List<RoutineEntryDto>>(
+                              :final message,
+                            ) => SaicErrorState(
+                              message: message,
                               retryLabel: l10n.retryButton,
-                              onRetry: () =>
-                                  ref.invalidate(teacherRoutineProvider),
+                              onRetry: _routineCubit.load,
                             ),
+                            _ => const LinearProgressIndicator(),
+                          },
                           ),
                           const SizedBox(height: SaicSpacing.lg),
                           SaicEntrance(
@@ -266,7 +311,7 @@ class TeacherHomeScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: SaicSpacing.xs),
                           ],
-                          if (authState.user?.permissions.contains(
+                          if (user?.permissions.contains(
                                 'resource.manage',
                               ) ??
                               false) ...[
@@ -277,11 +322,11 @@ class TeacherHomeScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: SaicSpacing.xs),
                           ],
-                          if ((authState.user?.permissions.contains(
+                          if ((user?.permissions.contains(
                                     'assignment.create',
                                   ) ??
                                   false) ||
-                              (authState.user?.permissions.contains(
+                              (user?.permissions.contains(
                                     'assignment.grade',
                                   ) ??
                                   false)) ...[
@@ -374,12 +419,17 @@ class TeacherHomeScreen extends ConsumerWidget {
                             ),
                         ],
                       );
-                    },
-                    loading: () => const SaicLoadingView(),
-                    error: (err, _) => SaicErrorState(
-                      message: err.toString(),
+                    }(),
+                    AsyncFailure<TeacherAssignmentsResponseDto>(
+                      :final message,
+                    ) => SaicErrorState(
+                      message: message,
                       retryLabel: l10n.retryButton,
-                      onRetry: () => ref.invalidate(teacherAssignmentsProvider),
+                      onRetry: _assignmentsCubit.load,
+                    ),
+                    _ => const SaicLoadingView(),
+                  },
+                      ],
                     ),
                   ),
                   const SizedBox(height: SaicSpacing.lg),

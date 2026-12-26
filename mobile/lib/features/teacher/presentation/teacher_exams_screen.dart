@@ -1,37 +1,54 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/bloc/async_data_cubit.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
+import '../../../core/network/api_error_helper.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_form_section.dart';
-import '../../authentication/data/auth_repository.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
-import '../../authentication/application/auth_controller.dart';
-import '../../../core/widgets/saic_app_bar.dart';
+import '../../authentication/data/auth_repository.dart';
 
-final teacherExamsProvider = FutureProvider<List<Map<String, dynamic>>>((
-  ref,
-) async {
-  ref.watch(authControllerProvider.select((s) => s.user?.id));
-  return ref.read(academicModulesRepositoryProvider).fetchTeacherExams();
-}, retry: (retryCount, error) => null);
-
-class TeacherExamsScreen extends ConsumerWidget {
+class TeacherExamsScreen extends StatefulWidget {
   const TeacherExamsScreen({super.key});
+
+  @override
+  State<TeacherExamsScreen> createState() => _TeacherExamsScreenState();
+}
+
+class _TeacherExamsScreenState extends State<TeacherExamsScreen> {
+  late final AsyncDataCubit<List<Map<String, dynamic>>> _cubit;
+
+  @override
+  void initState() {
+    super.initState();
+    final repo = context.read<AcademicModulesRepository>();
+    _cubit = AsyncDataCubit(
+      repo.fetchTeacherExams,
+      fallbackErrorMessage: 'Unable to load exams.',
+    );
+  }
+
+  @override
+  void dispose() {
+    _cubit.close();
+    super.dispose();
+  }
 
   Future<void> _openMarkEntry(
     BuildContext context,
-    WidgetRef ref,
     String examId,
     String title,
     AppLocalizations l10n,
   ) async {
+    final modulesRepo = context.read<AcademicModulesRepository>();
+    final authRepo = context.read<AuthRepository>();
     try {
-      final detail = await ref
-          .read(academicModulesRepositoryProvider)
-          .fetchExamDetail(examId);
+      final detail = await modulesRepo.fetchExamDetail(examId);
       if (!context.mounted) return;
       final nested = detail['exam'] is Map<String, dynamic>;
       final exam = nested ? detail['exam'] as Map<String, dynamic> : detail;
@@ -52,13 +69,11 @@ class TeacherExamsScreen extends ConsumerWidget {
             )
             .toList();
       } else {
-        final sectionId = exam['section_id'] as String?;
+        final sectionId = (exam['section_id'] ?? exam['sectionId']) as String?;
         if (sectionId == null) {
           throw StateError('The exam does not include a section.');
         }
-        final roster = await ref
-            .read(authRepositoryProvider)
-            .fetchTeacherClassRoster(sectionId);
+        final roster = await authRepo.fetchTeacherClassRoster(sectionId);
         students = roster
             .map(
               (s) => <String, dynamic>{
@@ -83,7 +98,7 @@ class TeacherExamsScreen extends ConsumerWidget {
           students: students,
           existing: existing,
           maxMarks: num.tryParse(
-            '${component?['maxMarks'] ?? exam['max_marks'] ?? ''}',
+            '${component?['maxMarks'] ?? exam['max_marks'] ?? exam['maxMarks'] ?? ''}',
           ),
           componentId: component?['id'] as String?,
           locked: exam['status'] == 'PUBLISHED' || exam['status'] == 'ARCHIVED',
@@ -91,89 +106,102 @@ class TeacherExamsScreen extends ConsumerWidget {
       );
     } catch (err) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(err.toString())));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              SaicApiError.message(err, fallback: 'Unable to open exam marks.'),
+            ),
+          ),
+        );
       }
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final examsAsync = ref.watch(teacherExamsProvider);
 
     return Scaffold(
       appBar: SaicPageAppBar(title: Text(l10n.enterMarksButton)),
       body: SaicLayeredBody(
         child: SafeArea(
           child: RefreshIndicator(
-            onRefresh: () => ref.refresh(teacherExamsProvider.future),
-            child: examsAsync.when(
-              data: (exams) {
-                if (exams.isEmpty) {
-                  return ListView(
+            onRefresh: _cubit.refresh,
+            child: BlocBuilder<
+              AsyncDataCubit<List<Map<String, dynamic>>>,
+              AsyncDataState<List<Map<String, dynamic>>>
+            >(
+              bloc: _cubit,
+              builder: (context, state) => switch (state) {
+                AsyncSuccess<List<Map<String, dynamic>>>(data: final exams) =>
+                  exams.isEmpty
+                      ? ListView(
+                          padding: const EdgeInsets.all(SaicSpacing.md),
+                          children: [
+                            SaicEmptyState(
+                              icon: Icons.grading_outlined,
+                              title: l10n.enterMarksButton,
+                              description: l10n.noResultsPublishedBody,
+                            ),
+                          ],
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.all(SaicSpacing.md),
+                          itemCount: exams.length,
+                          separatorBuilder: (ctx, i) =>
+                              const SizedBox(height: SaicSpacing.xs),
+                          itemBuilder: (context, index) {
+                            final ex = exams[index];
+                            final subject =
+                                ex['subject'] as Map<String, dynamic>? ??
+                                const <String, dynamic>{};
+                            final section =
+                                ex['section'] as Map<String, dynamic>? ??
+                                const <String, dynamic>{};
+                            final status = (ex['status'] as String?) ?? 'DRAFT';
+                            return SaicStaggeredEntrance(
+                              index: index,
+                              child: SaicSurfaceCard(
+                                onTap: () => _openMarkEntry(
+                                  context,
+                                  ex['id'] as String,
+                                  (ex['title'] as String?) ?? '',
+                                  l10n,
+                                ),
+                                child: SaicDetailHeading(
+                                  icon: Icons.grading_outlined,
+                                  title: (ex['title'] as String?) ?? '',
+                                  subtitle: [
+                                    subject['code'] ?? ex['subject_code'] ?? '',
+                                    section['name'] ?? ex['section_code'] ?? '',
+                                    ex['examDate'] ?? ex['exam_date'] ?? '',
+                                  ]
+                                      .where((v) => v.toString().isNotEmpty)
+                                      .join(' • '),
+                                  trailing: SaicStatusChip(
+                                    label: status,
+                                    tone: status == 'PUBLISHED'
+                                        ? SaicTone.success
+                                        : SaicTone.info,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                AsyncFailure<List<Map<String, dynamic>>>(:final message) =>
+                  ListView(
                     padding: const EdgeInsets.all(SaicSpacing.md),
                     children: [
-                      SaicEmptyState(
-                        icon: Icons.grading_outlined,
-                        title: l10n.enterMarksButton,
-                        description: l10n.noResultsPublishedBody,
+                      SaicErrorState(
+                        message: message,
+                        retryLabel: l10n.retryButton,
+                        onRetry: _cubit.load,
                       ),
                     ],
-                  );
-                }
-                return ListView.separated(
-                  padding: const EdgeInsets.all(SaicSpacing.md),
-                  itemCount: exams.length,
-                  separatorBuilder: (ctx, i) =>
-                      const SizedBox(height: SaicSpacing.xs),
-                  itemBuilder: (context, index) {
-                    final ex = exams[index];
-                    final subject =
-                        ex['subject'] as Map<String, dynamic>? ??
-                        const <String, dynamic>{};
-                    final section =
-                        ex['section'] as Map<String, dynamic>? ??
-                        const <String, dynamic>{};
-                    final status = (ex['status'] as String?) ?? 'DRAFT';
-                    return SaicSurfaceCard(
-                      onTap: () => _openMarkEntry(
-                        context,
-                        ref,
-                        ex['id'] as String,
-                        (ex['title'] as String?) ?? '',
-                        l10n,
-                      ),
-                      child: SaicDetailHeading(
-                        icon: Icons.grading_outlined,
-                        title: (ex['title'] as String?) ?? '',
-                        subtitle: [
-                          subject['code'] ?? ex['subject_code'] ?? '',
-                          section['name'] ?? ex['section_code'] ?? '',
-                          ex['examDate'] ?? ex['exam_date'] ?? '',
-                        ].where((v) => v.toString().isNotEmpty).join(' • '),
-                        trailing: SaicStatusChip(
-                          label: status,
-                          tone: status == 'PUBLISHED'
-                              ? SaicTone.success
-                              : SaicTone.info,
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
-              loading: () => const SaicLoadingView(),
-              error: (err, _) => ListView(
-                padding: const EdgeInsets.all(SaicSpacing.md),
-                children: [
-                  SaicErrorState(
-                    message: err.toString(),
-                    retryLabel: l10n.retryButton,
-                    onRetry: () => ref.invalidate(teacherExamsProvider),
                   ),
-                ],
-              ),
+                _ => const SaicLoadingView(),
+              },
             ),
           ),
         ),
@@ -182,7 +210,7 @@ class TeacherExamsScreen extends ConsumerWidget {
   }
 }
 
-class _ExamMarksSheet extends ConsumerStatefulWidget {
+class _ExamMarksSheet extends StatefulWidget {
   const _ExamMarksSheet({
     required this.examId,
     required this.title,
@@ -202,10 +230,10 @@ class _ExamMarksSheet extends ConsumerStatefulWidget {
   final bool locked;
 
   @override
-  ConsumerState<_ExamMarksSheet> createState() => _ExamMarksSheetState();
+  State<_ExamMarksSheet> createState() => _ExamMarksSheetState();
 }
 
-class _ExamMarksSheetState extends ConsumerState<_ExamMarksSheet> {
+class _ExamMarksSheetState extends State<_ExamMarksSheet> {
   final controllers = <String, TextEditingController>{};
   bool saving = false;
   String? error;
@@ -217,10 +245,14 @@ class _ExamMarksSheetState extends ConsumerState<_ExamMarksSheet> {
       final id = student['id'] as String?;
       if (id == null) continue;
       final mark = widget.existing
-          .where((m) => m['student_profile_id'] == id)
+          .where(
+            (m) =>
+                (m['student_profile_id'] ?? m['studentProfileId']) == id,
+          )
           .firstOrNull;
+      final val = mark?['marks_obtained'] ?? mark?['marksObtained'];
       controllers[id] = TextEditingController(
-        text: '${mark?['marks_obtained'] ?? ''}',
+        text: val == null ? '' : '$val',
       );
     }
   }
@@ -262,8 +294,7 @@ class _ExamMarksSheetState extends ConsumerState<_ExamMarksSheet> {
       error = null;
     });
     try {
-      await ref
-          .read(academicModulesRepositoryProvider)
+      await context.read<AcademicModulesRepository>()
           .submitExamMarks(examId: widget.examId, marks: marks);
       if (!mounted) return;
       final l10n = AppLocalizations.of(context)!;
@@ -274,7 +305,7 @@ class _ExamMarksSheetState extends ConsumerState<_ExamMarksSheet> {
       if (mounted) {
         setState(() {
           saving = false;
-          error = err.toString();
+          error = SaicApiError.message(err, fallback: 'Could not save marks.');
         });
       }
     }

@@ -1,10 +1,12 @@
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/bloc/async_data_cubit.dart';
 import '../../../core/motion/saic_motion_widgets.dart';
+import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/widgets/role_shell_scaffold.dart';
 import '../../../core/widgets/saic_app_bar.dart';
@@ -12,31 +14,37 @@ import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_entrance.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../assignments/presentation/student_assignments_screen.dart';
-import '../../attendance/presentation/student_attendance_screen.dart';
-import '../../authentication/application/auth_controller.dart';
+import '../../academic_modules/data/academic_modules_repository.dart';
+import '../../authentication/application/auth_bloc.dart';
 import '../../authentication/data/auth_repository.dart';
-import '../../notices/presentation/notices_screen.dart';
-import '../../notifications/application/notifications_controller.dart';
-import '../../results/presentation/student_results_screen.dart';
-import '../../routine/presentation/routine_screen.dart';
+import '../../notifications/application/notifications_bloc.dart';
+import '../application/student_home_cubit.dart';
 
-final studentOverviewProvider = FutureProvider<StudentAcademicOverviewDto>((
-  ref,
-) async {
-  // Watch user id so switching accounts clears and reloads the profile cleanly.
-  ref.watch(authControllerProvider.select((state) => state.user?.id));
-  return ref.read(authRepositoryProvider).fetchStudentAcademicOverview();
-}, retry: (retryCount, error) => null);
-
-class StudentHomeScreen extends ConsumerStatefulWidget {
+class StudentHomeScreen extends StatefulWidget {
   const StudentHomeScreen({super.key});
 
   @override
-  ConsumerState<StudentHomeScreen> createState() => _StudentHomeScreenState();
+  State<StudentHomeScreen> createState() => _StudentHomeScreenState();
 }
 
-class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
+class _StudentHomeScreenState extends State<StudentHomeScreen> {
+  late final StudentHomeCubit _cubit;
+
+  @override
+  void initState() {
+    super.initState();
+    _cubit = StudentHomeCubit(
+      authRepository: context.read<AuthRepository>(),
+      modulesRepository: context.read<AcademicModulesRepository>(),
+      userId: context.read<AuthBloc>().state.user?.id ?? '',
+    )..loadAll();
+  }
+
+  @override
+  void dispose() {
+    _cubit.close();
+    super.dispose();
+  }
   String _greeting(AppLocalizations l10n) {
     final hour = DateTime.now().hour;
     if (hour < 12) return l10n.greetingMorning;
@@ -66,14 +74,10 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final authState = ref.watch(authControllerProvider);
-    final overviewAsync = ref.watch(studentOverviewProvider);
-    final routineAsync = ref.watch(studentRoutineProvider);
-    final attendanceAsync = ref.watch(studentAttendanceProvider);
-    final noticesAsync = ref.watch(studentNoticesProvider);
-    final assignmentsAsync = ref.watch(studentAssignmentsProvider);
-    final resultsAsync = ref.watch(studentResultsProvider);
-    final unreadCount = ref.watch(unreadNotificationCountProvider).value ?? 0;
+    final user = context.select((AuthBloc bloc) => bloc.state.user);
+    final unreadCount = context.select(
+      (NotificationsBloc bloc) => bloc.state.unreadCount,
+    );
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final todayDay = _todayWeekdayEnum();
@@ -88,57 +92,8 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
         RoleShellScope.maybeOf(context)?.bottomDockClearance ?? 0;
     final openProfileDrawer = RoleShellScope.maybeOf(context)
         ?.openProfileDrawer;
-    final avatarUrl = authState.user?.avatarUrl;
+    final avatarUrl = user?.avatarUrl;
     final greeting = _greeting(l10n);
-
-    final profileCard = SaicEntrance(
-      index: 0,
-      child: overviewAsync.when(
-        data: (overview) => SaicHeroIdentityCard(
-          greeting: greeting,
-          fullName: authState.user?.fullName ?? '',
-          badgeLabel: l10n.verifiedBadge,
-          avatarUrl: avatarUrl,
-          avatarTooltip: l10n.profileTabLabel,
-          embeddedInHeader: true,
-          leftIcon: Icons.badge_outlined,
-          leftCaption: l10n.studentIdLabel,
-          leftValue: overview.studentIdNumber,
-          rightIcon: Icons.school_outlined,
-          rightTitle: overview.programName,
-          rightSubtitle:
-              '${overview.departmentName} • ${overview.batchName} (${overview.sectionName})',
-          onAvatarTap: openProfileDrawer,
-        ),
-        loading: () => SaicHeroIdentityCard(
-          greeting: greeting,
-          fullName: authState.user?.fullName ?? '',
-          badgeLabel: l10n.verifiedBadge,
-          avatarUrl: avatarUrl,
-          avatarTooltip: l10n.profileTabLabel,
-          embeddedInHeader: true,
-          onAvatarTap: openProfileDrawer,
-          footerWidget: const Padding(
-            padding: EdgeInsets.symmetric(vertical: SaicSpacing.xs),
-            child: LinearProgressIndicator(),
-          ),
-        ),
-        error: (err, _) => SaicHeroIdentityCard(
-          greeting: greeting,
-          fullName: authState.user?.fullName ?? '',
-          badgeLabel: l10n.verifiedBadge,
-          avatarUrl: avatarUrl,
-          avatarTooltip: l10n.profileTabLabel,
-          embeddedInHeader: true,
-          onAvatarTap: openProfileDrawer,
-          footerWidget: SaicErrorState(
-            message: err.toString(),
-            retryLabel: l10n.retryButton,
-            onRetry: () => ref.invalidate(studentOverviewProvider),
-          ),
-        ),
-      ),
-    );
 
     final actions = <Widget>[
       SaicQuickActionTile(
@@ -186,18 +141,71 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        body: RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(studentOverviewProvider);
-            ref.invalidate(studentRoutineProvider);
-            ref.invalidate(studentAttendanceProvider);
-            ref.invalidate(studentNoticesProvider);
-            ref.invalidate(studentAssignmentsProvider);
-            ref.invalidate(studentResultsProvider);
-            await ref.read(studentOverviewProvider.future);
-          },
-          child: NotificationListener<ScrollNotification>(
-            onNotification: SaicScrollMotion.handle,
+        body: BlocBuilder<StudentHomeCubit, StudentHomeState>(
+          bloc: _cubit,
+          builder: (context, homeState) {
+            final overviewState = homeState.overview;
+            final routineState = homeState.routine;
+            final attendanceState = homeState.attendance;
+            final noticesState = homeState.notices;
+            final assignmentsState = homeState.assignments;
+            final resultsState = homeState.results;
+
+            final profileCard = SaicEntrance(
+              index: 0,
+              child: switch (overviewState) {
+                AsyncSuccess<StudentAcademicOverviewDto>(data: final overview) =>
+                  SaicHeroIdentityCard(
+                    greeting: greeting,
+                    fullName: user?.fullName ?? '',
+                    badgeLabel: l10n.verifiedBadge,
+                    avatarUrl: avatarUrl,
+                    avatarTooltip: l10n.profileTabLabel,
+                    embeddedInHeader: true,
+                    leftIcon: Icons.badge_outlined,
+                    leftCaption: l10n.studentIdLabel,
+                    leftValue: overview.studentIdNumber,
+                    rightIcon: Icons.school_outlined,
+                    rightTitle: overview.programName,
+                    rightSubtitle:
+                        '${overview.departmentName} • ${overview.batchName} (${overview.sectionName})',
+                    onAvatarTap: openProfileDrawer,
+                  ),
+                AsyncFailure<StudentAcademicOverviewDto>(:final message) =>
+                  SaicHeroIdentityCard(
+                    greeting: greeting,
+                    fullName: user?.fullName ?? '',
+                    badgeLabel: l10n.verifiedBadge,
+                    avatarUrl: avatarUrl,
+                    avatarTooltip: l10n.profileTabLabel,
+                    embeddedInHeader: true,
+                    onAvatarTap: openProfileDrawer,
+                    footerWidget: SaicErrorState(
+                      message: message,
+                      retryLabel: l10n.retryButton,
+                      onRetry: () => _cubit.loadOverview(),
+                    ),
+                  ),
+                _ => SaicHeroIdentityCard(
+                  greeting: greeting,
+                  fullName: user?.fullName ?? '',
+                  badgeLabel: l10n.verifiedBadge,
+                  avatarUrl: avatarUrl,
+                  avatarTooltip: l10n.profileTabLabel,
+                  embeddedInHeader: true,
+                  onAvatarTap: openProfileDrawer,
+                  footerWidget: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: SaicSpacing.xs),
+                    child: LinearProgressIndicator(),
+                  ),
+                ),
+              },
+            );
+
+            return RefreshIndicator(
+              onRefresh: _cubit.refresh,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: SaicScrollMotion.handle,
             child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
@@ -354,15 +362,14 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                         onAction: () => context.go('/student/routine'),
                       ),
                       const SizedBox(height: SaicSpacing.sm),
-                      if (routineAsync.value?.isFromCache == true) ...[
-                        Text(
-                          l10n.offlineCachedBanner,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
+                      if (routineState.valueOrNull?.isFromCache == true) ...[
+                        SaicOfflineBanner(message: l10n.offlineCachedBanner),
                         const SizedBox(height: SaicSpacing.xs),
                       ],
-                      routineAsync.when(
-                        data: (routineResult) {
+                      switch (routineState) {
+                        AsyncSuccess<CachedResourceResult<List<RoutineEntryDto>>>(
+                          data: final routineResult,
+                        ) => () {
                           final todayClasses = routineResult.data
                               .where((e) => e.weekday == todayDay)
                               .toList();
@@ -488,18 +495,22 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                               ),
                             ],
                           );
-                        },
-                        loading: () => const LinearProgressIndicator(),
-                        error: (err, _) => SaicErrorState(
-                          message: err.toString(),
+                        }(),
+                        AsyncFailure<CachedResourceResult<List<RoutineEntryDto>>>(
+                          :final message,
+                        ) => SaicErrorState(
+                          message: message,
                           retryLabel: l10n.retryButton,
-                          onRetry: () => ref.invalidate(studentRoutineProvider),
+                          onRetry: () => _cubit.loadRoutine(),
                         ),
-                      ),
+                        _ => const LinearProgressIndicator(),
+                      },
                       const SizedBox(height: SaicSpacing.lg),
 
-                      assignmentsAsync.when(
-                        data: (items) {
+                      switch (assignmentsState) {
+                        AsyncSuccess<List<StudentAssignmentDto>>(
+                          data: final items,
+                        ) => () {
                           final pending =
                               items.where((item) {
                                 final due = DateTime.tryParse(item.dueAtUtc);
@@ -536,10 +547,9 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                               const SizedBox(height: SaicSpacing.md),
                             ],
                           );
-                        },
-                        loading: () => const SizedBox.shrink(),
-                        error: (_, _) => const SizedBox.shrink(),
-                      ),
+                        }(),
+                        _ => const SizedBox.shrink(),
+                      },
                       SaicSurfaceCard(
                         onTap: () => context.push('/student/messages'),
                         child: Row(
@@ -565,83 +575,91 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                       const SizedBox(height: SaicSpacing.md),
 
                       // Attendance Overview + Pending Assignments + Results Metrics
-                      if (attendanceAsync.value?.isFromCache == true) ...[
-                        Text(
-                          l10n.offlineCachedBanner,
-                          style: Theme.of(context).textTheme.bodySmall,
+                      if (attendanceState.valueOrNull?.isFromCache == true) ...[
+                        SaicOfflineBanner(message: l10n.offlineCachedBanner),
+                        const SizedBox(height: SaicSpacing.xs),
+                      ],
+                      if (attendanceState.valueOrNull != null &&
+                          attendanceState.valueOrNull!.data.totalSessions > 0 &&
+                          attendanceState.valueOrNull!.data.percentage < 75) ...[
+                        SaicOfflineBanner(
+                          message: l10n.homeAttendanceWarning,
+                          retryLabel: l10n.viewAllLabel,
+                          onRetry: () => context.push('/student/attendance'),
                         ),
                         const SizedBox(height: SaicSpacing.xs),
                       ],
                       Row(
                         children: [
                           Expanded(
-                            child: attendanceAsync.when(
-                              data: (attResult) {
-                                final att = attResult.data;
-                                return SaicMetricTile(
-                                  icon: Icons.fact_check_outlined,
-                                  label: l10n.attendanceOverviewTitle,
-                                  value: att.totalSessions > 0
-                                      ? '${att.percentage}%'
-                                      : '—',
-                                  subtitle:
-                                      '${att.attendedSessions}/${att.totalSessions}',
-                                  progress: att.totalSessions > 0
-                                      ? att.percentage / 100
-                                      : null,
-                                  onTap: () =>
-                                      context.push('/student/attendance'),
-                                );
-                              },
-                              loading: () => SaicMetricTile(
+                            child: switch (attendanceState) {
+                              AsyncSuccess<CachedResourceResult<StudentAttendanceSummaryDto>>(
+                                data: final attResult,
+                              ) => SaicMetricTile(
                                 icon: Icons.fact_check_outlined,
                                 label: l10n.attendanceOverviewTitle,
-                                value: '...',
-                              ),
-                              error: (err, st) => SaicMetricTile(
-                                icon: Icons.fact_check_outlined,
-                                label: l10n.attendanceOverviewTitle,
-                                value: '—',
+                                value: attResult.data.totalSessions > 0
+                                    ? '${attResult.data.percentage}%'
+                                    : '—',
+                                subtitle:
+                                    '${attResult.data.attendedSessions}/${attResult.data.totalSessions}',
+                                progress: attResult.data.totalSessions > 0
+                                    ? attResult.data.percentage / 100
+                                    : null,
                                 onTap: () =>
                                     context.push('/student/attendance'),
                               ),
-                            ),
+                              AsyncFailure<CachedResourceResult<StudentAttendanceSummaryDto>>() =>
+                                SaicMetricTile(
+                                  icon: Icons.fact_check_outlined,
+                                  label: l10n.attendanceOverviewTitle,
+                                  value: '—',
+                                  onTap: () =>
+                                      context.push('/student/attendance'),
+                                ),
+                              _ => SaicMetricTile(
+                                icon: Icons.fact_check_outlined,
+                                label: l10n.attendanceOverviewTitle,
+                                value: '...',
+                              ),
+                            },
                           ),
                           const SizedBox(width: SaicSpacing.xs),
                           Expanded(
-                            child: assignmentsAsync.when(
-                              data: (items) {
-                                final pendingCount = items
-                                    .where((a) => a.mySubmission == null)
-                                    .length;
-                                return SaicMetricTile(
+                            child: switch (assignmentsState) {
+                              AsyncSuccess<List<StudentAssignmentDto>>(
+                                data: final items,
+                              ) => SaicMetricTile(
+                                icon: Icons.assignment_outlined,
+                                label: l10n.assignmentsTitle,
+                                value:
+                                    '${items.where((a) => a.mySubmission == null).length}',
+                                subtitle: '${items.length} total',
+                                onTap: () =>
+                                    context.push('/student/assignments'),
+                              ),
+                              AsyncFailure<List<StudentAssignmentDto>>() =>
+                                SaicMetricTile(
                                   icon: Icons.assignment_outlined,
                                   label: l10n.assignmentsTitle,
-                                  value: '$pendingCount',
-                                  subtitle: '${items.length} total',
+                                  value: '—',
                                   onTap: () =>
                                       context.push('/student/assignments'),
-                                );
-                              },
-                              loading: () => SaicMetricTile(
+                                ),
+                              _ => SaicMetricTile(
                                 icon: Icons.assignment_outlined,
                                 label: l10n.assignmentsTitle,
                                 value: '...',
                               ),
-                              error: (err, st) => SaicMetricTile(
-                                icon: Icons.assignment_outlined,
-                                label: l10n.assignmentsTitle,
-                                value: '—',
-                                onTap: () =>
-                                    context.push('/student/assignments'),
-                              ),
-                            ),
+                            },
                           ),
                         ],
                       ),
                       const SizedBox(height: SaicSpacing.xs),
-                      resultsAsync.when(
-                        data: (resList) => SaicMetricTile(
+                      switch (resultsState) {
+                        AsyncSuccess<List<StudentExamResultDto>>(
+                          data: final resList,
+                        ) => SaicMetricTile(
                           icon: Icons.grading_outlined,
                           label: l10n.examResultsTitle,
                           value: '${resList.length}',
@@ -650,14 +668,15 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                               : null,
                           onTap: () => context.push('/student/results'),
                         ),
-                        loading: () =>
-                            const LinearProgressIndicator(minHeight: 2),
-                        error: (err, _) => SaicErrorState(
-                          message: err.toString(),
+                        AsyncFailure<List<StudentExamResultDto>>(
+                          :final message,
+                        ) => SaicErrorState(
+                          message: message,
                           retryLabel: l10n.retryButton,
-                          onRetry: () => ref.invalidate(studentResultsProvider),
+                          onRetry: () => _cubit.loadResults(),
                         ),
-                      ),
+                        _ => const LinearProgressIndicator(minHeight: 2),
+                      },
                       const SizedBox(height: SaicSpacing.lg),
 
                       // Real Enrolled Subjects from GET /students/me/academic
@@ -667,8 +686,10 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                         onAction: () => context.go('/student/materials'),
                       ),
                       const SizedBox(height: SaicSpacing.xs),
-                      overviewAsync.when(
-                        data: (overview) {
+                      switch (overviewState) {
+                        AsyncSuccess<StudentAcademicOverviewDto>(
+                          data: final overview,
+                        ) => () {
                           if (overview.subjectOfferings.isEmpty) {
                             return SaicSurfaceCard(
                               child: Text(
@@ -731,10 +752,11 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                                 )
                                 .toList(),
                           );
-                        },
-                        loading: () => const SaicLoadingView(),
-                        error: (err, st) => const SizedBox.shrink(),
-                      ),
+                        }(),
+                        AsyncFailure<StudentAcademicOverviewDto>() =>
+                          const SizedBox.shrink(),
+                        _ => const SaicLoadingView(),
+                      },
                       const SizedBox(height: SaicSpacing.lg),
 
                       // Recent Notices
@@ -744,8 +766,10 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                         onAction: () => context.go('/student/notices'),
                       ),
                       const SizedBox(height: SaicSpacing.xs),
-                      noticesAsync.when(
-                        data: (noticesResult) {
+                      switch (noticesState) {
+                        AsyncSuccess<CachedResourceResult<List<NoticeDto>>>(
+                          data: final noticesResult,
+                        ) => () {
                           final notices = noticesResult.data;
                           return notices.isEmpty
                               ? SaicSurfaceCard(
@@ -787,13 +811,101 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                                       )
                                       .toList(),
                                 );
-                        },
-                        loading: () => const LinearProgressIndicator(),
-                        error: (err, _) => SaicErrorState(
-                          message: err.toString(),
+                        }(),
+                        AsyncFailure<CachedResourceResult<List<NoticeDto>>>(
+                          :final message,
+                        ) => SaicErrorState(
+                          message: message,
                           retryLabel: l10n.retryButton,
-                          onRetry: () => ref.invalidate(studentNoticesProvider),
+                          onRetry: () => _cubit.loadNotices(),
                         ),
+                        _ => const LinearProgressIndicator(),
+                      },
+                      const SizedBox(height: SaicSpacing.lg),
+
+                      // Campus Services (Fees, Library, Transport, Requests)
+                      SaicSectionHeader(title: l10n.campusServicesTitle),
+                      const SizedBox(height: SaicSpacing.sm),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final textScale =
+                              MediaQuery.textScalerOf(context).scale(14) / 14;
+                          final columns =
+                              constraints.maxWidth < 320 || textScale >= 1.65
+                              ? 1
+                              : (constraints.maxWidth >= 720 ? 4 : 2);
+                          final itemWidth =
+                              (constraints.maxWidth -
+                                  SaicSpacing.sm * (columns - 1)) /
+                              columns;
+                          final services = <({
+                            IconData icon,
+                            String label,
+                            String route,
+                          })>[
+                            (
+                              icon: Icons.account_balance_wallet_outlined,
+                              label: l10n.servicesFees,
+                              route: '/student/fees',
+                            ),
+                            (
+                              icon: Icons.local_library_outlined,
+                              label: l10n.servicesLibrary,
+                              route: '/student/library',
+                            ),
+                            (
+                              icon: Icons.directions_bus_outlined,
+                              label: l10n.servicesTransport,
+                              route: '/student/transport',
+                            ),
+                            (
+                              icon: Icons.event_note_outlined,
+                              label: l10n.servicesRequests,
+                              route: '/student/requests',
+                            ),
+                          ];
+                          return Wrap(
+                            spacing: SaicSpacing.sm,
+                            runSpacing: SaicSpacing.sm,
+                            children: [
+                              for (final svc in services)
+                                SizedBox(
+                                  width: itemWidth,
+                                  child: SaicSurfaceCard(
+                                    onTap: () => context.push(svc.route),
+                                    padding: const EdgeInsets.all(
+                                      SaicSpacing.sm,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        SaicIconBadge(
+                                          icon: svc.icon,
+                                          size: 38,
+                                          iconSize: 20,
+                                        ),
+                                        const SizedBox(width: SaicSpacing.sm),
+                                        Expanded(
+                                          child: Text(
+                                            svc.label,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                        ),
+                                        const Icon(
+                                          Icons.chevron_right_rounded,
+                                          size: 18,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -801,8 +913,10 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
               ],
             ),
           ),
-        ),
-      ),
-    );
+        );
+      },
+    ),
+  ),
+);
   }
 }

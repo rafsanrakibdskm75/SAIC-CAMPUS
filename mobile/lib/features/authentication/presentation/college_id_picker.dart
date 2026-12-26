@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Allowed College ID image extensions matching backend `IMAGE_MIME_TYPES`
 /// (`image/jpeg`, `image/png`, `image/webp`).
@@ -102,7 +101,3 @@ Future<PickedCollegeIdFile?> pickCollegeIdFromDevice() async {
 
   return validateCollegeIdFile(filename: file.name, bytes: bytes);
 }
-
-final collegeIdPickerProvider = Provider<CollegeIdPickerFn>((ref) {
-  return pickCollegeIdFromDevice;
-});

@@ -94,18 +94,33 @@ final class Request
         $req->ip = self::resolveClientIp($remoteAddr, $req->header('x-forwarded-for'), $req->trustedProxy);
 
         // Parse request body (capped: JSON/form payloads here are small;
-        // file uploads arrive via $_FILES and are size-checked there)
+        // file uploads arrive via $_FILES and are size-checked there).
+        // Also enforce cap on streamed/chunked reads where CONTENT_LENGTH is 0.
+        $maxBodyBytes = 1024 * 1024;
         $contentLength = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
-        if ($contentLength > 1024 * 1024 && empty($_FILES)) {
+        if ($contentLength > $maxBodyBytes && empty($_FILES)) {
             http_response_code(413);
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode(['success' => false, 'error' => ['code' => 'PAYLOAD_TOO_LARGE', 'message' => 'Request body too large']]);
             exit;
         }
+        $readBoundedInput = static function () use ($maxBodyBytes): string {
+            $raw = file_get_contents('php://input', false, null, 0, $maxBodyBytes + 1);
+            if (!is_string($raw)) {
+                return '';
+            }
+            if (strlen($raw) > $maxBodyBytes) {
+                http_response_code(413);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['success' => false, 'error' => ['code' => 'PAYLOAD_TOO_LARGE', 'message' => 'Request body too large']]);
+                exit;
+            }
+            return $raw;
+        };
         $contentType = strtolower($req->header('content-type'));
         if (str_contains($contentType, 'application/json')) {
-            $raw = file_get_contents('php://input');
-            if (is_string($raw) && $raw !== '') {
+            $raw = $readBoundedInput();
+            if ($raw !== '') {
                 $decoded = json_decode($raw, true);
                 if (is_array($decoded)) {
                     $req->body = $decoded;
@@ -114,8 +129,8 @@ final class Request
         } elseif (!empty($_POST)) {
             $req->body = $_POST;
         } else {
-            $raw = file_get_contents('php://input');
-            if (is_string($raw) && $raw !== '') {
+            $raw = $readBoundedInput();
+            if ($raw !== '') {
                 if (str_starts_with(trim($raw), '{') || str_starts_with(trim($raw), '[')) {
                     $decoded = json_decode($raw, true);
                     if (is_array($decoded)) {

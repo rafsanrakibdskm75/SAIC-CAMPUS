@@ -3,22 +3,11 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dto/notification_dtos.dart';
 import '../data/notifications_repository.dart';
 
 enum PushPermissionState { unknown, authorized, denied, notConfigured }
-
-final pushNotificationServiceProvider = Provider<PushNotificationService>((
-  ref,
-) {
-  final service = PushNotificationService(
-    ref.read(notificationsRepositoryProvider),
-  );
-  ref.onDispose(service.dispose);
-  return service;
-});
 
 class PushNotificationService {
   PushNotificationService(this._repository);
@@ -104,11 +93,13 @@ class PushNotificationService {
 
     await messaging.register();
 
-    _onMessageSub ??= FirebaseMessaging.onMessage.listen((_) {
+    await _onMessageSub?.cancel();
+    _onMessageSub = FirebaseMessaging.onMessage.listen((_) {
       onUnreadChanged();
     });
 
-    _onMessageOpenedSub ??= FirebaseMessaging.onMessageOpenedApp.listen((msg) {
+    await _onMessageOpenedSub?.cancel();
+    _onMessageOpenedSub = FirebaseMessaging.onMessageOpenedApp.listen((msg) {
       _handleMessageTap(
         msg,
         isTeacher: isTeacher,

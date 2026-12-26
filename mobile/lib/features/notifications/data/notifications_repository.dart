@@ -1,18 +1,9 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/app_database.dart';
-import '../../../core/network/dio_client.dart';
 import '../../../core/network/dto/notification_dtos.dart';
-
-final notificationsRepositoryProvider = Provider<NotificationsRepository>((ref) {
-  return NotificationsRepository(
-    ref.read(dioProvider),
-    ref.read(appDatabaseProvider),
-  );
-});
 
 class NotificationsRepository {
   NotificationsRepository(this._dio, this._db);
@@ -52,8 +43,13 @@ class NotificationsRepository {
         );
       }
       return parsed;
-    } on DioException {
-      if (userId.isNotEmpty && !unreadOnly && page == 1) {
+    } on DioException catch (error) {
+      final isConnectivityError =
+          error.type == DioExceptionType.connectionError ||
+          error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout ||
+          error.type == DioExceptionType.sendTimeout;
+      if (isConnectivityError && userId.isNotEmpty && !unreadOnly && page == 1) {
         final cached = await _db.readValidCacheEntry(cacheKey, ttl: _cacheTtl);
         if (cached != null) {
           final decoded = jsonDecode(cached.payloadJson) as Map<String, dynamic>;

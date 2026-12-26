@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/storage/secure_token_storage.dart';
+
+typedef StudentLookupFn =
+    Future<StudentLookupResult> Function(String studentIdNumber);
 
 class AuthFailure implements Exception {
   const AuthFailure(this.message, {this.code = 'AUTH_ERROR'});
@@ -119,6 +121,13 @@ class ApiAuthRepository implements AuthRepository {
       final parsed = UserSummaryDto.fromJson(userJson);
       await _tokenStorage.saveCachedUserJson(jsonEncode(parsed.toJson()));
       return parsed;
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      if (status == 401 || status == 403) {
+        await _tokenStorage.clearTokens();
+        _rethrowDio(error);
+      }
+      return null;
     } catch (_) {
       return null;
     }
@@ -296,26 +305,3 @@ class ApiAuthRepository implements AuthRepository {
     }
   }
 }
-
-final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  final dio = ref.watch(dioProvider);
-  final tokenStorage = ref.watch(secureTokenStorageProvider);
-  return ApiAuthRepository(dio, tokenStorage);
-});
-
-final studentLookupProvider =
-    Provider<Future<StudentLookupResult> Function(String studentIdNumber)>((
-      ref,
-    ) {
-      final dio = ref.watch(dioProvider);
-      return (String studentIdNumber) async {
-        final res = await dio.get<Map<String, dynamic>>(
-          '/auth/student-lookup',
-          queryParameters: <String, dynamic>{
-            'studentIdNumber': studentIdNumber.trim(),
-          },
-        );
-        final data = res.data?['data'] as Map<String, dynamic>? ?? const {};
-        return StudentLookupResult.fromJson(data);
-      };
-    });

@@ -1,28 +1,29 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/widgets/password_strength_indicator.dart';
 import '../../../core/widgets/saic_app_bar.dart';
+import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_form_section.dart';
 import '../../../l10n/app_localizations.dart';
 import 'auth_form_widgets.dart';
 
-class ForgotResetPasswordScreen extends ConsumerStatefulWidget {
+class ForgotResetPasswordScreen extends StatefulWidget {
   const ForgotResetPasswordScreen({super.key});
 
   @override
-  ConsumerState<ForgotResetPasswordScreen> createState() =>
+  State<ForgotResetPasswordScreen> createState() =>
       _ForgotResetPasswordScreenState();
 }
 
-class _ForgotResetPasswordScreenState
-    extends ConsumerState<ForgotResetPasswordScreen> {
+class _ForgotResetPasswordScreenState extends State<ForgotResetPasswordScreen> {
   final _emailController = TextEditingController();
   final _codeController = TextEditingController();
   final _newPasswordController = TextEditingController();
@@ -70,12 +71,10 @@ class _ForgotResetPasswordScreenState
       _message = null;
     });
     try {
-      final res = await ref
-          .read(dioProvider)
-          .post<Map<String, dynamic>>(
-            '/auth/forgot-password',
-            data: {'email': email},
-          );
+      final res = await context.read<Dio>().post<Map<String, dynamic>>(
+        '/auth/forgot-password',
+        data: {'email': email},
+      );
       if (!mounted) return;
       final msg =
           (res.data?['data']?['message'] as String?) ??
@@ -86,7 +85,6 @@ class _ForgotResetPasswordScreenState
         _codeSent = true;
         _isError = false;
         _message = msg;
-        _busy = false;
       });
       _startCooldown(cooldown);
     } on DioException catch (err) {
@@ -101,8 +99,15 @@ class _ForgotResetPasswordScreenState
       setState(() {
         _isError = true;
         _message = classifyDioException(err).message;
-        _busy = false;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isError = true;
+        _message = 'Could not send reset code. Please try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -112,16 +117,14 @@ class _ForgotResetPasswordScreenState
       _message = null;
     });
     try {
-      final res = await ref
-          .read(dioProvider)
-          .post<Map<String, dynamic>>(
-            '/auth/reset-password',
-            data: {
-              'email': _emailController.text.trim(),
-              'code': _codeController.text.trim(),
-              'newPassword': _newPasswordController.text,
-            },
-          );
+      final res = await context.read<Dio>().post<Map<String, dynamic>>(
+        '/auth/reset-password',
+        data: {
+          'email': _emailController.text.trim(),
+          'code': _codeController.text.trim(),
+          'newPassword': _newPasswordController.text,
+        },
+      );
       if (!mounted) return;
       final msg =
           (res.data?['data']?['message'] as String?) ??
@@ -129,15 +132,21 @@ class _ForgotResetPasswordScreenState
       setState(() {
         _isError = false;
         _message = msg;
-        _busy = false;
       });
     } on DioException catch (err) {
       if (!mounted) return;
       setState(() {
         _isError = true;
         _message = classifyDioException(err).message;
-        _busy = false;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isError = true;
+        _message = 'Could not reset password. Please try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -154,63 +163,90 @@ class _ForgotResetPasswordScreenState
       ),
       body: SaicLayeredBody(
         child: AuthFormLayout(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.authRecoveryIntro,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress,
-                decoration: InputDecoration(
-                  labelText: l10n.authRegisteredEmail,
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: (_busy || _cooldownSeconds > 0) ? null : _sendCode,
-                child: Text(
-                  _cooldownSeconds > 0
-                      ? '${l10n.authResendWait} ${_cooldownSeconds}s'
-                      : (_codeSent ? l10n.authResendCode : l10n.authSendCode),
-                ),
-              ),
-              if (_codeSent) ...[
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _codeController,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: l10n.authResetCode,
-                    border: const OutlineInputBorder(),
+          child: SaicStaggeredEntrance(
+            index: 0,
+            child: SaicSurfaceCard(
+              padding: const EdgeInsets.all(SaicSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SaicIconBadge(icon: Icons.lock_reset_rounded),
+                      const SizedBox(width: SaicSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          l10n.authRecoveryIntro,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 10),
-                AuthPasswordField(
-                  controller: _newPasswordController,
-                  label: l10n.newPasswordLabel,
-                  hint: l10n.authPasswordHint,
-                ),
-                PasswordStrengthIndicator(controller: _newPasswordController),
-                const SizedBox(height: 12),
-                AuthSubmitButton(
-                  busy: _busy,
-                  onPressed: _resetPassword,
-                  label: l10n.authConfirmPassword,
-                ),
-              ],
-              if (_message != null) ...[
-                const SizedBox(height: 14),
-                SaicInlineFeedback(
-                  message: _message!,
-                  tone: _isError ? SaicTone.danger : SaicTone.success,
-                ),
-              ],
-            ],
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: InputDecoration(
+                      labelText: l10n.authRegisteredEmail,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: (_busy || _cooldownSeconds > 0) ? null : _sendCode,
+                    child: Text(
+                      _cooldownSeconds > 0
+                          ? '${l10n.authResendWait} ${_cooldownSeconds}s'
+                          : (_codeSent ? l10n.authResendCode : l10n.authSendCode),
+                    ),
+                  ),
+                  AnimatedSwitcher(
+                    duration: SaicMotion.duration(context, SaicMotion.fast),
+                    switchInCurve: SaicMotion.standardCurve,
+                    child: _codeSent
+                        ? Column(
+                            key: const ValueKey<String>('reset-step'),
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SizedBox(height: 16),
+                              TextField(
+                                controller: _codeController,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: l10n.authResetCode,
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              AuthPasswordField(
+                                controller: _newPasswordController,
+                                label: l10n.newPasswordLabel,
+                                hint: l10n.authPasswordHint,
+                              ),
+                              PasswordStrengthIndicator(
+                                controller: _newPasswordController,
+                              ),
+                              const SizedBox(height: 12),
+                              AuthSubmitButton(
+                                busy: _busy,
+                                onPressed: _resetPassword,
+                                label: l10n.authConfirmPassword,
+                              ),
+                            ],
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  if (_message != null) ...[
+                    const SizedBox(height: 14),
+                    SaicInlineFeedback(
+                      message: _message!,
+                      tone: _isError ? SaicTone.danger : SaicTone.success,
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),

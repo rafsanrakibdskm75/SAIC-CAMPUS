@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_bn.dart';
@@ -78,7 +78,8 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -86,7 +87,9 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -1636,6 +1639,420 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'PDF, JPG, PNG, WebP, DOCX, PPTX or XLSX · up to 25 MB'**
   String get academicFileRequirements;
+
+  /// No description provided for @idCardQrTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification QR'**
+  String get idCardQrTitle;
+
+  /// No description provided for @idCardQrHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show this code at campus desk or library for quick identity verification.'**
+  String get idCardQrHint;
+
+  /// No description provided for @idCardEmergencyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Campus Emergency & Policy'**
+  String get idCardEmergencyTitle;
+
+  /// No description provided for @idCardFlipHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to flip card'**
+  String get idCardFlipHint;
+
+  /// No description provided for @homeUpNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Up Next'**
+  String get homeUpNext;
+
+  /// No description provided for @homeClassInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress now'**
+  String get homeClassInProgress;
+
+  /// No description provided for @homeStartsIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts in {time}'**
+  String homeStartsIn(String time);
+
+  /// No description provided for @homeAttendanceWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Your attendance is below 75%. Please attend upcoming classes to stay eligible.'**
+  String get homeAttendanceWarning;
+
+  /// No description provided for @homeNoClassesToday.
+  ///
+  /// In en, this message translates to:
+  /// **'No scheduled classes left today.'**
+  String get homeNoClassesToday;
+
+  /// No description provided for @campusServicesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Campus Services'**
+  String get campusServicesTitle;
+
+  /// No description provided for @servicesFees.
+  ///
+  /// In en, this message translates to:
+  /// **'Tuition & Fees'**
+  String get servicesFees;
+
+  /// No description provided for @servicesLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Library Loans'**
+  String get servicesLibrary;
+
+  /// No description provided for @servicesTransport.
+  ///
+  /// In en, this message translates to:
+  /// **'Transport Routes'**
+  String get servicesTransport;
+
+  /// No description provided for @servicesRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'Requests & Leave'**
+  String get servicesRequests;
+
+  /// No description provided for @securityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Account Security'**
+  String get securityTitle;
+
+  /// No description provided for @securityActiveSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Active Sessions'**
+  String get securityActiveSessions;
+
+  /// No description provided for @securityBiometric.
+  ///
+  /// In en, this message translates to:
+  /// **'Biometric Sign-In'**
+  String get securityBiometric;
+
+  /// No description provided for @securityTwoFactor.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-Factor Authentication (2FA)'**
+  String get securityTwoFactor;
+
+  /// No description provided for @securityEmailVerification.
+  ///
+  /// In en, this message translates to:
+  /// **'Email Verification'**
+  String get securityEmailVerification;
+
+  /// No description provided for @feesTotalBilled.
+  ///
+  /// In en, this message translates to:
+  /// **'Total Billed'**
+  String get feesTotalBilled;
+
+  /// No description provided for @feesTotalPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Total Paid'**
+  String get feesTotalPaid;
+
+  /// No description provided for @feesTotalDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance Due'**
+  String get feesTotalDue;
+
+  /// No description provided for @feesUnpaidInvoices.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpaid'**
+  String get feesUnpaidInvoices;
+
+  /// No description provided for @feesFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get feesFilterAll;
+
+  /// No description provided for @feesFilterUnpaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Due'**
+  String get feesFilterUnpaid;
+
+  /// No description provided for @feesFilterPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid'**
+  String get feesFilterPaid;
+
+  /// No description provided for @feesNoInvoicesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No fee invoices yet'**
+  String get feesNoInvoicesTitle;
+
+  /// No description provided for @feesNoInvoicesDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Your semester tuition and fee invoices will appear here once issued by accounts.'**
+  String get feesNoInvoicesDesc;
+
+  /// No description provided for @feesLineItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Fee Breakdown'**
+  String get feesLineItems;
+
+  /// No description provided for @feesPayments.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment Receipts'**
+  String get feesPayments;
+
+  /// No description provided for @feesDueDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Due date'**
+  String get feesDueDate;
+
+  /// No description provided for @libraryMyLoans.
+  ///
+  /// In en, this message translates to:
+  /// **'My Loans'**
+  String get libraryMyLoans;
+
+  /// No description provided for @libraryCatalog.
+  ///
+  /// In en, this message translates to:
+  /// **'Book Catalog'**
+  String get libraryCatalog;
+
+  /// No description provided for @libraryActiveLoans.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get libraryActiveLoans;
+
+  /// No description provided for @libraryOverdue.
+  ///
+  /// In en, this message translates to:
+  /// **'Overdue'**
+  String get libraryOverdue;
+
+  /// No description provided for @libraryReturned.
+  ///
+  /// In en, this message translates to:
+  /// **'Returned'**
+  String get libraryReturned;
+
+  /// No description provided for @libraryFines.
+  ///
+  /// In en, this message translates to:
+  /// **'Fines'**
+  String get libraryFines;
+
+  /// No description provided for @librarySearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search title, author, or ISBN...'**
+  String get librarySearchHint;
+
+  /// No description provided for @libraryNoLoansTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No borrowed books'**
+  String get libraryNoLoansTitle;
+
+  /// No description provided for @libraryNoLoansDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Books issued to your student account will appear here with due dates.'**
+  String get libraryNoLoansDesc;
+
+  /// No description provided for @libraryNoCatalogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching books'**
+  String get libraryNoCatalogTitle;
+
+  /// No description provided for @libraryNoCatalogDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Try a different keyword or clear your search filter.'**
+  String get libraryNoCatalogDesc;
+
+  /// No description provided for @libraryAvailableCopies.
+  ///
+  /// In en, this message translates to:
+  /// **'{available} of {total} available'**
+  String libraryAvailableCopies(int available, int total);
+
+  /// No description provided for @transportMyRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'My Assigned Route'**
+  String get transportMyRoute;
+
+  /// No description provided for @transportNoAssignmentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No transport route assigned'**
+  String get transportNoAssignmentTitle;
+
+  /// No description provided for @transportNoAssignmentDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact the campus transport office to enroll in a bus route. Available routes are listed below.'**
+  String get transportNoAssignmentDesc;
+
+  /// No description provided for @transportAllRoutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Campus Bus Routes'**
+  String get transportAllRoutes;
+
+  /// No description provided for @transportPickupStops.
+  ///
+  /// In en, this message translates to:
+  /// **'Pickup Stops'**
+  String get transportPickupStops;
+
+  /// No description provided for @transportDriver.
+  ///
+  /// In en, this message translates to:
+  /// **'Driver'**
+  String get transportDriver;
+
+  /// No description provided for @transportVehicle.
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle'**
+  String get transportVehicle;
+
+  /// No description provided for @transportMonthlyFee.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly Fee'**
+  String get transportMonthlyFee;
+
+  /// No description provided for @transportNoRoutesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No bus routes published'**
+  String get transportNoRoutesTitle;
+
+  /// No description provided for @transportNoRoutesDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Campus transport routes and schedules will appear here once published.'**
+  String get transportNoRoutesDesc;
+
+  /// No description provided for @requestsLeaveTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave Requests'**
+  String get requestsLeaveTab;
+
+  /// No description provided for @requestsCorrectionsTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendance Corrections'**
+  String get requestsCorrectionsTab;
+
+  /// No description provided for @requestsNewLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply for Leave'**
+  String get requestsNewLeave;
+
+  /// No description provided for @requestsLeaveType.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave Type'**
+  String get requestsLeaveType;
+
+  /// No description provided for @requestsFromDate.
+  ///
+  /// In en, this message translates to:
+  /// **'From Date'**
+  String get requestsFromDate;
+
+  /// No description provided for @requestsToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'To Date'**
+  String get requestsToDate;
+
+  /// No description provided for @requestsReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason'**
+  String get requestsReason;
+
+  /// No description provided for @requestsReasonHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Briefly explain why you need leave...'**
+  String get requestsReasonHint;
+
+  /// No description provided for @requestsSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit Request'**
+  String get requestsSubmit;
+
+  /// No description provided for @requestsCancelLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel Request'**
+  String get requestsCancelLeave;
+
+  /// No description provided for @requestsCancelConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this pending leave request?'**
+  String get requestsCancelConfirm;
+
+  /// No description provided for @requestsNoLeavesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No leave requests'**
+  String get requestsNoLeavesTitle;
+
+  /// No description provided for @requestsNoLeavesDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Apply for Leave to submit an absence request for review.'**
+  String get requestsNoLeavesDesc;
+
+  /// No description provided for @requestsNoCorrectionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No attendance corrections'**
+  String get requestsNoCorrectionsTitle;
+
+  /// No description provided for @requestsNoCorrectionsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendance correction requests submitted on your behalf will appear here.'**
+  String get requestsNoCorrectionsDesc;
+
+  /// No description provided for @requestsReviewNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Reviewer note'**
+  String get requestsReviewNote;
 }
 
 class _AppLocalizationsDelegate

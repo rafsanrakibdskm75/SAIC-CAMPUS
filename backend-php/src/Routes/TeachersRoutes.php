@@ -43,7 +43,8 @@ final class TeachersRoutes
                             d.code AS department_code, d.name AS department_name,
                             br.code AS branch_code, br.name AS branch_name,
                             gs.code AS guide_section_code, gs.name AS guide_section_name,
-                            (SELECT COUNT(*) FROM teacher_assignments ta WHERE ta.teacher_profile_id = tp.id) AS assigned_count
+                            (SELECT COUNT(*) FROM teacher_assignments ta WHERE ta.teacher_profile_id = tp.id) AS assigned_count,
+                            (SELECT GROUP_CONCAT(ta.subject_offering_id) FROM teacher_assignments ta WHERE ta.teacher_profile_id = tp.id) AS assigned_offering_ids
                      FROM teacher_profiles tp
                      JOIN users u ON u.id = tp.user_id
                      JOIN departments d ON d.id = tp.department_id
@@ -313,6 +314,19 @@ final class TeachersRoutes
             AuthMiddleware::requireTeacherOrAdmin(),
             static function (Request $req): void {
                 $sectionId = $req->params['sectionId'];
+                if (!AuthMiddleware::isAdminOrHigher($req->user)) {
+                    $tp = Db::queryOne('SELECT id, is_guide_teacher, guide_section_id FROM teacher_profiles WHERE user_id = ? LIMIT 1', [$req->user['id']]);
+                    $isGuide = $tp && !empty($tp['is_guide_teacher']) && (string) ($tp['guide_section_id'] ?? '') === $sectionId;
+                    $hasOffering = $tp && Db::queryOne(
+                        'SELECT ta.id FROM teacher_assignments ta
+                         JOIN subject_offerings o ON o.id = ta.subject_offering_id
+                         WHERE ta.teacher_profile_id = ? AND o.section_id = ? LIMIT 1',
+                        [$tp['id'], $sectionId]
+                    ) !== null;
+                    if (!$isGuide && !$hasOffering) {
+                        Response::fail(403, 'FORBIDDEN', 'You are not assigned to this section');
+                    }
+                }
                 $students = Db::query(
                     "SELECT sp.id AS student_profile_id, sp.student_id_number, sp.verified_student_id_number, u.full_name, u.email
                      FROM student_profiles sp

@@ -1,12 +1,13 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/network/api_error_helper.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/widgets/password_strength_indicator.dart';
 import '../../../l10n/app_localizations.dart';
-import '../application/auth_controller.dart';
+import '../application/auth_bloc.dart';
 import '../data/auth_repository.dart';
 import 'college_id_picker.dart';
 import 'auth_form_widgets.dart';
@@ -15,16 +16,15 @@ import '../../../core/widgets/saic_form_section.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 
-class StudentRegistrationScreen extends ConsumerStatefulWidget {
+class StudentRegistrationScreen extends StatefulWidget {
   const StudentRegistrationScreen({super.key});
 
   @override
-  ConsumerState<StudentRegistrationScreen> createState() =>
+  State<StudentRegistrationScreen> createState() =>
       _StudentRegistrationScreenState();
 }
 
-class _StudentRegistrationScreenState
-    extends ConsumerState<StudentRegistrationScreen> {
+class _StudentRegistrationScreenState extends State<StudentRegistrationScreen> {
   final _fullNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -65,8 +65,8 @@ class _StudentRegistrationScreenState
 
   Future<void> _loadCatalog() async {
     try {
-      final catalog = await ref
-          .read(authRepositoryProvider)
+      final catalog = await context
+          .read<AuthRepository>()
           .fetchAcademicCatalog();
       if (!mounted) return;
       final firstProg = catalog.programs.firstOrNull?.id;
@@ -106,7 +106,10 @@ class _StudentRegistrationScreenState
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _loadError = error.toString();
+        _loadError = SaicApiError.message(
+          error,
+          fallback: 'Unable to load academic catalog.',
+        );
       });
     }
   }
@@ -146,7 +149,7 @@ class _StudentRegistrationScreenState
   }
 
   Future<void> _attachCollegeId() async {
-    final picker = ref.read(collegeIdPickerProvider);
+    final picker = context.read<CollegeIdPickerFn>();
     try {
       final file = await picker();
       if (!mounted) return;
@@ -186,7 +189,7 @@ class _StudentRegistrationScreenState
       _lookupError = false;
     });
     try {
-      final lookup = ref.read(studentLookupProvider);
+      final lookup = context.read<StudentLookupFn>();
       final result = await lookup(sid);
       if (!mounted) return;
       if (result.alreadyRegistered) {
@@ -262,32 +265,30 @@ class _StudentRegistrationScreenState
       _validationError = null;
     });
 
-    await ref
-        .read(authControllerProvider.notifier)
-        .registerStudent(
-          StudentRegistrationInput(
-            fullName: _fullNameController.text,
-            email: _emailController.text,
-            phone: _phoneController.text,
-            password: _passwordController.text,
-            studentIdNumber: _studentIdController.text,
-            programId: _programId!,
-            departmentId: _departmentId!,
-            sessionId: _sessionId!,
-            termId: _termId,
-            batchId: _batchId!,
-            sectionId: _sectionId!,
-            branchId: _branchId,
-            collegeIdBytes: file?.bytes,
-            collegeIdFilename: file?.filename,
-          ),
-        );
+    await context.read<AuthBloc>().registerStudent(
+      StudentRegistrationInput(
+        fullName: _fullNameController.text,
+        email: _emailController.text,
+        phone: _phoneController.text,
+        password: _passwordController.text,
+        studentIdNumber: _studentIdController.text,
+        programId: _programId!,
+        departmentId: _departmentId!,
+        sessionId: _sessionId!,
+        termId: _termId,
+        batchId: _batchId!,
+        sectionId: _sectionId!,
+        branchId: _branchId,
+        collegeIdBytes: file?.bytes,
+        collegeIdFilename: file?.filename,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final authState = ref.watch(authControllerProvider);
+    final authState = context.watch<AuthBloc>().state;
     final catalog = _catalog;
 
     return Scaffold(

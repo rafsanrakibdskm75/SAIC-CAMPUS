@@ -1,14 +1,30 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saic_campus/core/bloc/saic_app_scope.dart';
+import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
-import 'package:saic_campus/features/authentication/application/auth_controller.dart';
+import 'package:saic_campus/core/network/dto/auth_dtos.dart';
+import 'package:saic_campus/features/academic_modules/data/academic_modules_repository.dart';
+import 'package:saic_campus/features/authentication/data/auth_repository.dart';
 import 'package:saic_campus/features/routine/presentation/routine_screen.dart';
 import 'package:saic_campus/l10n/app_localizations.dart';
 
-class _StaticAuth extends AuthController {
+class _FakeRoutineModulesRepo extends Fake implements AcademicModulesRepository {
   @override
-  AuthState build() => const AuthState.unauthenticated();
+  Future<CachedResourceResult<List<RoutineEntryDto>>> fetchStudentRoutineCached(
+    String userId,
+  ) async =>
+      const CachedResourceResult<List<RoutineEntryDto>>(
+        data: [],
+        isFromCache: true,
+      );
+}
+
+class _FakeRoutineAuthRepo extends Fake implements AuthRepository {
+  @override
+  Future<StudentAcademicOverviewDto> fetchStudentAcademicOverview() async =>
+      throw Exception('Not available in test');
 }
 
 void main() {
@@ -18,17 +34,16 @@ void main() {
     ) async {
       await tester.binding.setSurfaceSize(Size(width, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            authControllerProvider.overrideWith(_StaticAuth.new),
-            studentRoutineProvider.overrideWith(
-              (ref) async => const CachedResourceResult<List<RoutineEntryDto>>(
-                data: [],
-                isFromCache: true,
-              ),
-            ),
-          ],
+        SaicAppScope(
+          database: db,
+          authRepository: _FakeRoutineAuthRepo(),
+          academicModulesRepository: _FakeRoutineModulesRepo(),
+          hydratePreferences: false,
+          autoCheckAppGate: false,
+          autoRestoreAuth: false,
           child: MaterialApp(
             theme: ThemeData.dark(),
             locale: const Locale('bn'),
@@ -56,17 +71,16 @@ void main() {
   testWidgets('Routine date picker and cached state remain available', (
     tester,
   ) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authControllerProvider.overrideWith(_StaticAuth.new),
-          studentRoutineProvider.overrideWith(
-            (ref) async => const CachedResourceResult<List<RoutineEntryDto>>(
-              data: [],
-              isFromCache: true,
-            ),
-          ),
-        ],
+      SaicAppScope(
+        database: db,
+        authRepository: _FakeRoutineAuthRepo(),
+        academicModulesRepository: _FakeRoutineModulesRepo(),
+        hydratePreferences: false,
+        autoCheckAppGate: false,
+        autoRestoreAuth: false,
         child: const MaterialApp(
           localizationsDelegates: [
             AppLocalizations.delegate,

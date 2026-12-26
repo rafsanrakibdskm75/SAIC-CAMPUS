@@ -276,7 +276,16 @@ final class StudentsRoutes
                     $whereSql .= ' AND prs.department_id = ?';
                     $params[] = (string) $req->query['departmentId'];
                 }
-                if (!empty($req->query['sectionId'])) {
+                $isAdminActor = AuthMiddleware::isAdminOrHigher($req->user)
+                    || in_array('STUDENT_MANAGE', $req->user['permissions'] ?? [], true);
+                if (!$isAdminActor) {
+                    $guideSectionId = (string) ($req->user['guideSectionId'] ?? '');
+                    if ($guideSectionId === '') {
+                        Response::ok(['items' => [], 'total' => 0]);
+                    }
+                    $whereSql .= ' AND prs.section_id = ?';
+                    $params[] = $guideSectionId;
+                } elseif (!empty($req->query['sectionId'])) {
                     $whereSql .= ' AND prs.section_id = ?';
                     $params[] = (string) $req->query['sectionId'];
                 }
@@ -338,6 +347,15 @@ final class StudentsRoutes
                     !Validator::isUuid($sessionId) || !Validator::isUuid($batchId) || !Validator::isUuid($sectionId)
                 ) {
                     Response::fail(400, 'VALIDATION_ERROR', 'Invalid student information fields');
+                }
+
+                $isAdminActor = AuthMiddleware::isAdminOrHigher($req->user)
+                    || in_array('STUDENT_MANAGE', $req->user['permissions'] ?? [], true);
+                if (!$isAdminActor) {
+                    $guideSectionId = (string) ($req->user['guideSectionId'] ?? '');
+                    if ($guideSectionId === '' || $sectionId !== $guideSectionId) {
+                        Response::fail(403, 'FORBIDDEN', 'Guide Teachers can only pre-register students in their assigned guide section');
+                    }
                 }
 
                 if ($createAccount && (!Validator::isEmail($emailRaw) || strlen($password) < 8)) {
@@ -461,6 +479,11 @@ final class StudentsRoutes
                 if (!$preReg) {
                     Response::fail(404, 'NOT_FOUND', 'Pre-registered student record not found for this College Student ID / Roll');
                 }
+                $isAdminActor = AuthMiddleware::isAdminOrHigher($req->user)
+                    || in_array('STUDENT_MANAGE', $req->user['permissions'] ?? [], true);
+                if (!$isAdminActor && (string) ($preReg['section_id'] ?? '') !== (string) ($req->user['guideSectionId'] ?? '')) {
+                    Response::fail(403, 'FORBIDDEN', 'Guide Teachers can only activate students in their assigned guide section');
+                }
                 if (!empty($preReg['claimed_by_user_id'])) {
                     Response::fail(409, 'ALREADY_CLAIMED', 'This student already has an active account');
                 }
@@ -534,9 +557,14 @@ final class StudentsRoutes
             AuthMiddleware::requireStudentProvisionAccess(),
             static function (Request $req): void {
                 $id = $req->params['id'];
-                $row = Db::queryOne('SELECT id, claimed_by_user_id FROM pre_registered_students WHERE id = ?', [$id]);
+                $row = Db::queryOne('SELECT id, section_id, claimed_by_user_id FROM pre_registered_students WHERE id = ?', [$id]);
                 if (!$row) {
                     Response::fail(404, 'NOT_FOUND', 'Pre-registered student record not found');
+                }
+                $isAdminActor = AuthMiddleware::isAdminOrHigher($req->user)
+                    || in_array('STUDENT_MANAGE', $req->user['permissions'] ?? [], true);
+                if (!$isAdminActor && (string) ($row['section_id'] ?? '') !== (string) ($req->user['guideSectionId'] ?? '')) {
+                    Response::fail(403, 'FORBIDDEN', 'Guide Teachers can only remove students in their assigned guide section');
                 }
                 if (!empty($row['claimed_by_user_id'])) {
                     Response::fail(400, 'ALREADY_CLAIMED', 'Cannot delete a student record that already has a registered account');

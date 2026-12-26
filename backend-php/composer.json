@@ -25,6 +25,7 @@
     "serve": "php -S 0.0.0.0:3001 router.php",
     "test": "php tests/run.php",
     "test:smoke": "php tests/smoke.php",
-    "lint": "find src database tests -name '*.php' -print0 | xargs -0 -n1 php -l"
+    "test:integration": "php tests/integration_rbac_push.php",
+    "lint": "find src database scripts tests -name '*.php' -print0 | xargs -0 -n1 php -l"
   }
 }

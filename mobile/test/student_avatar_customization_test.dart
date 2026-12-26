@@ -4,16 +4,17 @@ import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saic_campus/app/theme/saic_theme.dart';
+import 'package:saic_campus/core/bloc/saic_app_scope.dart';
 import 'package:saic_campus/core/database/app_database.dart';
-import 'package:saic_campus/core/network/dio_client.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/core/storage/secure_token_storage.dart';
-import 'package:saic_campus/features/authentication/application/auth_controller.dart';
+import 'package:saic_campus/features/authentication/application/auth_bloc.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
+import 'package:saic_campus/features/notifications/application/push_notification_service.dart';
+import 'package:saic_campus/features/notifications/data/notifications_repository.dart';
 import 'package:saic_campus/features/profile/presentation/digital_id_card_screen.dart';
 import 'package:saic_campus/features/profile/presentation/profile_screen.dart';
 import 'package:saic_campus/features/profile/presentation/student_avatar_picker.dart';
@@ -273,23 +274,38 @@ void main() {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
 
-      final container = ProviderContainer(
-        overrides: [
-          authRepositoryProvider.overrideWithValue(authRepo),
-          dioProvider.overrideWithValue(dio),
-          appDatabaseProvider.overrideWithValue(db),
-          secureTokenStorageProvider.overrideWithValue(_TestSecureStorage()),
-          studentAvatarPickerProvider.overrideWithValue(
-            () async =>
-                PickedAvatarImage(bytes: pngBytes!, filename: 'gallery.png'),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
+      final notifRepo = NotificationsRepository(dio, db);
+      final pushService = PushNotificationService(notifRepo);
+      addTearDown(pushService.dispose);
+      final authBloc = AuthBloc(
+        repository: authRepo,
+        tokenStorage: _TestSecureStorage(),
+        database: db,
+        pushService: pushService,
+        autoRestore: false,
+      )..add(const AuthRestoreRequested());
+      addTearDown(() async {
+        await authBloc.close().timeout(
+          const Duration(seconds: 2),
+          onTimeout: () {},
+        );
+      });
+      Future<PickedAvatarImage?> pickerFn() async =>
+          PickedAvatarImage(bytes: pngBytes!, filename: 'gallery.png');
 
       await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
+        SaicAppScope(
+          authRepository: authRepo,
+          dio: dio,
+          database: db,
+          tokenStorage: _TestSecureStorage(),
+          notificationsRepository: notifRepo,
+          pushNotificationService: pushService,
+          authBloc: authBloc,
+          studentAvatarPicker: pickerFn,
+          hydratePreferences: false,
+          autoCheckAppGate: false,
+          autoRestoreAuth: false,
           child: MaterialApp(
             theme: SaicTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -332,24 +348,35 @@ void main() {
 
       expect(adapter.postCalls, 1);
       expect(
-        container.read(authControllerProvider).user?.avatarUrl,
+        authBloc.state.user?.avatarUrl,
         'https://example.invalid/avatar-1.png',
       );
-      expect(container.read(authControllerProvider).user?.idCardLocked, isTrue);
+      expect(authBloc.state.user?.idCardLocked, isTrue);
       expect(find.text('Replace Photo'), findsOneWidget);
       expect(find.text('Remove Photo'), findsOneWidget);
 
       // Confirm cross-surface consistency on ProfileScreen & StudentProfileDrawer.
       await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
+        SaicAppScope(
+          key: UniqueKey(),
+          authRepository: authRepo,
+          dio: dio,
+          database: db,
+          tokenStorage: _TestSecureStorage(),
+          notificationsRepository: notifRepo,
+          pushNotificationService: pushService,
+          authBloc: authBloc,
+          studentAvatarPicker: pickerFn,
+          hydratePreferences: false,
+          autoCheckAppGate: false,
+          autoRestoreAuth: false,
           child: MaterialApp(
             theme: SaicTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
               body: StudentProfileDrawer(
-                user: container.read(authControllerProvider).user!,
+                user: authBloc.state.user!,
                 onProfilePressed: () {},
                 onDigitalIdPressed: () {},
                 onSecurityPressed: () {},
@@ -362,8 +389,19 @@ void main() {
       expect(find.byType(Image), findsOneWidget);
 
       await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
+        SaicAppScope(
+          key: UniqueKey(),
+          authRepository: authRepo,
+          dio: dio,
+          database: db,
+          tokenStorage: _TestSecureStorage(),
+          notificationsRepository: notifRepo,
+          pushNotificationService: pushService,
+          authBloc: authBloc,
+          studentAvatarPicker: pickerFn,
+          hydratePreferences: false,
+          autoCheckAppGate: false,
+          autoRestoreAuth: false,
           child: MaterialApp(
             theme: SaicTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -377,8 +415,19 @@ void main() {
 
       // Go back to DigitalIdCardScreen and remove custom photo.
       await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
+        SaicAppScope(
+          key: UniqueKey(),
+          authRepository: authRepo,
+          dio: dio,
+          database: db,
+          tokenStorage: _TestSecureStorage(),
+          notificationsRepository: notifRepo,
+          pushNotificationService: pushService,
+          authBloc: authBloc,
+          studentAvatarPicker: pickerFn,
+          hydratePreferences: false,
+          autoCheckAppGate: false,
+          autoRestoreAuth: false,
           child: MaterialApp(
             theme: SaicTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -396,8 +445,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(adapter.deleteCalls, 1);
-      expect(container.read(authControllerProvider).user?.avatarUrl, isNull);
-      expect(container.read(authControllerProvider).user?.idCardLocked, isTrue);
+      expect(authBloc.state.user?.avatarUrl, isNull);
+      expect(authBloc.state.user?.idCardLocked, isTrue);
       expect(find.text('Add Photo'), findsOneWidget);
       expect(find.text('Remove Photo'), findsNothing);
       expect(find.text('MH'), findsOneWidget);
@@ -422,13 +471,36 @@ void main() {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
 
-      final container = ProviderContainer(
-        overrides: [
-          authRepositoryProvider.overrideWithValue(authRepo),
-          dioProvider.overrideWithValue(dio),
-          appDatabaseProvider.overrideWithValue(db),
-          secureTokenStorageProvider.overrideWithValue(_TestSecureStorage()),
-          studentAvatarPickerProvider.overrideWithValue(() async {
+      final notifRepo = NotificationsRepository(dio, db);
+      final pushService = PushNotificationService(notifRepo);
+      addTearDown(pushService.dispose);
+      final authBloc = AuthBloc(
+        repository: authRepo,
+        tokenStorage: _TestSecureStorage(),
+        database: db,
+        pushService: pushService,
+        autoRestore: false,
+      )..add(const AuthRestoreRequested());
+      addTearDown(() async {
+        await authBloc.close().timeout(
+          const Duration(seconds: 2),
+          onTimeout: () {},
+        );
+      });
+
+      await tester.pumpWidget(
+        SaicAppScope(
+          authRepository: authRepo,
+          dio: dio,
+          database: db,
+          tokenStorage: _TestSecureStorage(),
+          notificationsRepository: notifRepo,
+          pushNotificationService: pushService,
+          authBloc: authBloc,
+          hydratePreferences: false,
+          autoCheckAppGate: false,
+          autoRestoreAuth: false,
+          studentAvatarPicker: () async {
             if (pickerMode == 'permission_denied') {
               throw const AvatarPickerException(
                 'Photo gallery access was denied. Please enable photo permissions in device settings and try again.',
@@ -442,14 +514,7 @@ void main() {
               );
             }
             return PickedAvatarImage(bytes: pngBytes!, filename: 'ok.png');
-          }),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
+          },
           child: MaterialApp(
             theme: SaicTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -503,7 +568,7 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(find.textContaining('Upload failed temporarily'), findsOneWidget);
-      expect(container.read(authControllerProvider).user?.avatarUrl, isNull);
+      expect(authBloc.state.user?.avatarUrl, isNull);
     },
   );
 }

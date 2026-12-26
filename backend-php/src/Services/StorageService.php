@@ -72,7 +72,8 @@ final class StorageService
 
             $tmpPath = (string) ($file['tmp_name'] ?? '');
             $originalName = (string) ($file['name'] ?? 'file');
-            $mime = (string) ($file['type'] ?? '');
+            // Never trust client-supplied $_FILES['type']; detect MIME from disk
+            $mime = '';
             if (function_exists('finfo_open') && is_file($tmpPath)) {
                 $finfo = finfo_open(FILEINFO_MIME_TYPE);
                 if ($finfo !== false) {
@@ -84,8 +85,8 @@ final class StorageService
                 }
             }
 
-            if (!in_array($mime, self::ALLOWED_MIME, true)) {
-                Response::fail(400, 'UNSUPPORTED_FILE_TYPE', "Unsupported file type: {$mime}");
+            if ($mime === '' || !in_array($mime, self::ALLOWED_MIME, true)) {
+                Response::fail(400, 'UNSUPPORTED_FILE_TYPE', 'Unsupported or unrecognized file type');
             }
             if (!is_file($tmpPath) || !self::verifyUploadedFileMagicBytes($tmpPath, $mime)) {
                 Response::fail(400, 'UNSUPPORTED_FILE_TYPE', 'File contents do not match the declared type');
@@ -168,8 +169,8 @@ final class StorageService
             return $b0 === 0xd0 && $b1 === 0xcf && $b2 === 0x11 && $b3 === 0xe0;
         }
         if ($mimeType === 'text/plain') {
-            $head = strtolower((string) @file_get_contents($absPath, false, null, 0, 65536));
-            return !str_contains($head, '<?php') && !str_contains($head, '<script');
+            $content = strtolower((string) @file_get_contents($absPath, false, null, 0, 512 * 1024));
+            return !str_contains($content, '<?php') && !str_contains($content, '<script');
         }
         return false;
     }
@@ -203,25 +204,38 @@ final class StorageService
         return $candidate;
     }
 
-    public static function createSignedDownloadUrl(string $storageKey, string $fileName = ''): string
+    public static function isSensitiveStorageKey(string $storageKey): bool
+    {
+        $norm = ltrim(str_replace('\\', '/', $storageKey), '/');
+        return str_starts_with($norm, 'college-ids/')
+            || str_starts_with($norm, 'submissions/')
+            || str_starts_with($norm, 'id-cards/');
+    }
+
+    public static function createSignedDownloadUrl(string $storageKey, string $fileName = '', ?string $userId = null): string
     {
         $ttl = Env::int('STORAGE_SIGNED_URL_TTL_SECONDS', 300);
         $secret = Env::requireSecret('STORAGE_SIGNING_SECRET');
         $exp = time() + $ttl;
-        $sig = hash_hmac('sha256', "{$storageKey}|{$exp}", $secret);
+        $safeName = str_replace(['"', "\r", "\n"], '', $fileName);
+        $boundUid = trim((string) ($userId ?? ''));
+        $sig = hash_hmac('sha256', "{$storageKey}|{$exp}|{$safeName}|{$boundUid}", $secret);
 
         $params = [
             'key' => $storageKey,
             'exp' => (string) $exp,
             'sig' => $sig,
         ];
-        if ($fileName !== '') {
-            $params['name'] = $fileName;
+        if ($safeName !== '') {
+            $params['name'] = $safeName;
+        }
+        if ($boundUid !== '') {
+            $params['uid'] = $boundUid;
         }
         return '/api/v1/storage/download?' . http_build_query($params);
     }
 
-    public static function verifySignedDownload(string $storageKey, mixed $exp, mixed $sig): bool
+    public static function verifySignedDownload(string $storageKey, mixed $exp, mixed $sig, string $fileName = '', string $boundUid = ''): bool
     {
         if ($storageKey === '' || !is_numeric($exp)) {
             return false;
@@ -231,7 +245,8 @@ final class StorageService
             return false;
         }
         $secret = Env::requireSecret('STORAGE_SIGNING_SECRET');
-        $expected = hash_hmac('sha256', "{$storageKey}|{$expNum}", $secret);
+        $safeName = str_replace(['"', "\r", "\n"], '', $fileName);
+        $expected = hash_hmac('sha256', "{$storageKey}|{$expNum}|{$safeName}|{$boundUid}", $secret);
         return hash_equals($expected, (string) ($sig ?? ''));
     }
 

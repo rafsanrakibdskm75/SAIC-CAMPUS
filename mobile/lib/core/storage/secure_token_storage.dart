@@ -1,4 +1,3 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Isolated hardware-backed token storage boundary (Keychain / Android Keystore).
@@ -48,7 +47,3 @@ class SecureTokenStorage {
     ]);
   }
 }
-
-final secureTokenStorageProvider = Provider<SecureTokenStorage>((ref) {
-  return SecureTokenStorage();
-});

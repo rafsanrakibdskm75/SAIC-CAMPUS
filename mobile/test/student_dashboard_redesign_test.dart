@@ -1,14 +1,14 @@
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saic_campus/app/app.dart';
-import 'package:saic_campus/app/router/app_router.dart';
-import 'package:saic_campus/app/theme/theme_controller.dart';
+import 'package:saic_campus/app/theme/theme_cubit.dart';
+import 'package:saic_campus/core/bloc/saic_app_scope.dart';
 import 'package:saic_campus/core/database/app_database.dart';
-import 'package:saic_campus/core/localization/locale_controller.dart';
+import 'package:saic_campus/core/localization/locale_cubit.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/core/storage/secure_token_storage.dart';
@@ -313,7 +313,7 @@ class _RedesignModulesRepository implements AcademicModulesRepository {
   }) async {}
 }
 
-Future<ProviderContainer> _pumpStudentApp(
+Future<void> _pumpStudentApp(
   WidgetTester tester, {
   String? avatarUrl,
   Size viewportSize = const Size(390, 844),
@@ -332,34 +332,27 @@ Future<ProviderContainer> _pumpStudentApp(
   final db = AppDatabase(NativeDatabase.memory());
   addTearDown(db.close);
 
-  final container = ProviderContainer(
-    overrides: [
-      authRepositoryProvider.overrideWithValue(
-        _RedesignAuthRepository(avatarUrl: avatarUrl),
-      ),
-      academicModulesRepositoryProvider.overrideWithValue(
-        const _RedesignModulesRepository(),
-      ),
-      appDatabaseProvider.overrideWithValue(db),
-      secureTokenStorageProvider.overrideWithValue(_TestSecureTokenStorage()),
-    ],
+  final themeCubit = ThemeCubit(
+    initialMode: dark ? ThemeMode.dark : ThemeMode.light,
+    hydrate: false,
   );
-  addTearDown(container.dispose);
-
-  if (dark) {
-    container
-        .read(themeControllerProvider.notifier)
-        .setThemeMode(ThemeMode.dark);
-  }
-  if (bangla) {
-    container
-        .read(localeControllerProvider.notifier)
-        .setLocale(const Locale('bn'));
-  }
+  addTearDown(themeCubit.close);
+  final localeCubit = LocaleCubit(
+    initialLocale: bangla ? const Locale('bn') : const Locale('en'),
+    hydrate: false,
+  );
+  addTearDown(localeCubit.close);
 
   await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: container,
+    SaicAppScope(
+      authRepository: _RedesignAuthRepository(avatarUrl: avatarUrl),
+      academicModulesRepository: const _RedesignModulesRepository(),
+      database: db,
+      tokenStorage: _TestSecureTokenStorage(),
+      themeCubit: themeCubit,
+      localeCubit: localeCubit,
+      hydratePreferences: false,
+      autoCheckAppGate: false,
       child: MediaQuery(
         data: MediaQueryData(
           size: viewportSize,
@@ -371,7 +364,6 @@ Future<ProviderContainer> _pumpStudentApp(
     ),
   );
   await tester.pumpAndSettle();
-  return container;
 }
 
 void main() {
@@ -440,7 +432,7 @@ void main() {
   testWidgets(
     'Transparent floating nav bar extends body, handles rapid liquid switching, and syncs with router',
     (tester) async {
-      final container = await _pumpStudentApp(tester);
+      await _pumpStudentApp(tester);
 
       final shellScaffold = tester.widget<Scaffold>(
         find
@@ -482,7 +474,8 @@ void main() {
       expect(tester.widget<SaicFloatingLiquidNavBar>(nav).selectedIndex, 0);
 
       // Router navigation keeps bottom nav selection synchronized.
-      container.read(appRouterProvider).go('/student/materials');
+      GoRouter.of(tester.element(find.byType(Scaffold).first))
+          .go('/student/materials');
       await tester.pumpAndSettle();
       expect(tester.widget<SaicFloatingLiquidNavBar>(nav).selectedIndex, 2);
     },

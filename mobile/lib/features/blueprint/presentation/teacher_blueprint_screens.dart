@@ -1,4 +1,4 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,11 +18,11 @@ String _offeringId(Map<String, dynamic> o) =>
     bpStr(o, ['offering_id', 'offeringId', 'id']);
 
 /// Dashboard stats + quick actions, embedded on the teacher home.
-class TeacherBlueprintSection extends ConsumerWidget {
+class TeacherBlueprintSection extends StatelessWidget {
   const TeacherBlueprintSection({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -92,16 +92,15 @@ class TeacherBlueprintSection extends ConsumerWidget {
   }
 }
 
-class TeacherAttendanceScreen extends ConsumerStatefulWidget {
+class TeacherAttendanceScreen extends StatefulWidget {
   const TeacherAttendanceScreen({super.key});
 
   @override
-  ConsumerState<TeacherAttendanceScreen> createState() =>
+  State<TeacherAttendanceScreen> createState() =>
       _TeacherAttendanceScreenState();
 }
 
-class _TeacherAttendanceScreenState
-    extends ConsumerState<TeacherAttendanceScreen> {
+class _TeacherAttendanceScreenState extends State<TeacherAttendanceScreen> {
   List<Map<String, dynamic>> _offerings = const [];
   List<Map<String, dynamic>> _students = const [];
   String? _selectedOfferingId;
@@ -118,7 +117,7 @@ class _TeacherAttendanceScreenState
 
   Future<void> _loadOfferings() async {
     try {
-      final data = await ref.read(blueprintApiProvider).get('/teacher/classes');
+      final data = await context.read<BlueprintApi>().get('/teacher/classes');
       if (!mounted) return;
       setState(() {
         _offerings = bpList(data, ['classes', 'offerings']);
@@ -140,9 +139,7 @@ class _TeacherAttendanceScreenState
       _error = null;
     });
     try {
-      final data = await ref
-          .read(blueprintApiProvider)
-          .get(
+      final data = await context.read<BlueprintApi>().get(
             '/teacher/attendance/students',
             query: {'offeringId': offeringId},
           );
@@ -178,7 +175,7 @@ class _TeacherAttendanceScreenState
       final now = DateTime.now();
       final date =
           '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-      await ref.read(blueprintApiProvider).post('/teacher/attendance', {
+      await context.read<BlueprintApi>().post('/teacher/attendance', {
         'offeringId': _selectedOfferingId,
         'date': date,
         'records': [
@@ -277,14 +274,14 @@ class _TeacherAttendanceScreenState
   String _offeringIdOf(Map<String, dynamic> o) => _offeringId(o);
 }
 
-class TeacherMarksScreen extends ConsumerStatefulWidget {
+class TeacherMarksScreen extends StatefulWidget {
   const TeacherMarksScreen({super.key});
 
   @override
-  ConsumerState<TeacherMarksScreen> createState() => _TeacherMarksScreenState();
+  State<TeacherMarksScreen> createState() => _TeacherMarksScreenState();
 }
 
-class _TeacherMarksScreenState extends ConsumerState<TeacherMarksScreen> {
+class _TeacherMarksScreenState extends State<TeacherMarksScreen> {
   List<Map<String, dynamic>> _exams = const [];
   List<Map<String, dynamic>> _students = const [];
   String? _examId;
@@ -318,13 +315,82 @@ class _TeacherMarksScreenState extends ConsumerState<TeacherMarksScreen> {
 
   Future<void> _load() async {
     try {
-      final api = ref.read(blueprintApiProvider);
+      final api = context.read<BlueprintApi>();
       final exams = bpList(await api.get('/teacher/exams'), ['exams']);
-      final students = bpList(await api.get('/teacher/students'), ['students']);
       if (!mounted) return;
       setState(() {
         _exams = exams;
-        _students = students;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = bpError(e);
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _onExamSelected(String? examId) async {
+    setState(() {
+      _examId = examId;
+      _students = const [];
+      _error = null;
+    });
+    for (final map in _controllers.values) {
+      for (final controller in map.values) {
+        controller.dispose();
+      }
+    }
+    _controllers.clear();
+    if (examId == null || examId.isEmpty) return;
+
+    setState(() => _loading = true);
+    try {
+      final api = context.read<BlueprintApi>();
+      final detail = await api.get('/exams/$examId');
+      final sectionId = bpStr(detail, ['section_id', 'sectionId']);
+      final existingMarks = bpList(detail, ['marks']);
+      final existingByStudent = <String, Map<String, dynamic>>{};
+      for (final m in existingMarks) {
+        final sid = bpStr(m, ['student_profile_id', 'studentProfileId']);
+        if (sid.isNotEmpty) {
+          existingByStudent[sid] = m;
+        }
+      }
+
+      List<Map<String, dynamic>> roster = const [];
+      if (sectionId.isNotEmpty) {
+        roster = bpList(
+          await api.get('/teachers/me/classes/$sectionId'),
+          ['students'],
+        );
+      } else {
+        roster = bpList(await api.get('/teacher/students'), ['students']);
+      }
+
+      for (final s in roster) {
+        final sid = bpStr(s, ['student_profile_id', 'studentProfileId', 'id']);
+        final prev = existingByStudent[sid];
+        if (sid.isNotEmpty && prev != null) {
+          final ctrls = _forStudent(sid);
+          final written = prev['written_marks'] ?? prev['writtenMarks'];
+          final mcq = prev['mcq_marks'] ?? prev['mcqMarks'];
+          final practical = prev['practical_marks'] ?? prev['practicalMarks'];
+          final attendance =
+              prev['attendance_marks'] ?? prev['attendanceMarks'];
+          if (written != null) ctrls['writtenMarks']?.text = '$written';
+          if (mcq != null) ctrls['mcqMarks']?.text = '$mcq';
+          if (practical != null) ctrls['practicalMarks']?.text = '$practical';
+          if (attendance != null) {
+            ctrls['attendanceMarks']?.text = '$attendance';
+          }
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _students = roster;
         _loading = false;
       });
     } catch (e) {
@@ -345,33 +411,42 @@ class _TeacherMarksScreenState extends ConsumerState<TeacherMarksScreen> {
 
   Future<void> _save({required bool submit}) async {
     if (_examId == null) return;
+    final payload = <Map<String, dynamic>>[];
+    for (final s in _students) {
+      final sid = bpStr(s, ['student_profile_id', 'studentProfileId', 'id']);
+      if (sid.isEmpty) continue;
+      final ctrls = _controllers[sid];
+      if (ctrls == null) continue;
+      // Never overwrite unmarked students with 0: only submit rows where at
+      // least one component has been explicitly entered.
+      final hasAnyValue = _components.any(
+        (c) => (ctrls[c.$1]?.text.trim() ?? '').isNotEmpty,
+      );
+      if (!hasAnyValue) continue;
+      payload.add({
+        'studentProfileId': sid,
+        for (final (key, _) in _components)
+          key: bpNum(ctrls[key]?.text),
+      });
+    }
+    if (payload.isEmpty) {
+      bpToast(context, 'Enter marks for at least one student before saving.');
+      return;
+    }
     setState(() => _saving = true);
     try {
-      final api = ref.read(blueprintApiProvider);
-      await api.post('/teacher/marks', {
-        'examId': _examId,
-        'marks': [
-          for (final s in _students)
-            {
-              'studentProfileId': bpStr(s, [
-                'student_profile_id',
-                'studentProfileId',
-                'id',
-              ]),
-              for (final (key, _) in _components)
-                key: bpNum(
-                  _forStudent(
-                    bpStr(s, ['student_profile_id', 'studentProfileId', 'id']),
-                  )[key]?.text,
-                ),
-            },
-        ],
-      });
+      final api = context.read<BlueprintApi>();
+      await api.post('/teacher/marks', {'examId': _examId, 'marks': payload});
       if (submit) {
         await api.post('/teacher/marks/submit', {'examId': _examId});
       }
       if (!mounted) return;
-      bpToast(context, submit ? 'Marks submitted for review.' : 'Marks saved.');
+      bpToast(
+        context,
+        submit
+            ? 'Submitted marks for ${payload.length} student(s) for review.'
+            : 'Saved marks for ${payload.length} student(s).',
+      );
     } catch (e) {
       if (!mounted) return;
       bpToast(context, bpError(e));
@@ -409,7 +484,7 @@ class _TeacherMarksScreenState extends ConsumerState<TeacherMarksScreen> {
                         ),
                       ),
                   ],
-                  onChanged: (value) => setState(() => _examId = value),
+                  onChanged: _onExamSelected,
                 ),
                 const SizedBox(height: SaicSpacing.md),
                 if (_students.isEmpty)
@@ -470,15 +545,23 @@ class _TeacherMarksScreenState extends ConsumerState<TeacherMarksScreen> {
   }
 }
 
-class TeacherLeaveScreen extends ConsumerWidget {
+class TeacherLeaveScreen extends StatefulWidget {
   const TeacherLeaveScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  State<TeacherLeaveScreen> createState() => _TeacherLeaveScreenState();
+}
+
+class _TeacherLeaveScreenState extends State<TeacherLeaveScreen> {
+  int _reloadTick = 0;
+
+  @override
+  Widget build(BuildContext context) {
     return BpScaffold(
       title: 'Leave Requests',
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
+          final api = context.read<BlueprintApi>();
           final values = await bpFormDialog(
             context,
             title: 'Apply for Leave',
@@ -492,9 +575,8 @@ class TeacherLeaveScreen extends ConsumerWidget {
           );
           if (values == null || !context.mounted) return;
           try {
-            await ref
-                .read(blueprintApiProvider)
-                .post('/teacher/leave-requests', values);
+            await api.post('/teacher/leave-requests', values);
+            if (mounted) setState(() => _reloadTick++);
             if (context.mounted) bpToast(context, 'Leave request sent.');
           } catch (e) {
             if (context.mounted) bpToast(context, bpError(e));
@@ -504,6 +586,7 @@ class TeacherLeaveScreen extends ConsumerWidget {
         label: const Text('Apply'),
       ),
       child: BpLoader<dynamic>(
+        key: ValueKey(_reloadTick),
         loader: (api) => api.get('/teacher/leave-requests'),
         builder: (context, data, reload) {
           final items = bpList(data, ['leaveRequests', 'requests']);

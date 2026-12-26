@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../core/widgets/saic_form_section.dart';
 import 'college_id_picker.dart';
@@ -150,21 +151,24 @@ class AuthSubmitButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return FilledButton(
-      onPressed: busy ? null : onPressed,
-      child: busy
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                const SizedBox(width: SaicSpacing.xs),
-                Flexible(child: Text(l10n.authSubmitting)),
-              ],
-            )
-          : Text(label),
+    return SaicPressable(
+      enabled: !busy,
+      child: FilledButton(
+        onPressed: busy ? null : onPressed,
+        child: busy
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: SaicSpacing.xs),
+                  Flexible(child: Text(l10n.authSubmitting)),
+                ],
+              )
+            : Text(label),
+      ),
     );
   }
 }

@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/dio_client.dart';
 
@@ -39,10 +38,6 @@ class BlueprintApi {
     return res.data?['data'];
   }
 }
-
-final blueprintApiProvider = Provider<BlueprintApi>((ref) {
-  return BlueprintApi(ref.watch(dioProvider));
-});
 
 /// Extracts a list from common envelope shapes: a bare list, or a map
 /// holding items/data/`<key>`.

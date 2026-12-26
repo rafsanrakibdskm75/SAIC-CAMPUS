@@ -1,14 +1,13 @@
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saic_campus/app/app.dart';
-import 'package:saic_campus/app/router/app_router.dart';
-import 'package:saic_campus/app/theme/theme_controller.dart';
-import 'package:saic_campus/core/localization/locale_controller.dart';
+import 'package:saic_campus/app/theme/theme_cubit.dart';
+import 'package:saic_campus/core/bloc/saic_app_scope.dart';
+import 'package:saic_campus/core/localization/locale_cubit.dart';
 import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
@@ -589,7 +588,9 @@ class _Phase456ModulesRepository implements AcademicModulesRepository {
   }
 }
 
-Future<ProviderContainer> _bootPhase456App(
+typedef _Phase456Handle = ({ThemeCubit themeCubit, LocaleCubit localeCubit});
+
+Future<_Phase456Handle> _bootPhase456App(
   WidgetTester tester, {
   required bool isTeacher,
   required _Phase456ModulesRepository modulesRepo,
@@ -603,23 +604,22 @@ Future<ProviderContainer> _bootPhase456App(
   final memoryDb = AppDatabase(NativeDatabase.memory());
   addTearDown(memoryDb.close);
 
-  final container = ProviderContainer(
-    overrides: [
-      appDatabaseProvider.overrideWithValue(memoryDb),
-      secureTokenStorageProvider.overrideWithValue(_TestSecureTokenStorage()),
-      authRepositoryProvider.overrideWithValue(
-        _Phase456AuthRepository(isTeacher: isTeacher),
-      ),
-      academicModulesRepositoryProvider.overrideWithValue(modulesRepo),
-      if (documentPicker != null)
-        academicDocumentPickerProvider.overrideWithValue(documentPicker),
-    ],
-  );
-  addTearDown(container.dispose);
+  final themeCubit = ThemeCubit(hydrate: false);
+  addTearDown(themeCubit.close);
+  final localeCubit = LocaleCubit(hydrate: false);
+  addTearDown(localeCubit.close);
 
   await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: container,
+    SaicAppScope(
+      database: memoryDb,
+      tokenStorage: _TestSecureTokenStorage(),
+      authRepository: _Phase456AuthRepository(isTeacher: isTeacher),
+      academicModulesRepository: modulesRepo,
+      academicDocumentPicker: documentPicker,
+      themeCubit: themeCubit,
+      localeCubit: localeCubit,
+      hydratePreferences: false,
+      autoCheckAppGate: false,
       child: const SaicCampusApp(),
     ),
   );
@@ -634,7 +634,7 @@ Future<ProviderContainer> _bootPhase456App(
   await tester.enterText(fields.at(1), 'Password123!');
   await tester.tap(find.byType(FilledButton));
   await tester.pumpAndSettle();
-  return container;
+  return (themeCubit: themeCubit, localeCubit: localeCubit);
 }
 
 void main() {
@@ -730,7 +730,7 @@ void main() {
     testWidgets('Teacher class roster adapts at ${scenario.width}px', (
       tester,
     ) async {
-      final container = await _bootPhase456App(
+      final handle = await _bootPhase456App(
         tester,
         isTeacher: true,
         modulesRepo: _Phase456ModulesRepository(),
@@ -739,14 +739,11 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = scenario.scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       if (scenario.bangla) {
-        container
-            .read(localeControllerProvider.notifier)
-            .setLocale(const Locale('bn'));
-        container
-            .read(themeControllerProvider.notifier)
-            .setThemeMode(ThemeMode.dark);
+        handle.localeCubit.setLocale(const Locale('bn'));
+        handle.themeCubit.setThemeMode(ThemeMode.dark);
       }
-      container.read(appRouterProvider).go('/teacher/classes');
+      GoRouter.of(tester.element(find.byType(Scaffold).first))
+          .go('/teacher/classes');
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('CST-101'));
       await tester.pumpAndSettle();

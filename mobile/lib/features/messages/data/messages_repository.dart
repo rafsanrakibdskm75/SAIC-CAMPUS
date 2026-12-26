@@ -1,7 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../../../core/network/dio_client.dart';
 
 class MessageContactDto {
   const MessageContactDto({
@@ -107,7 +104,3 @@ class MessagesRepository {
     return CampusMessageDto.fromJson(data);
   }
 }
-
-final messagesRepositoryProvider = Provider<MessagesRepository>((ref) {
-  return MessagesRepository(ref.watch(dioProvider));
-});

@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../storage/secure_token_storage.dart';
 import 'dns_failover_manager.dart';
@@ -100,7 +99,3 @@ Dio createDioClient(
       );
   }
 }
-
-final dioProvider = Provider<Dio>((ref) {
-  return ref.watch(networkClientProvider).dio;
-});

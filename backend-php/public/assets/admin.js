@@ -170,8 +170,8 @@ const views = {
                 <td>
                   ${
                     !p.claimed_by_user_id
-                      ? `<button class="btn btn-sm btn-primary" onclick="createAccountForPreReg('${esc(p.student_id_number)}','${esc(p.full_name)}')">Create Account</button>
-                         <button class="btn btn-sm btn-danger" onclick="deletePreReg('${p.id}')">Delete</button>`
+                      ? `<button class="btn btn-sm btn-primary" data-saic-act="createPreReg" data-sid="${esc(p.student_id_number)}" data-name="${esc(p.full_name)}">Create Account</button>
+                         <button class="btn btn-sm btn-danger" data-saic-act="deletePreReg" data-id="${esc(p.id)}">Delete</button>`
                       : '<span style="font-size:12px;color:#64748b;">—</span>'
                   }
                 </td>
@@ -191,11 +191,11 @@ const views = {
                 <td>${esc(s.department_code)}</td><td>${esc(s.batch_code)} / ${esc(s.section_code)}</td>
                 <td><span class="badge ${s.account_status === 'VERIFIED' ? 'badge-ok' : 'badge-warn'}">${esc(s.account_status)}</span></td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button class="btn btn-sm btn-outline" onclick="viewStudentDetails('${s.user_id}')">Details</button>
-                  <button class="btn btn-sm btn-outline" onclick="adminChangeUserPassword('${s.user_id}','${esc(s.full_name)}')">Change PW</button>
-                  <button class="btn btn-sm btn-outline" onclick="adminEditIdCard('${s.user_id}','${esc(s.full_name)}','${esc(s.student_id_number)}')">Edit ID Card</button>
-                  <a class="btn btn-sm btn-outline" href="${SaicCore.basePath}/api/v1/admin/users/${s.user_id}/id-card/download">ID Card PDF</a>
-                  ${isSuperAdminUser() ? `<button class="btn btn-sm btn-primary" onclick="superAdminAutoLogin('${s.user_id}','${esc(s.full_name)}')">Auto-Login</button>` : ''}
+                  <button class="btn btn-sm btn-outline" data-saic-act="viewStudent" data-uid="${esc(s.user_id)}">Details</button>
+                  <button class="btn btn-sm btn-outline" data-saic-act="changePw" data-uid="${esc(s.user_id)}" data-name="${esc(s.full_name)}">Change PW</button>
+                  <button class="btn btn-sm btn-outline" data-saic-act="editIdCard" data-uid="${esc(s.user_id)}" data-name="${esc(s.full_name)}" data-sid="${esc(s.student_id_number)}">Edit ID Card</button>
+                  <a class="btn btn-sm btn-outline" href="${SaicCore.basePath}/api/v1/admin/users/${encodeURIComponent(s.user_id)}/id-card/download">ID Card PDF</a>
+                  ${isSuperAdminUser() ? `<button class="btn btn-sm btn-primary" data-saic-act="autoLogin" data-uid="${esc(s.user_id)}" data-name="${esc(s.full_name)}">Auto-Login</button>` : ''}
                 </td>
               </tr>`).join('') || '<tr><td colspan="7">No students registered yet</td></tr>'}
           </tbody>
@@ -341,14 +341,14 @@ const views = {
                 <td><span class="badge ${t.account_status === 'VERIFIED' ? 'badge-ok' : t.account_status === 'REJECTED' ? 'badge-err' : 'badge-warn'}">${esc(t.account_status)}</span></td>
                 <td>${t.is_guide_teacher ? `<span class="badge badge-ok">Guide${t.guide_section_code ? ` (${esc(t.guide_section_code)})` : ''}</span>` : '<span class="badge">Regular</span>'}</td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button class="btn btn-sm btn-outline" onclick="viewTeacherDetails('${t.id}')">Details</button>
-                  ${t.account_status === 'PENDING_VERIFICATION' ? `<button class="btn btn-sm btn-primary" onclick="decideTeacher('${t.id}','approve')">Confirm</button>` : ''}
-                  <button class="btn btn-sm btn-outline" onclick="toggleGuideTeacher('${t.id}', ${t.is_guide_teacher ? 'false' : 'true'})">
+                  <button class="btn btn-sm btn-outline" data-saic-act="viewTeacher" data-id="${esc(t.id)}">Details</button>
+                  ${t.account_status === 'PENDING_VERIFICATION' ? `<button class="btn btn-sm btn-primary" data-saic-act="decideTeacher" data-id="${esc(t.id)}" data-decision="approve">Confirm</button>` : ''}
+                  <button class="btn btn-sm btn-outline" data-saic-act="toggleGuide" data-id="${esc(t.id)}" data-next="${t.is_guide_teacher ? 'false' : 'true'}">
                     ${t.is_guide_teacher ? 'Remove Guide' : 'Make Guide'}
                   </button>
-                  <button class="btn btn-sm btn-primary" onclick="assignOfferingsPrompt('${t.id}','${esc(t.full_name)}')">Classes (${Number(t.assigned_count || 0)})</button>
-                  <button class="btn btn-sm btn-outline" onclick="adminChangeUserPassword('${t.user_id}','${esc(t.full_name)}')">Change PW</button>
-                  ${isSuperAdminUser() ? `<button class="btn btn-sm btn-accent" onclick="superAdminAutoLogin('${t.user_id}','${esc(t.full_name)}')">Auto-Login</button>` : ''}
+                  <button class="btn btn-sm btn-primary" data-saic-act="assignOfferings" data-id="${esc(t.id)}" data-name="${esc(t.full_name)}">Classes (${Number(t.assigned_count || 0)})</button>
+                  <button class="btn btn-sm btn-outline" data-saic-act="changePw" data-uid="${esc(t.user_id)}" data-name="${esc(t.full_name)}">Change PW</button>
+                  ${isSuperAdminUser() ? `<button class="btn btn-sm btn-accent" data-saic-act="autoLogin" data-uid="${esc(t.user_id)}" data-name="${esc(t.full_name)}">Auto-Login</button>` : ''}
                 </td>
               </tr>`).join('') || '<tr><td colspan="8">No teachers yet</td></tr>'}
           </tbody>
@@ -437,8 +437,8 @@ const views = {
                   </div>
                 </td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button class="btn btn-sm btn-outline" onclick="viewClassDetails('${c.id}')">View</button>
-                  <button class="btn btn-sm btn-outline" onclick="editClassPrompt('${c.id}','${esc(c.code)}','${esc(c.name)}','${esc(c.shift || '')}')">Update</button>
+                  <button class="btn btn-sm btn-outline" data-saic-act="viewClass" data-id="${esc(c.id)}">View</button>
+                  <button class="btn btn-sm btn-outline" data-saic-act="editClass" data-id="${esc(c.id)}" data-code="${esc(c.code)}" data-name="${esc(c.name)}" data-shift="${esc(c.shift || '')}">Update</button>
                 </td>
               </tr>`,
               )
@@ -818,7 +818,7 @@ const views = {
                 (c) => `
               <button type="button" class="btn btn-outline" data-search="${esc(`${c.uniqueId} ${c.fullName} ${c.subtitle}`).toLowerCase()}"
                 style="justify-content:space-between;border-radius:10px;text-align:left;padding:10px 12px;"
-                onclick="openAdminThread('${c.userId}','${esc(c.fullName)}')">
+                data-saic-act="openAdminThread" data-uid="${esc(c.userId)}" data-name="${esc(c.fullName)}">
                 <span>
                   <strong style="display:block;font-size:13.5px;">${esc(c.fullName)}</strong>
                   <small style="color:var(--saic-muted);font-weight:500;">${esc(c.subtitle)}${c.uniqueId ? ` · ${esc(c.uniqueId)}` : ''}</small>
@@ -2072,7 +2072,7 @@ if (globalSearchForm) {
         <div class="card" style="margin-bottom:18px;">
           <h3>Pre-Registered Students (${data.preRegistered.length})</h3>
           <table><thead><tr><th>Unique ID / Roll</th><th>Name</th><th>Phone</th><th>Branch</th><th>Cohort</th><th>Action</th></tr></thead><tbody>
-            ${data.preRegistered.map((p) => `<tr><td><strong>${esc(p.student_id_number)}</strong></td><td>${esc(p.full_name)}</td><td>${esc(p.phone || '-')}</td><td>${esc(p.branch_name || 'Mirpur-14')}</td><td>${esc(p.department_code)} · ${esc(p.batch_code)}/${esc(p.section_code)}</td><td>${p.claimed_by_user_id ? '<span class="badge badge-ok">Claimed</span>' : `<button class="btn btn-sm btn-primary" onclick="createAccountForPreReg('${esc(p.student_id_number)}','${esc(p.full_name)}')">Create Account</button>`}</td></tr>`).join('') || '<tr><td colspan="6">No pre-registered records matched</td></tr>'}
+            ${data.preRegistered.map((p) => `<tr><td><strong>${esc(p.student_id_number)}</strong></td><td>${esc(p.full_name)}</td><td>${esc(p.phone || '-')}</td><td>${esc(p.branch_name || 'Mirpur-14')}</td><td>${esc(p.department_code)} · ${esc(p.batch_code)}/${esc(p.section_code)}</td><td>${p.claimed_by_user_id ? '<span class="badge badge-ok">Claimed</span>' : `<button class="btn btn-sm btn-primary" data-saic-act="createPreReg" data-sid="${esc(p.student_id_number)}" data-name="${esc(p.full_name)}">Create Account</button>`}</td></tr>`).join('') || '<tr><td colspan="6">No pre-registered records matched</td></tr>'}
           </tbody></table>
         </div>
         <div class="card">
@@ -2181,6 +2181,13 @@ window.assignOfferingsPrompt = async (teacherId, fullName) => {
   });
   try {
     const acad = window._adminAcademicsCache || (await api('admin/academics/overview'));
+    const teacherRec = (window._adminTeachersCache || []).find((t) => String(t.id) === String(teacherId));
+    const currentSet = new Set(
+      String(teacherRec?.assigned_offering_ids || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
     const wrap = document.getElementById('assign-off-wrap');
     if (!acad.offerings.length) {
       wrap.innerHTML = '<div class="alert alert-err">No subject offerings exist yet. Create Subjects &amp; Subject Offerings in the Academics tab first.</div>';
@@ -2192,7 +2199,7 @@ window.assignOfferingsPrompt = async (teacherId, fullName) => {
         <div style="display:grid;gap:8px;max-height:360px;overflow:auto;padding-right:4px;">
           ${acad.offerings.map((o) => `
             <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--saic-border);border-radius:10px;cursor:pointer;">
-              <input type="checkbox" name="offeringId" value="${o.id}" style="width:auto;" />
+              <input type="checkbox" name="offeringId" value="${esc(o.id)}" ${currentSet.has(String(o.id)) ? 'checked' : ''} style="width:auto;" />
               <span><strong>${esc(o.subject_code)} ${esc(o.subject_name)}</strong> <span style="color:var(--saic-muted);font-size:12.5px;">(${esc(o.section_code)} · ${esc(o.term_name)})</span></span>
             </label>
           `).join('')}
@@ -2220,6 +2227,54 @@ window.assignOfferingsPrompt = async (teacherId, fullName) => {
     if (wrap) wrap.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
   }
 };
+
+// Delegated click handler prevents inline onclick XSS breakouts on dynamic rows
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-saic-act]');
+  if (!btn) return;
+  const act = btn.dataset.saicAct;
+  switch (act) {
+    case 'createPreReg':
+      window.createAccountForPreReg?.(btn.dataset.sid || '', btn.dataset.name || '');
+      break;
+    case 'deletePreReg':
+      window.deletePreReg?.(btn.dataset.id || '');
+      break;
+    case 'viewStudent':
+      window.viewStudentDetails?.(btn.dataset.uid || '');
+      break;
+    case 'changePw':
+      window.adminChangeUserPassword?.(btn.dataset.uid || '', btn.dataset.name || '');
+      break;
+    case 'editIdCard':
+      window.adminEditIdCard?.(btn.dataset.uid || '', btn.dataset.name || '', btn.dataset.sid || '');
+      break;
+    case 'autoLogin':
+      window.superAdminAutoLogin?.(btn.dataset.uid || '', btn.dataset.name || '');
+      break;
+    case 'viewTeacher':
+      window.viewTeacherDetails?.(btn.dataset.id || '');
+      break;
+    case 'decideTeacher':
+      window.decideTeacher?.(btn.dataset.id || '', btn.dataset.decision || 'approve');
+      break;
+    case 'toggleGuide':
+      window.toggleGuideTeacher?.(btn.dataset.id || '', btn.dataset.next === 'true');
+      break;
+    case 'assignOfferings':
+      window.assignOfferingsPrompt?.(btn.dataset.id || '', btn.dataset.name || '');
+      break;
+    case 'viewClass':
+      window.viewClassDetails?.(btn.dataset.id || '');
+      break;
+    case 'editClass':
+      window.editClassPrompt?.(btn.dataset.id || '', btn.dataset.code || '', btn.dataset.name || '', btn.dataset.shift || '');
+      break;
+    case 'openAdminThread':
+      window.openAdminThread?.(btn.dataset.uid || '', btn.dataset.name || '');
+      break;
+  }
+});
 
 async function loadTab(tab) {
   if (!views[tab]) tab = 'dashboard';
@@ -2374,7 +2429,484 @@ async function initSpecialSettingsNav() {
   }
 }
 
+// ───────────────────── PHASE 5/6 CAMPUS OPERATIONS & PUSH QUEUE VIEWS ─────────────────────
+
+views.fees = async () => {
+  titleEl.textContent = 'Fees & Student Invoices';
+  const [feesData, reportData, studentsData] = await Promise.all([
+    api('admin/fees').catch(() => ({ invoices: [] })),
+    api('admin/fees/reports').catch(() => ({ summary: {} })),
+    api('admin/students?limit=200').catch(() => ({ items: [] })),
+  ]);
+  const invoices = feesData?.invoices || feesData?.items || [];
+  const students = studentsData?.items || studentsData?.students || [];
+  const summary = reportData?.summary || {};
+  const totalBilled = Number(summary.total_billed ?? summary.totalBilled ?? 0);
+  const totalPaid = Number(summary.total_paid ?? summary.totalPaid ?? 0);
+  const totalDue = Math.max(0, totalBilled - totalPaid);
+
+  content.innerHTML = `
+    <div class="grid-4" style="margin-bottom:20px;">
+      <div class="card"><p class="stat-lbl">Total Invoices</p><p class="stat-val">${invoices.length}</p></div>
+      <div class="card"><p class="stat-lbl">Total Billed</p><p class="stat-val">৳${esc(totalBilled.toFixed(0))}</p></div>
+      <div class="card"><p class="stat-lbl">Total Collected</p><p class="stat-val">৳${esc(totalPaid.toFixed(0))}</p></div>
+      <div class="card"><p class="stat-lbl">Outstanding Due</p><p class="stat-val">৳${esc(totalDue.toFixed(0))}</p></div>
+    </div>
+    <div class="card" style="margin-bottom:20px;">
+      <h3>Create Student Invoice</h3>
+      <form id="admin-fee-invoice-form" class="form-grid" style="margin-top:12px;">
+        <select name="studentProfileId" required>
+          <option value="">Select Verified Student...</option>
+          ${students.map((s) => `<option value="${esc(s.student_profile_id || s.id)}">${esc(s.full_name)} (${esc(s.student_id_number || s.email || '')})</option>`).join('')}
+        </select>
+        <input name="title" placeholder="Invoice title (e.g. Fall 2026 Tuition)" required />
+        <input name="totalAmount" type="number" step="0.01" min="1" placeholder="Amount (BDT)" required />
+        <input name="dueDate" type="date" />
+        <button type="submit" class="btn btn-primary">Create Invoice</button>
+      </form>
+    </div>
+    <div class="card">
+      <h3>Student Invoices</h3>
+      <table>
+        <thead><tr><th>Invoice #</th><th>Student</th><th>Title</th><th>Total</th><th>Paid</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          ${invoices.map((inv) => `
+            <tr>
+              <td><code>${esc(inv.invoice_number || inv.invoiceNumber || '')}</code></td>
+              <td>${esc(inv.student_name || inv.full_name || inv.student_profile_id || '')}</td>
+              <td>${esc(inv.title || '')}</td>
+              <td>৳${esc(inv.total_amount ?? inv.totalAmount ?? 0)}</td>
+              <td>৳${esc(inv.paid_amount ?? inv.paidAmount ?? 0)}</td>
+              <td><span class="badge">${esc(inv.status || 'UNPAID')}</span></td>
+              <td>
+                ${inv.status !== 'PAID' && inv.status !== 'CANCELLED'
+                  ? `<button type="button" class="btn btn-sm btn-primary" data-ops-act="record-payment" data-id="${esc(inv.id)}">Record Payment</button>`
+                  : '<span class="muted">—</span>'}
+              </td>
+            </tr>`).join('') || '<tr><td colspan="7">No invoices found.</td></tr>'}
+        </tbody>
+      </table>
+    </div>`;
+
+  document.getElementById('admin-fee-invoice-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await api('admin/fees/invoices', {
+        method: 'POST',
+        body: JSON.stringify({
+          studentProfileId: fd.get('studentProfileId'),
+          title: fd.get('title'),
+          totalAmount: Number(fd.get('totalAmount')),
+          dueDate: fd.get('dueDate') || undefined,
+        }),
+      });
+      SaicCore.toast('Invoice created.');
+      loadTab('fees');
+    } catch (err) {
+      SaicCore.toast(err.message || 'Failed to create invoice', 'err');
+    }
+  });
+
+  content.querySelectorAll('[data-ops-act="record-payment"]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const invoiceId = btn.getAttribute('data-id');
+      const amtStr = window.prompt('Enter payment amount (BDT):');
+      if (!amtStr) return;
+      const amount = Number(amtStr);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        SaicCore.toast('Enter a valid positive amount', 'err');
+        return;
+      }
+      const method = (window.prompt('Payment method (CASH, BANK, BKASH, NAGAD):', 'CASH') || 'CASH').toUpperCase();
+      try {
+        await api('admin/fees/payments', {
+          method: 'POST',
+          body: JSON.stringify({ invoiceId, amount, method }),
+        });
+        SaicCore.toast('Payment recorded.');
+        loadTab('fees');
+      } catch (err) {
+        SaicCore.toast(err.message || 'Failed to record payment', 'err');
+      }
+    });
+  });
+};
+
+views.library = async () => {
+  titleEl.textContent = 'Library Catalog & Loans';
+  const [booksData, issuesData, studentsData] = await Promise.all([
+    api('admin/library/books').catch(() => ({ books: [] })),
+    api('admin/library/issues').catch(() => ({ issues: [] })),
+    api('admin/students?limit=200').catch(() => ({ items: [] })),
+  ]);
+  const books = booksData?.books || booksData?.items || [];
+  const issues = issuesData?.issues || issuesData?.items || [];
+  const students = studentsData?.items || studentsData?.students || [];
+  const activeIssues = issues.filter((i) => i.status === 'ISSUED').length;
+
+  content.innerHTML = `
+    <div class="grid-4" style="margin-bottom:20px;">
+      <div class="card"><p class="stat-lbl">Catalog Titles</p><p class="stat-val">${books.length}</p></div>
+      <div class="card"><p class="stat-lbl">Active Loans</p><p class="stat-val">${activeIssues}</p></div>
+      <div class="card"><p class="stat-lbl">Total Issue Records</p><p class="stat-val">${issues.length}</p></div>
+      <div class="card"><p class="stat-lbl">Available Copies</p><p class="stat-val">${books.reduce((s, b) => s + Number(b.available_copies || 0), 0)}</p></div>
+    </div>
+    <div class="grid-2" style="margin-bottom:20px;">
+      <div class="card">
+        <h3>Add Book to Catalog</h3>
+        <form id="admin-lib-book-form" class="form-grid" style="margin-top:12px;">
+          <input name="title" placeholder="Book title" required />
+          <input name="author" placeholder="Author" />
+          <input name="isbn" placeholder="ISBN" />
+          <input name="totalCopies" type="number" min="1" value="1" required />
+          <button type="submit" class="btn btn-primary">Add Book</button>
+        </form>
+      </div>
+      <div class="card">
+        <h3>Issue Book to Student</h3>
+        <form id="admin-lib-issue-form" class="form-grid" style="margin-top:12px;">
+          <select name="bookId" required>
+            <option value="">Select Available Book...</option>
+            ${books.filter((b) => Number(b.available_copies || 0) > 0).map((b) => `<option value="${esc(b.id)}">${esc(b.title)} (${esc(b.available_copies)} avail)</option>`).join('')}
+          </select>
+          <select name="userId" required>
+            <option value="">Select Student...</option>
+            ${students.map((s) => `<option value="${esc(s.user_id || s.userId || s.id)}">${esc(s.full_name)} (${esc(s.student_id_number || s.email || '')})</option>`).join('')}
+          </select>
+          <input name="dueDate" type="date" />
+          <button type="submit" class="btn btn-primary">Issue Book</button>
+        </form>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:20px;">
+      <h3>Book Loans</h3>
+      <table>
+        <thead><tr><th>Book</th><th>Borrower</th><th>Due Date</th><th>Fine</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          ${issues.map((iss) => `
+            <tr>
+              <td>${esc(iss.book_title || '')}</td>
+              <td>${esc(iss.borrower_name || '')}</td>
+              <td>${esc(iss.due_date || '')}</td>
+              <td>৳${esc(iss.fine_amount || 0)}</td>
+              <td><span class="badge">${esc(iss.status || '')}</span></td>
+              <td>
+                ${iss.status === 'ISSUED'
+                  ? `<button type="button" class="btn btn-sm btn-primary" data-ops-act="return-book" data-id="${esc(iss.id)}">Mark Returned</button>`
+                  : '<span class="muted">—</span>'}
+              </td>
+            </tr>`).join('') || '<tr><td colspan="6">No book issues yet.</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Book Catalog</h3>
+      <table>
+        <thead><tr><th>Title</th><th>Author</th><th>ISBN</th><th>Copies</th></tr></thead>
+        <tbody>
+          ${books.map((b) => `<tr><td>${esc(b.title)}</td><td>${esc(b.author || '—')}</td><td>${esc(b.isbn || '—')}</td><td>${esc(b.available_copies)} / ${esc(b.total_copies)}</td></tr>`).join('') || '<tr><td colspan="4">No books in catalog.</td></tr>'}
+        </tbody>
+      </table>
+    </div>`;
+
+  document.getElementById('admin-lib-book-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await api('admin/library/books', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: fd.get('title'),
+          author: fd.get('author'),
+          isbn: fd.get('isbn'),
+          totalCopies: Number(fd.get('totalCopies') || 1),
+        }),
+      });
+      SaicCore.toast('Book added to catalog.');
+      loadTab('library');
+    } catch (err) {
+      SaicCore.toast(err.message || 'Failed to add book', 'err');
+    }
+  });
+
+  document.getElementById('admin-lib-issue-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await api('admin/library/issue', {
+        method: 'POST',
+        body: JSON.stringify({
+          bookId: fd.get('bookId'),
+          userId: fd.get('userId'),
+          dueDate: fd.get('dueDate') || undefined,
+        }),
+      });
+      SaicCore.toast('Book issued.');
+      loadTab('library');
+    } catch (err) {
+      SaicCore.toast(err.message || 'Failed to issue book', 'err');
+    }
+  });
+
+  content.querySelectorAll('[data-ops-act="return-book"]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api('admin/library/return', {
+          method: 'POST',
+          body: JSON.stringify({ issueId: btn.getAttribute('data-id') }),
+        });
+        SaicCore.toast('Book marked returned.');
+        loadTab('library');
+      } catch (err) {
+        SaicCore.toast(err.message || 'Failed to return book', 'err');
+      }
+    });
+  });
+};
+
+views.transport = async () => {
+  titleEl.textContent = 'Transport Routes, Vehicles & Assignments';
+  const [vehData, drvData, rtData, asnData, studentsData] = await Promise.all([
+    api('admin/transport/vehicles').catch(() => ({ vehicles: [] })),
+    api('admin/transport/drivers').catch(() => ({ drivers: [] })),
+    api('admin/transport/routes').catch(() => ({ routes: [] })),
+    api('admin/transport/assignments').catch(() => ({ assignments: [] })),
+    api('admin/students?limit=200').catch(() => ({ items: [] })),
+  ]);
+  const vehicles = vehData?.vehicles || [];
+  const drivers = drvData?.drivers || [];
+  const routes = rtData?.routes || [];
+  const assignments = asnData?.assignments || [];
+  const students = studentsData?.items || studentsData?.students || [];
+
+  content.innerHTML = `
+    <div class="grid-4" style="margin-bottom:20px;">
+      <div class="card"><p class="stat-lbl">Vehicles</p><p class="stat-val">${vehicles.length}</p></div>
+      <div class="card"><p class="stat-lbl">Drivers</p><p class="stat-val">${drivers.length}</p></div>
+      <div class="card"><p class="stat-lbl">Routes</p><p class="stat-val">${routes.length}</p></div>
+      <div class="card"><p class="stat-lbl">Assigned Students</p><p class="stat-val">${assignments.length}</p></div>
+    </div>
+    <div class="grid-2" style="margin-bottom:20px;">
+      <div class="card">
+        <h3>Add Transport Route</h3>
+        <form id="admin-tr-route-form" class="form-grid" style="margin-top:12px;">
+          <input name="name" placeholder="Route name (e.g. Mirpur 10 - Campus)" required />
+          <select name="vehicleId">
+            <option value="">Vehicle (optional)</option>
+            ${vehicles.map((v) => `<option value="${esc(v.id)}">${esc(v.name)} (${esc(v.registration_number)})</option>`).join('')}
+          </select>
+          <select name="driverId">
+            <option value="">Driver (optional)</option>
+            ${drivers.map((d) => `<option value="${esc(d.id)}">${esc(d.full_name)}</option>`).join('')}
+          </select>
+          <input name="monthlyFee" type="number" min="0" step="1" placeholder="Monthly Fee (BDT)" value="0" />
+          <button type="submit" class="btn btn-primary">Create Route</button>
+        </form>
+      </div>
+      <div class="card">
+        <h3>Assign Student to Route</h3>
+        <form id="admin-tr-assign-form" class="form-grid" style="margin-top:12px;">
+          <select name="studentProfileId" required>
+            <option value="">Select Student...</option>
+            ${students.map((s) => `<option value="${esc(s.student_profile_id || s.id)}">${esc(s.full_name)} (${esc(s.student_id_number || '')})</option>`).join('')}
+          </select>
+          <select name="routeId" required>
+            <option value="">Select Route...</option>
+            ${routes.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}
+          </select>
+          <button type="submit" class="btn btn-primary">Assign Route</button>
+        </form>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:20px;">
+      <h3>Active Routes</h3>
+      <table>
+        <thead><tr><th>Route</th><th>Monthly Fee</th></tr></thead>
+        <tbody>
+          ${routes.map((r) => `<tr><td>${esc(r.name)}</td><td>৳${esc(r.monthly_fee || 0)}</td></tr>`).join('') || '<tr><td colspan="2">No routes configured.</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Student Transport Assignments</h3>
+      <table>
+        <thead><tr><th>Student</th><th>Route</th><th>Pickup Point</th></tr></thead>
+        <tbody>
+          ${assignments.map((a) => `<tr><td>${esc(a.student_name)}</td><td>${esc(a.route_name)}</td><td>${esc(a.pickup_point || '—')}</td></tr>`).join('') || '<tr><td colspan="3">No student assignments yet.</td></tr>'}
+        </tbody>
+      </table>
+    </div>`;
+
+  document.getElementById('admin-tr-route-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await api('admin/transport/routes', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: fd.get('name'),
+          vehicleId: fd.get('vehicleId') || undefined,
+          driverId: fd.get('driverId') || undefined,
+          monthlyFee: Number(fd.get('monthlyFee') || 0),
+        }),
+      });
+      SaicCore.toast('Transport route created.');
+      loadTab('transport');
+    } catch (err) {
+      SaicCore.toast(err.message || 'Failed to create route', 'err');
+    }
+  });
+
+  document.getElementById('admin-tr-assign-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      await api('admin/transport/assignments', {
+        method: 'POST',
+        body: JSON.stringify({
+          studentProfileId: fd.get('studentProfileId'),
+          routeId: fd.get('routeId'),
+        }),
+      });
+      SaicCore.toast('Student assigned to route.');
+      loadTab('transport');
+    } catch (err) {
+      SaicCore.toast(err.message || 'Failed to assign student', 'err');
+    }
+  });
+};
+
+views.requests = async () => {
+  titleEl.textContent = 'Leave Applications & Attendance Corrections';
+  const [leaveData, corrData] = await Promise.all([
+    api('admin/leave-requests').catch(() => ({ leaveRequests: [] })),
+    api('admin/attendance/corrections').catch(() => ({ corrections: [] })),
+  ]);
+  const leaves = leaveData?.leaveRequests || [];
+  const corrections = corrData?.corrections || [];
+
+  content.innerHTML = `
+    <div class="card" style="margin-bottom:20px;">
+      <h3>Leave Applications</h3>
+      <table>
+        <thead><tr><th>Applicant</th><th>Type</th><th>Dates</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          ${leaves.map((l) => `
+            <tr>
+              <td><strong>${esc(l.full_name || '')}</strong><br/><small>${esc(l.email || '')}</small></td>
+              <td>${esc(l.leave_type || '')}</td>
+              <td>${esc(l.from_date || '')} → ${esc(l.to_date || '')}</td>
+              <td>${esc(l.reason || '')}</td>
+              <td><span class="badge">${esc(l.status || '')}</span></td>
+              <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${l.status === 'PENDING'
+                  ? `<button type="button" class="btn btn-sm btn-primary" data-ops-act="leave-approve" data-id="${esc(l.id)}">Approve</button>
+                     <button type="button" class="btn btn-sm btn-danger" data-ops-act="leave-reject" data-id="${esc(l.id)}">Reject</button>`
+                  : '<span class="muted">Reviewed</span>'}
+              </td>
+            </tr>`).join('') || '<tr><td colspan="6">No leave applications.</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Attendance Corrections</h3>
+      <table>
+        <thead><tr><th>Student</th><th>Date</th><th>Change</th><th>Requested By</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          ${corrections.map((c) => `
+            <tr>
+              <td>${esc(c.student_name || '')}</td>
+              <td>${esc(c.session_date || '')}</td>
+              <td>${esc(c.old_status || '')} → <strong>${esc(c.new_status || '')}</strong></td>
+              <td>${esc(c.requested_by_name || '')}</td>
+              <td><span class="badge">${esc(c.status || '')}</span></td>
+              <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${c.status === 'PENDING'
+                  ? `<button type="button" class="btn btn-sm btn-primary" data-ops-act="corr-approve" data-id="${esc(c.id)}">Approve</button>
+                     <button type="button" class="btn btn-sm btn-danger" data-ops-act="corr-reject" data-id="${esc(c.id)}">Reject</button>`
+                  : '<span class="muted">Reviewed</span>'}
+              </td>
+            </tr>`).join('') || '<tr><td colspan="6">No attendance correction requests.</td></tr>'}
+        </tbody>
+      </table>
+    </div>`;
+
+  const handleDecision = (selector, urlBuilder) => {
+    content.querySelectorAll(selector).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        const note = window.prompt('Optional review note:') || '';
+        try {
+          await api(urlBuilder(id), {
+            method: 'POST',
+            body: JSON.stringify({ note }),
+          });
+          SaicCore.toast('Decision recorded.');
+          loadTab('requests');
+        } catch (err) {
+          SaicCore.toast(err.message || 'Action failed', 'err');
+        }
+      });
+    });
+  };
+  handleDecision('[data-ops-act="leave-approve"]', (id) => `admin/leave-requests/${id}/approve`);
+  handleDecision('[data-ops-act="leave-reject"]', (id) => `admin/leave-requests/${id}/reject`);
+  handleDecision('[data-ops-act="corr-approve"]', (id) => `admin/attendance/corrections/${id}/approve`);
+  handleDecision('[data-ops-act="corr-reject"]', (id) => `admin/attendance/corrections/${id}/reject`);
+};
+
+views.pushQueue = async () => {
+  titleEl.textContent = 'FCM Push Notification Queue';
+  const stats = await api('admin/notifications/push-queue');
+  const counts = stats?.counts || {};
+  const configured = Boolean(stats?.fcmConfigured);
+  const tableReady = stats?.tableReady !== false;
+
+  content.innerHTML = `
+    <div class="card" style="margin-bottom:20px;">
+      <h3>FCM Delivery Status</h3>
+      <p style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <span class="badge ${configured ? 'badge-ok' : 'badge-warn'}">FCM Credentials: ${configured ? 'Configured' : 'Not Configured'}</span>
+        <span class="badge ${tableReady ? 'badge-ok' : 'badge-err'}">Queue Table: ${tableReady ? 'Ready' : 'Migration Required'}</span>
+      </p>
+      <p style="margin-top:8px;font-size:13px;opacity:0.85;">
+        ${configured
+          ? 'FCM HTTP v1 service account is configured. Jobs can be drained by cron (scripts/process-push-queue.php) or manually below.'
+          : 'Configure FCM_PROJECT_ID and FCM_SERVICE_ACCOUNT_JSON (or FCM_SERVICE_ACCOUNT_PATH) on the server to enable push delivery. Queued jobs remain safely PENDING.'}
+      </p>
+      <div style="margin-top:12px;">
+        <button type="button" class="btn btn-primary" id="admin-push-process-btn">Process Due Jobs Now (Batch 50)</button>
+      </div>
+    </div>
+    <div class="grid-4">
+      <div class="card"><p class="stat-lbl">Pending</p><p class="stat-val">${Number(counts.PENDING || 0)}</p></div>
+      <div class="card"><p class="stat-lbl">Processing</p><p class="stat-val">${Number(counts.PROCESSING || 0)}</p></div>
+      <div class="card"><p class="stat-lbl">Sent</p><p class="stat-val">${Number(counts.SENT || 0)}</p></div>
+      <div class="card"><p class="stat-lbl">Failed / Skipped</p><p class="stat-val">${Number(counts.FAILED || 0)} / ${Number(counts.SKIPPED || 0)}</p></div>
+    </div>`;
+
+  document.getElementById('admin-push-process-btn')?.addEventListener('click', async () => {
+    try {
+      const res = await api('admin/notifications/push-queue/process', {
+        method: 'POST',
+        body: JSON.stringify({ limit: 50 }),
+      });
+      if (res?.status === 'FCM_NOT_CONFIGURED') {
+        SaicCore.toast('FCM is not configured on the server; jobs remain queued.', 'warn');
+      } else {
+        SaicCore.toast(`Processed ${res?.processed ?? 0}: ${res?.sent ?? 0} sent, ${res?.retried ?? 0} retried, ${res?.failed ?? 0} failed.`);
+      }
+      loadTab('pushQueue');
+    } catch (err) {
+      SaicCore.toast(err.message || 'Failed to process queue', 'err');
+    }
+  });
+};
+
 loadTab('dashboard');
 initSpecialSettingsNav();
 refreshAdminUnreadDot();
-setInterval(refreshAdminUnreadDot, 20000);
+setInterval(() => {
+  if (!document.hidden) refreshAdminUnreadDot();
+}, 30000);

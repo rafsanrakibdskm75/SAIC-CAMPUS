@@ -9,10 +9,40 @@ use SaicCampus\Core\Response;
 use SaicCampus\Core\Router;
 use SaicCampus\Core\Validator;
 use SaicCampus\Middleware\AuthMiddleware;
+use SaicCampus\Services\PushQueueService;
 use Throwable;
 
 final class MessagesRoutes
 {
+    private static function requireVerifiedMessagingUser(Request $req): void
+    {
+        if (!AuthMiddleware::isAdminOrHigher($req->user) && ($req->user['accountStatus'] ?? '') !== 'VERIFIED') {
+            Response::fail(403, 'ACCOUNT_NOT_VERIFIED', 'Your account must be verified to use campus messaging');
+        }
+    }
+
+    private static function isStudentOnly(array $user): bool
+    {
+        $roles = $user['roles'] ?? [];
+        return in_array('STUDENT', $roles, true)
+            && !in_array('TEACHER', $roles, true)
+            && !in_array('ADMIN', $roles, true)
+            && !in_array('SUPER_ADMIN', $roles, true);
+    }
+
+    private static function canMessagePeer(array $sender, string $peerId): bool
+    {
+        if (!self::isStudentOnly($sender)) {
+            return true;
+        }
+        $row = Db::queryOne(
+            "SELECT r.code FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+             WHERE ur.user_id = ? AND r.code IN ('TEACHER', 'ADMIN', 'SUPER_ADMIN') LIMIT 1",
+            [$peerId]
+        );
+        return $row !== null;
+    }
+
     public static function register(Router $router): void
     {
         $router->get('/api/v1/docs', AuthMiddleware::requireAuth(), static function (Request $req): void {
@@ -90,13 +120,10 @@ final class MessagesRoutes
             '/api/v1/messages/contacts',
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
+                self::requireVerifiedMessagingUser($req);
                 $q = trim((string) ($req->query['q'] ?? ''));
                 $like = Validator::likeContains($q);
-                $roles = $req->user['roles'] ?? [];
-                $isStudentOnly = in_array('STUDENT', $roles, true)
-                    && !in_array('TEACHER', $roles, true)
-                    && !in_array('ADMIN', $roles, true)
-                    && !in_array('SUPER_ADMIN', $roles, true);
+                $isStudentOnly = self::isStudentOnly($req->user);
 
                 $params = [$req->user['id'], $req->user['id']];
                 $roleFilter = $isStudentOnly ? "AND r.code IN ('TEACHER', 'ADMIN', 'SUPER_ADMIN')" : '';
@@ -153,6 +180,7 @@ final class MessagesRoutes
             '/api/v1/messages/inbox',
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
+                self::requireVerifiedMessagingUser($req);
                 $uid = $req->user['id'];
                 $rows = Db::query(
                     'SELECT cm.id, cm.sender_user_id, cm.recipient_user_id, cm.body, cm.is_read, cm.created_at,
@@ -192,11 +220,15 @@ final class MessagesRoutes
             '/api/v1/messages/thread/:peerUserId',
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
+                self::requireVerifiedMessagingUser($req);
                 $uid = $req->user['id'];
                 $peerId = $req->params['peerUserId'];
                 $peer = Db::queryOne('SELECT id, full_name, email FROM users WHERE id = ? AND is_active = 1', [$peerId]);
                 if (!$peer) {
                     Response::fail(404, 'NOT_FOUND', 'Recipient not found');
+                }
+                if (!self::canMessagePeer($req->user, (string) $peerId)) {
+                    Response::fail(403, 'FORBIDDEN', 'Students can only message verified faculty and administrators');
                 }
 
                 Db::execute(
@@ -204,15 +236,27 @@ final class MessagesRoutes
                     [$peerId, $uid]
                 );
 
+                // Fetch latest 100 messages (or older page via ?before=<timestamp>)
+                // in DESC order, then reverse so new messages beyond #100 are never hidden.
+                $before = trim((string) ($req->query['before'] ?? ''));
+                $limit = max(10, min(100, (int) ($req->query['limit'] ?? 100)));
+                $params = [$uid, $peerId, $peerId, $uid];
+                $beforeSql = '';
+                if ($before !== '') {
+                    $beforeSql = ' AND created_at < ?';
+                    $params[] = $before;
+                }
                 $messages = Db::query(
-                    'SELECT id, sender_user_id, recipient_user_id, body, is_read, created_at
+                    "SELECT id, sender_user_id, recipient_user_id, body, is_read, created_at
                      FROM campus_messages
-                     WHERE (sender_user_id = ? AND recipient_user_id = ?)
-                        OR (sender_user_id = ? AND recipient_user_id = ?)
-                     ORDER BY created_at ASC
-                     LIMIT 100',
-                    [$uid, $peerId, $peerId, $uid]
+                     WHERE ((sender_user_id = ? AND recipient_user_id = ?)
+                        OR (sender_user_id = ? AND recipient_user_id = ?))
+                       {$beforeSql}
+                     ORDER BY created_at DESC
+                     LIMIT {$limit}",
+                    $params
                 );
+                $messages = array_reverse($messages);
 
                 $formatted = array_map(static fn(array $m): array => [
                     'id' => $m['id'],
@@ -227,6 +271,7 @@ final class MessagesRoutes
                 Response::ok([
                     'peer' => ['userId' => $peer['id'], 'fullName' => $peer['full_name'], 'email' => $peer['email']],
                     'messages' => $formatted,
+                    'hasMore' => count($formatted) === $limit,
                 ]);
             }
         );
@@ -235,6 +280,7 @@ final class MessagesRoutes
             '/api/v1/messages/send',
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
+                self::requireVerifiedMessagingUser($req);
                 $recipientUserId = trim((string) ($req->body['recipientUserId'] ?? ''));
                 $body = trim((string) ($req->body['body'] ?? ''));
                 if (!Validator::isUuid($recipientUserId) || $body === '' || mb_strlen($body) > 2000) {
@@ -247,6 +293,9 @@ final class MessagesRoutes
                 if (!$recipient) {
                     Response::fail(404, 'NOT_FOUND', 'Recipient not found');
                 }
+                if (!self::canMessagePeer($req->user, $recipientUserId)) {
+                    Response::fail(403, 'FORBIDDEN', 'Students can only message verified faculty and administrators');
+                }
 
                 $id = Db::uuid();
                 Db::execute(
@@ -255,10 +304,21 @@ final class MessagesRoutes
                 );
 
                 try {
+                    $notifId = Db::uuid();
+                    $notifTitle = 'Message from ' . $req->user['fullName'];
+                    $notifBody = mb_substr($body, 0, 180);
                     Db::execute(
                         "INSERT INTO notifications (id, recipient_user_id, category, type, title, body, deep_link_route)
                          VALUES (?, ?, 'GENERAL', 'DIRECT_MESSAGE', ?, ?, '/portal')",
-                        [Db::uuid(), $recipientUserId, 'Message from ' . $req->user['fullName'], mb_substr($body, 0, 180)]
+                        [$notifId, $recipientUserId, $notifTitle, $notifBody]
+                    );
+                    PushQueueService::enqueue(
+                        $recipientUserId,
+                        'GENERAL',
+                        $notifTitle,
+                        $notifBody,
+                        '/student/messages',
+                        $notifId
                     );
                 } catch (Throwable) {
                 }

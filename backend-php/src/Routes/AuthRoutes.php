@@ -318,9 +318,28 @@ final class AuthRoutes
                     [$user['id'], $credHash]
                 );
                 if (!$cred) {
+                    SecurityMiddleware::recordFailedLogin($email);
+                    self::recordLoginAttempt((string) $user['id'], $email, $req, false, 'INVALID_BIOMETRIC');
                     Response::fail(401, 'INVALID_BIOMETRIC', 'Fingerprint login was revoked or expired. Please sign in with password.');
                 }
 
+                // Enforce TOTP MFA even on biometric sign-in if enabled on this account.
+                $mfaRow = Db::queryOne('SELECT secret_enc, is_enabled FROM user_mfa WHERE user_id = ?', [$user['id']]);
+                if ($mfaRow && !empty($mfaRow['is_enabled'])) {
+                    $totpCode = trim((string) ($req->body['totpCode'] ?? ''));
+                    if ($totpCode === '') {
+                        Response::fail(401, 'MFA_REQUIRED', 'Enter your 6-digit authenticator code to complete sign-in');
+                    }
+                    $secret = SecretBox::decrypt((string) $mfaRow['secret_enc'], Env::requireSecret('JWT_ACCESS_SECRET'));
+                    if (!TotpService::verify($secret, $totpCode)) {
+                        SecurityMiddleware::recordFailedLogin($email);
+                        self::recordLoginAttempt((string) $user['id'], $email, $req, false, 'INVALID_MFA');
+                        Response::fail(401, 'INVALID_MFA', 'Invalid authenticator code');
+                    }
+                }
+
+                SecurityMiddleware::clearFailedLogins($email);
+                self::recordLoginAttempt((string) $user['id'], $email, $req, true, null);
                 Db::execute('UPDATE biometric_credentials SET last_used_at = NOW(3) WHERE id = ?', [$cred['id']]);
                 Db::execute('UPDATE users SET last_login_at = NOW(3) WHERE id = ?', [$user['id']]);
                 $tokens = self::issueTokenPair($user, $req, Db::uuid(), max(Env::int('JWT_REFRESH_TTL_DAYS', 14), 30));
@@ -334,8 +353,12 @@ final class AuthRoutes
 
         // ───────────────────── REFRESH & LOGOUT ─────────────────────
         $router->post('/api/v1/auth/refresh', static function (Request $req): void {
-            $rawRefresh = trim((string) ($req->body['refreshToken'] ?? ''))
-                ?: trim((string) ($req->cookies[AuthMiddleware::WEB_REFRESH_COOKIE] ?? ''));
+            $bodyRefresh = trim((string) ($req->body['refreshToken'] ?? ''));
+            $cookieRefresh = trim((string) ($req->cookies[AuthMiddleware::WEB_REFRESH_COOKIE] ?? ''));
+            if ($bodyRefresh === '' && $cookieRefresh !== '' && !AuthMiddleware::csrfTokenMatches($req)) {
+                Response::fail(403, 'CSRF_TOKEN_INVALID', 'Missing or invalid CSRF token');
+            }
+            $rawRefresh = $bodyRefresh !== '' ? $bodyRefresh : $cookieRefresh;
             if ($rawRefresh === '') {
                 Response::fail(400, 'VALIDATION_ERROR', 'refreshToken is required');
             }
@@ -348,8 +371,12 @@ final class AuthRoutes
         });
 
         $router->post('/api/v1/auth/logout', static function (Request $req): void {
-            $rawRefresh = trim((string) ($req->body['refreshToken'] ?? ''))
-                ?: trim((string) ($req->cookies[AuthMiddleware::WEB_REFRESH_COOKIE] ?? ''));
+            $bodyRefresh = trim((string) ($req->body['refreshToken'] ?? ''));
+            $cookieRefresh = trim((string) ($req->cookies[AuthMiddleware::WEB_REFRESH_COOKIE] ?? ''));
+            if ($bodyRefresh === '' && $cookieRefresh !== '' && !AuthMiddleware::csrfTokenMatches($req)) {
+                Response::fail(403, 'CSRF_TOKEN_INVALID', 'Missing or invalid CSRF token');
+            }
+            $rawRefresh = $bodyRefresh !== '' ? $bodyRefresh : $cookieRefresh;
             if ($rawRefresh !== '') {
                 Db::execute('UPDATE refresh_sessions SET revoked_at = NOW(3) WHERE token_hash = ?', [self::hashToken($rawRefresh)]);
             }
@@ -437,6 +464,14 @@ final class AuthRoutes
             AuthMiddleware::requireAuth(),
             $uploadAvatar,
             static function (Request $req): void {
+                if (!empty($req->user['idCardLocked']) && !AuthMiddleware::isAdminOrHigher($req->user)) {
+                    StorageService::removeFile($req->uploadedFile);
+                    Response::fail(
+                        403,
+                        'ID_CARD_LOCKED',
+                        'Your ID card is permanently saved. Only an Admin or Super Admin can modify your photo.'
+                    );
+                }
                 if (!$req->uploadedFile) {
                     Response::fail(400, 'VALIDATION_ERROR', 'Please choose a profile picture (JPG, PNG, or WebP)');
                 }
@@ -468,6 +503,13 @@ final class AuthRoutes
             '/api/v1/auth/me/avatar',
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
+                if (!empty($req->user['idCardLocked']) && !AuthMiddleware::isAdminOrHigher($req->user)) {
+                    Response::fail(
+                        403,
+                        'ID_CARD_LOCKED',
+                        'Your ID card is permanently saved. Only an Admin or Super Admin can modify your photo.'
+                    );
+                }
                 $previous = Db::queryOne('SELECT avatar_storage_key FROM users WHERE id = ?', [$req->user['id']]);
                 $oldKey = isset($previous['avatar_storage_key']) ? (string) $previous['avatar_storage_key'] : '';
                 Db::execute('UPDATE users SET avatar_storage_key = NULL WHERE id = ?', [$req->user['id']]);

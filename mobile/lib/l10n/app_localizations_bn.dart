@@ -815,4 +815,225 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String get academicFileRequirements =>
       'PDF, JPG, PNG, WebP, DOCX, PPTX বা XLSX · সর্বোচ্চ ২৫ এমবি';
+
+  @override
+  String get idCardQrTitle => 'যাচাইকরণ কিউআর কোড';
+
+  @override
+  String get idCardQrHint =>
+      'দ্রুত পরিচয় যাচাইয়ের জন্য ক্যাম্পাস ডেস্ক বা লাইব্রেরিতে এই কোডটি দেখান।';
+
+  @override
+  String get idCardEmergencyTitle => 'ক্যাম্পাস জরুরি ও নীতিমালা';
+
+  @override
+  String get idCardFlipHint => 'কার্ড উল্টাতে ট্যাপ করুন';
+
+  @override
+  String get homeUpNext => 'পরবর্তী ক্লাস';
+
+  @override
+  String get homeClassInProgress => 'এখন চলছে';
+
+  @override
+  String homeStartsIn(String time) {
+    return 'শুরু হবে $time পরে';
+  }
+
+  @override
+  String get homeAttendanceWarning =>
+      'আপনার উপস্থিতি ৭৫%-এর নিচে। পরীক্ষায় যোগ্য থাকতে পরবর্তী ক্লাসে উপস্থিত থাকুন।';
+
+  @override
+  String get homeNoClassesToday => 'আজ আর কোনো নির্ধারিত ক্লাস নেই।';
+
+  @override
+  String get campusServicesTitle => 'ক্যাম্পাস সেবাসমূহ';
+
+  @override
+  String get servicesFees => 'টিউশন ও ফি';
+
+  @override
+  String get servicesLibrary => 'লাইব্রেরি বই';
+
+  @override
+  String get servicesTransport => 'পরিবহন রুট';
+
+  @override
+  String get servicesRequests => 'আবেদন ও ছুটি';
+
+  @override
+  String get securityTitle => 'অ্যাকাউন্ট নিরাপত্তা';
+
+  @override
+  String get securityActiveSessions => 'সক্রিয় সেশন';
+
+  @override
+  String get securityBiometric => 'বায়োমেট্রিক সাইন-ইন';
+
+  @override
+  String get securityTwoFactor => 'টু-ফ্যাক্টর অথেনটিকেশন (2FA)';
+
+  @override
+  String get securityEmailVerification => 'ইমেইল যাচাইকরণ';
+
+  @override
+  String get feesTotalBilled => 'মোট বিল';
+
+  @override
+  String get feesTotalPaid => 'পরিশোধিত';
+
+  @override
+  String get feesTotalDue => 'বকেয়া';
+
+  @override
+  String get feesUnpaidInvoices => 'অপরিশোধিত';
+
+  @override
+  String get feesFilterAll => 'সবগুলো';
+
+  @override
+  String get feesFilterUnpaid => 'বকেয়া';
+
+  @override
+  String get feesFilterPaid => 'পরিশোধিত';
+
+  @override
+  String get feesNoInvoicesTitle => 'এখনও কোনো ফি চালান নেই';
+
+  @override
+  String get feesNoInvoicesDesc =>
+      'হিসাব শাখা থেকে ইস্যু হলে আপনার সেমিস্টার ফি ও চালান এখানে দেখা যাবে।';
+
+  @override
+  String get feesLineItems => 'ফি বিবরণী';
+
+  @override
+  String get feesPayments => 'পেমেন্ট রসিদ';
+
+  @override
+  String get feesDueDate => 'শেষ তারিখ';
+
+  @override
+  String get libraryMyLoans => 'আমার বই';
+
+  @override
+  String get libraryCatalog => 'বইয়ের তালিকা';
+
+  @override
+  String get libraryActiveLoans => 'চলমান';
+
+  @override
+  String get libraryOverdue => 'মেয়াদোত্তীর্ণ';
+
+  @override
+  String get libraryReturned => 'ফেরত';
+
+  @override
+  String get libraryFines => 'জরিমানা';
+
+  @override
+  String get librarySearchHint => 'বইয়ের নাম, লেখক বা ISBN খুঁজুন...';
+
+  @override
+  String get libraryNoLoansTitle => 'কোনো ধার নেওয়া বই নেই';
+
+  @override
+  String get libraryNoLoansDesc =>
+      'আপনার অ্যাকাউন্টে ইস্যু করা বই এবং ফেরতের তারিখ এখানে দেখা যাবে।';
+
+  @override
+  String get libraryNoCatalogTitle => 'কোনো বই পাওয়া যায়নি';
+
+  @override
+  String get libraryNoCatalogDesc =>
+      'অন্য কোনো শব্দ দিয়ে খুঁজুন বা অনুসন্ধান মুছে ফেলুন।';
+
+  @override
+  String libraryAvailableCopies(int available, int total) {
+    return '$totalটির মধ্যে $availableটি উপলব্ধ';
+  }
+
+  @override
+  String get transportMyRoute => 'আমার নির্ধারিত রুট';
+
+  @override
+  String get transportNoAssignmentTitle => 'কোনো পরিবহন রুট নির্ধারিত নেই';
+
+  @override
+  String get transportNoAssignmentDesc =>
+      'বাস রুটে নিবন্ধনের জন্য পরিবহন অফিসে যোগাযোগ করুন। নিচে সকল রুট দেওয়া আছে।';
+
+  @override
+  String get transportAllRoutes => 'ক্যাম্পাস বাস রুটসমূহ';
+
+  @override
+  String get transportPickupStops => 'পিকআপ স্টপ';
+
+  @override
+  String get transportDriver => 'চালক';
+
+  @override
+  String get transportVehicle => 'গাড়ি';
+
+  @override
+  String get transportMonthlyFee => 'মাসিক ফি';
+
+  @override
+  String get transportNoRoutesTitle => 'কোনো বাস রুট প্রকাশিত হয়নি';
+
+  @override
+  String get transportNoRoutesDesc =>
+      'ক্যাম্পাসের পরিবহন রুট ও সময়সূচি প্রকাশিত হলে এখানে দেখা যাবে।';
+
+  @override
+  String get requestsLeaveTab => 'ছুটির আবেদন';
+
+  @override
+  String get requestsCorrectionsTab => 'উপস্থিতি সংশোধন';
+
+  @override
+  String get requestsNewLeave => 'ছুটির আবেদন করুন';
+
+  @override
+  String get requestsLeaveType => 'ছুটির ধরন';
+
+  @override
+  String get requestsFromDate => 'শুরুর তারিখ';
+
+  @override
+  String get requestsToDate => 'শেষের তারিখ';
+
+  @override
+  String get requestsReason => 'কারণ';
+
+  @override
+  String get requestsReasonHint => 'ছুটির কারণ সংক্ষেপে লিখুন...';
+
+  @override
+  String get requestsSubmit => 'আবেদন জমা দিন';
+
+  @override
+  String get requestsCancelLeave => 'আবেদন বাতিল করুন';
+
+  @override
+  String get requestsCancelConfirm =>
+      'এই অপেক্ষমাণ ছুটির আবেদনটি কি বাতিল করবেন?';
+
+  @override
+  String get requestsNoLeavesTitle => 'কোনো ছুটির আবেদন নেই';
+
+  @override
+  String get requestsNoLeavesDesc =>
+      'নতুন ছুটির আবেদন জমা দিতে উপরের বোতামে ট্যাপ করুন।';
+
+  @override
+  String get requestsNoCorrectionsTitle => 'কোনো উপস্থিতি সংশোধন নেই';
+
+  @override
+  String get requestsNoCorrectionsDesc =>
+      'আপনার উপস্থিতি সংশোধনের আবেদনগুলো এখানে দেখা যাবে।';
+
+  @override
+  String get requestsReviewNote => 'পর্যালোচকের মন্তব্য';
 }

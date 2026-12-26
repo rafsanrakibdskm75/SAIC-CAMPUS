@@ -650,7 +650,7 @@ const views = {
                 <td>${esc(e.section_code)}</td>
                 <td>${e.max_marks}</td>
                 <td><span class="badge">${esc(e.status)}</span></td>
-                <td><button class="btn btn-sm btn-primary" onclick="openExamMarks('${e.id}','${secByOffering[e.subject_offering_id] || ''}','${esc(e.title)}',${e.max_marks})">Enter Marks</button></td>
+                <td><button class="btn btn-sm btn-primary" data-portal-act="openExamMarks" data-exam-id="${esc(e.id)}" data-sec-id="${esc(secByOffering[e.subject_offering_id] || '')}" data-title="${esc(e.title)}" data-max="${esc(e.max_marks)}">Enter Marks</button></td>
               </tr>`).join('') || '<tr><td colspan="6">No exams yet</td></tr>'}
           </tbody></table>
         </div>`;
@@ -755,7 +755,7 @@ const views = {
       <div class="card" style="margin-bottom:18px;">
         <h3>Assigned Offerings (${classes.items.length})</h3>
         <table><thead><tr><th>Subject</th><th>Section</th><th>Term</th><th>Action</th></tr></thead><tbody>
-          ${classes.items.map((c) => `<tr><td>${esc(c.subject_code)} — ${esc(c.subject_name)}</td><td>${esc(c.section_code)} (${esc(c.section_name)})</td><td>${esc(c.term_name)}</td><td><button class="btn btn-sm btn-outline" onclick="loadClassRoster('${c.section_id}','${esc(c.section_code)}')">View Students</button></td></tr>`).join('') || '<tr><td colspan="4">No classes assigned yet</td></tr>'}
+          ${classes.items.map((c) => `<tr><td>${esc(c.subject_code)} — ${esc(c.subject_name)}</td><td>${esc(c.section_code)} (${esc(c.section_name)})</td><td>${esc(c.term_name)}</td><td><button class="btn btn-sm btn-outline" data-portal-act="loadClassRoster" data-sec-id="${esc(c.section_id)}" data-sec-code="${esc(c.section_code)}">View Students</button></td></tr>`).join('') || '<tr><td colspan="4">No classes assigned yet</td></tr>'}
         </tbody></table>
       </div>`;
   },
@@ -813,7 +813,7 @@ const views = {
                 <td>${esc(p.phone || '-')}</td>
                 <td>${p.claimed_by_user_id ? `<span class="badge badge-ok">Active (${esc(p.claimed_email || 'Claimed')})</span>` : '<span class="badge badge-warn">Waiting for Student</span>'}</td>
                 <td>
-                  ${!p.claimed_by_user_id ? `<button class="btn btn-sm btn-primary" onclick="gtCreateAccount('${esc(p.student_id_number)}','${esc(p.full_name)}')">Create Account</button>` : '—'}
+                  ${!p.claimed_by_user_id ? `<button class="btn btn-sm btn-primary" data-portal-act="gtCreateAccount" data-sid="${esc(p.student_id_number)}" data-name="${esc(p.full_name)}">Create Account</button>` : '—'}
                 </td>
               </tr>`).join('') || '<tr><td colspan="6">No student records added yet</td></tr>'}
           </tbody>
@@ -902,7 +902,7 @@ const views = {
                 (c) => `
               <button type="button" class="btn btn-outline" data-search="${esc(`${c.uniqueId} ${c.fullName} ${c.subtitle}`).toLowerCase()}"
                 style="justify-content:space-between;border-radius:10px;text-align:left;padding:10px 12px;"
-                onclick="openPortalThread('${c.userId}','${esc(c.fullName)}')">
+                data-portal-act="openPortalThread" data-uid="${esc(c.userId)}" data-name="${esc(c.fullName)}">
                 <span>
                   <strong style="display:block;font-size:13.5px;">${esc(c.fullName)}</strong>
                   <small style="color:var(--saic-muted);font-weight:500;">${esc(c.subtitle)}${c.uniqueId ? ` · ${esc(c.uniqueId)}` : ''}</small>
@@ -1835,8 +1835,36 @@ document.getElementById('logout-btn').addEventListener('click', async () => {
       : (allowedTabIds.has(layoutPrefs.defaultTab) ? layoutPrefs.defaultTab : 'overview');
     await loadTab(startTab, false);
     refreshPortalUnreadIndicators(true);
-    setInterval(() => refreshPortalUnreadIndicators(false), 20000);
+    setInterval(() => {
+      if (!document.hidden) refreshPortalUnreadIndicators(false);
+    }, 30000);
   } catch (err) {
     content.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`;
   }
 })();
+
+// Delegated click handler prevents inline onclick XSS breakouts on dynamic rows
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-portal-act]');
+  if (!btn) return;
+  const act = btn.dataset.portalAct;
+  switch (act) {
+    case 'openExamMarks':
+      window.openExamMarks?.(
+        btn.dataset.examId || '',
+        btn.dataset.secId || '',
+        btn.dataset.title || '',
+        Number(btn.dataset.max || 100),
+      );
+      break;
+    case 'loadClassRoster':
+      window.loadClassRoster?.(btn.dataset.secId || '', btn.dataset.secCode || '');
+      break;
+    case 'gtCreateAccount':
+      window.gtCreateAccount?.(btn.dataset.sid || '', btn.dataset.name || '');
+      break;
+    case 'openPortalThread':
+      window.openPortalThread?.(btn.dataset.uid || '', btn.dataset.name || '');
+      break;
+  }
+});

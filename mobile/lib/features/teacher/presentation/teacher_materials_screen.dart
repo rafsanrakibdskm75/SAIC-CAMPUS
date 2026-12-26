@@ -1,9 +1,13 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/bloc/async_data_cubit.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
+import '../../../core/network/api_error_helper.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../../core/network/dto/auth_dtos.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_dialogs.dart';
 import '../../../core/widgets/saic_form_section.dart';
@@ -11,28 +15,39 @@ import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../academic_modules/presentation/document_file_picker.dart';
-import '../../authentication/application/auth_controller.dart';
-import 'teacher_home_screen.dart';
-import '../../../core/widgets/saic_app_bar.dart';
+import '../../authentication/data/auth_repository.dart';
 
-final teacherMaterialsProvider = FutureProvider<List<StudyMaterialDto>>((
-  ref,
-) async {
-  ref.watch(authControllerProvider.select((s) => s.user?.id));
-  return ref.read(academicModulesRepositoryProvider).fetchTeacherMaterials();
-}, retry: (retryCount, error) => null);
-
-class TeacherMaterialsScreen extends ConsumerStatefulWidget {
+class TeacherMaterialsScreen extends StatefulWidget {
   const TeacherMaterialsScreen({super.key});
 
   @override
-  ConsumerState<TeacherMaterialsScreen> createState() =>
-      _TeacherMaterialsScreenState();
+  State<TeacherMaterialsScreen> createState() => _TeacherMaterialsScreenState();
 }
 
-class _TeacherMaterialsScreenState
-    extends ConsumerState<TeacherMaterialsScreen> {
+class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
+  late final AsyncDataCubit<TeacherAssignmentsResponseDto> _assignmentsCubit;
+  late final AsyncDataCubit<List<StudyMaterialDto>> _materialsCubit;
   String? _selectedOfferingId;
+
+  @override
+  void initState() {
+    super.initState();
+    _assignmentsCubit = AsyncDataCubit(
+      context.read<AuthRepository>().fetchTeacherAssignments,
+      fallbackErrorMessage: 'Unable to load assigned classes.',
+    );
+    _materialsCubit = AsyncDataCubit(
+      context.read<AcademicModulesRepository>().fetchTeacherMaterials,
+      fallbackErrorMessage: 'Unable to load study materials.',
+    );
+  }
+
+  @override
+  void dispose() {
+    _assignmentsCubit.close();
+    _materialsCubit.close();
+    super.dispose();
+  }
 
   Future<void> _openUploadSheet(
     BuildContext context,
@@ -148,16 +163,18 @@ class _TeacherMaterialsScreenState
                               : () async {
                                   setSheetState(() => errorText = null);
                                   try {
-                                    final doc = await ref.read(
-                                      academicDocumentPickerProvider,
-                                    )();
+                                    final doc = await context
+                                        .read<AcademicDocumentPickerFn>()();
                                     if (doc != null && ctx.mounted) {
                                       setSheetState(() => pickedFile = doc);
                                     }
                                   } catch (err) {
                                     if (ctx.mounted) {
                                       setSheetState(
-                                        () => errorText = err.toString(),
+                                        () => errorText = SaicApiError.message(
+                                          err,
+                                          fallback: 'Could not attach file.',
+                                        ),
                                       );
                                     }
                                   }
@@ -223,8 +240,8 @@ class _TeacherMaterialsScreenState
                               progress = 0;
                             });
                             try {
-                              await ref
-                                  .read(academicModulesRepositoryProvider)
+                              await context
+                                  .read<AcademicModulesRepository>()
                                   .uploadTeacherMaterial(
                                     subjectOfferingId: offeringId,
                                     title: titleCtrl.text.trim(),
@@ -240,7 +257,7 @@ class _TeacherMaterialsScreenState
                                       }
                                     },
                                   );
-                              ref.invalidate(teacherMaterialsProvider);
+                              _materialsCubit.load();
                               if (sheetCtx.mounted) {
                                 Navigator.of(sheetCtx).pop();
                               }
@@ -256,7 +273,10 @@ class _TeacherMaterialsScreenState
                                 setSheetState(() {
                                   uploading = false;
                                   progress = null;
-                                  errorText = err.toString();
+                                  errorText = SaicApiError.message(
+                                    err,
+                                    fallback: 'Could not upload material.',
+                                  );
                                 });
                               }
                             }
@@ -291,13 +311,13 @@ class _TeacherMaterialsScreenState
     );
     if (!confirmed || !mounted) return;
     try {
-      await ref
-          .read(academicModulesRepositoryProvider)
+      await context
+          .read<AcademicModulesRepository>()
           .updateTeacherMaterialStatus(
             materialId: material.id,
             status: nextStatus,
           );
-      ref.invalidate(teacherMaterialsProvider);
+      _materialsCubit.load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.materialStatusUpdatedMessage)),
@@ -305,8 +325,13 @@ class _TeacherMaterialsScreenState
       }
     } catch (err) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(err.toString())));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              SaicApiError.message(err, fallback: 'Could not update status.'),
+            ),
+          ),
+        );
       }
     }
   }
@@ -314,44 +339,52 @@ class _TeacherMaterialsScreenState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final assignmentsAsync = ref.watch(teacherAssignmentsProvider);
-    final materialsAsync = ref.watch(teacherMaterialsProvider);
 
     return Scaffold(
       appBar: SaicPageAppBar(
         title: Text(l10n.teacherMaterialsTitle),
         actions: [
-          assignmentsAsync.maybeWhen(
-            data: (data) => data.assignments.isEmpty
-                ? const SizedBox.shrink()
-                : IconButton(
-                    tooltip: l10n.uploadMaterialButton,
-                    icon: const Icon(Icons.upload_file),
-                    onPressed: () =>
-                        _openUploadSheet(context, data.assignments, l10n),
-                  ),
-            orElse: () => const SizedBox.shrink(),
+          BlocBuilder<
+            AsyncDataCubit<TeacherAssignmentsResponseDto>,
+            AsyncDataState<TeacherAssignmentsResponseDto>
+          >(
+            bloc: _assignmentsCubit,
+            builder: (context, aState) => switch (aState) {
+              AsyncSuccess<TeacherAssignmentsResponseDto>(:final data)
+                  when data.assignments.isNotEmpty => IconButton(
+                tooltip: l10n.uploadMaterialButton,
+                icon: const Icon(Icons.upload_file),
+                onPressed: () =>
+                    _openUploadSheet(context, data.assignments, l10n),
+              ),
+              _ => const SizedBox.shrink(),
+            },
           ),
         ],
       ),
       body: SaicLayeredBody(
         child: SafeArea(
           child: RefreshIndicator(
-            onRefresh: () async {
-              ref.invalidate(teacherMaterialsProvider);
-              await ref.read(teacherMaterialsProvider.future);
-            },
-            child: materialsAsync.when(
-              data: (items) {
-                final offerings =
-                    assignmentsAsync.asData?.value.assignments ??
-                    const <TeacherAssignmentItemDto>[];
-                final filtered = _selectedOfferingId == null
-                    ? items
-                    : items
-                          .where(
-                            (m) => m.subjectOfferingId == _selectedOfferingId,
-                          )
+            onRefresh: () => Future.wait([
+              _assignmentsCubit.refresh(),
+              _materialsCubit.refresh(),
+            ]),
+            child: BlocBuilder<
+              AsyncDataCubit<List<StudyMaterialDto>>,
+              AsyncDataState<List<StudyMaterialDto>>
+            >(
+              bloc: _materialsCubit,
+              builder: (context, mState) => switch (mState) {
+                AsyncSuccess<List<StudyMaterialDto>>(data: final items) => () {
+                  final offerings =
+                      _assignmentsCubit.state.valueOrNull?.assignments ??
+                      const <TeacherAssignmentItemDto>[];
+                  final filtered = _selectedOfferingId == null
+                      ? items
+                      : items
+                            .where(
+                              (m) => m.subjectOfferingId == _selectedOfferingId,
+                            )
                           .toList();
 
                 return ListView(
@@ -397,28 +430,39 @@ class _TeacherMaterialsScreenState
                         description: l10n.materialsEmptyTitle,
                       )
                     else
-                      ...filtered.map(
-                        (mat) => Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: SaicSpacing.xs,
-                          ),
-                          child: SaicSurfaceCard(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+                      ...filtered.indexed.map(
+                        (entry) {
+                          final index = entry.$1;
+                          final mat = entry.$2;
+                          return SaicStaggeredEntrance(
+                            index: index,
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: SaicSpacing.xs,
+                              ),
+                              child: SaicSurfaceCard(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        mat.title,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleSmall
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                      ),
-                                    ),
+                                    Row(
+                                      children: [
+                                        const SaicIconBadge(
+                                          icon: Icons.menu_book_outlined,
+                                          size: 38,
+                                          iconSize: 19,
+                                        ),
+                                        const SizedBox(width: SaicSpacing.sm),
+                                        Expanded(
+                                          child: Text(
+                                            mat.title,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
                                     SaicStatusChip(
                                       label: mat.status,
                                       tone: mat.status == 'PUBLISHED'
@@ -478,21 +522,25 @@ class _TeacherMaterialsScreenState
                             ),
                           ),
                         ),
+                          );
+                        },
                       ),
                   ],
                 );
-              },
-              loading: () => const SaicLoadingView(),
-              error: (err, _) => ListView(
-                padding: const EdgeInsets.all(SaicSpacing.md),
-                children: [
-                  SaicErrorState(
-                    message: err.toString(),
-                    retryLabel: l10n.retryButton,
-                    onRetry: () => ref.invalidate(teacherMaterialsProvider),
+              }(),
+                AsyncFailure<List<StudyMaterialDto>>(:final message) =>
+                  ListView(
+                    padding: const EdgeInsets.all(SaicSpacing.md),
+                    children: [
+                      SaicErrorState(
+                        message: message,
+                        retryLabel: l10n.retryButton,
+                        onRetry: _materialsCubit.load,
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                _ => const SaicLoadingView(),
+              },
             ),
           ),
         ),

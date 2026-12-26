@@ -1,25 +1,16 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/bloc/async_data_cubit.dart';
 import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
-import '../../authentication/application/auth_controller.dart';
-import '../../../core/widgets/saic_app_bar.dart';
-
-final studentAttendanceProvider =
-    FutureProvider<CachedResourceResult<StudentAttendanceSummaryDto>>((
-      ref,
-    ) async {
-      final userId = ref.watch(authControllerProvider.select((s) => s.user?.id));
-      return ref
-          .read(academicModulesRepositoryProvider)
-          .fetchStudentAttendanceCached(userId ?? '');
-    }, retry: (retryCount, error) => null);
+import '../../authentication/application/auth_bloc.dart';
 
 String _attendanceStatus(AppLocalizations l10n, String status) {
   return switch (status.toUpperCase()) {
@@ -31,22 +22,55 @@ String _attendanceStatus(AppLocalizations l10n, String status) {
   };
 }
 
-class StudentAttendanceScreen extends ConsumerWidget {
+class StudentAttendanceScreen extends StatefulWidget {
   const StudentAttendanceScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  State<StudentAttendanceScreen> createState() =>
+      _StudentAttendanceScreenState();
+}
+
+class _StudentAttendanceScreenState extends State<StudentAttendanceScreen> {
+  late final AsyncDataCubit<CachedResourceResult<StudentAttendanceSummaryDto>>
+  _cubit;
+
+  @override
+  void initState() {
+    super.initState();
+    final repo = context.read<AcademicModulesRepository>();
+    final userId = context.read<AuthBloc>().state.user?.id ?? '';
+    _cubit = AsyncDataCubit(
+      () => repo.fetchStudentAttendanceCached(userId),
+      isFromCacheResolver: (r) => r.isFromCache,
+      fallbackErrorMessage: 'Unable to load attendance.',
+    );
+  }
+
+  @override
+  void dispose() {
+    _cubit.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final attendanceAsync = ref.watch(studentAttendanceProvider);
 
     return Scaffold(
       appBar: SaicPageAppBar(title: Text(l10n.attendanceOverviewTitle)),
       body: SaicLayeredBody(
         child: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () => ref.refresh(studentAttendanceProvider.future),
-          child: attendanceAsync.when(
-            data: (result) {
+          onRefresh: _cubit.refresh,
+          child: BlocBuilder<
+            AsyncDataCubit<CachedResourceResult<StudentAttendanceSummaryDto>>,
+            AsyncDataState<CachedResourceResult<StudentAttendanceSummaryDto>>
+          >(
+            bloc: _cubit,
+            builder: (context, state) => switch (state) {
+              AsyncSuccess<CachedResourceResult<StudentAttendanceSummaryDto>>(
+                data: final result,
+              ) => () {
               final summary = result.data;
               if (summary.totalSessions == 0) {
                 return ListView(
@@ -175,21 +199,24 @@ class StudentAttendanceScreen extends ConsumerWidget {
                   ],
                 ],
               );
-            },
-            loading: () => const SaicLoadingView(),
-            error: (err, _) => ListView(
+            }(),
+            AsyncFailure<CachedResourceResult<StudentAttendanceSummaryDto>>(
+              :final message,
+            ) => ListView(
               padding: const EdgeInsets.all(SaicSpacing.md),
               children: [
                 SaicErrorState(
-                  message: err.toString(),
+                  message: message,
                   retryLabel: l10n.retryButton,
-                  onRetry: () => ref.invalidate(studentAttendanceProvider),
+                  onRetry: _cubit.load,
                 ),
               ],
             ),
-          ),
+            _ => const SaicLoadingView(),
+          },
         ),
-      )
+        ),
+      ),
       ),
     );
   }

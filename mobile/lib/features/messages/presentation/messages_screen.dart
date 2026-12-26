@@ -1,21 +1,24 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/network/api_error_helper.dart';
 import '../data/messages_repository.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/widgets/saic_app_bar.dart';
+import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_form_section.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../app/theme/saic_tokens.dart';
 import '../../../l10n/app_localizations.dart';
 
-class MessagesScreen extends ConsumerStatefulWidget {
+class MessagesScreen extends StatefulWidget {
   const MessagesScreen({super.key});
 
   @override
-  ConsumerState<MessagesScreen> createState() => _MessagesScreenState();
+  State<MessagesScreen> createState() => _MessagesScreenState();
 }
 
-class _MessagesScreenState extends ConsumerState<MessagesScreen> {
+class _MessagesScreenState extends State<MessagesScreen> {
   final _searchController = TextEditingController();
   final _messageController = TextEditingController();
 
@@ -48,8 +51,8 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       _error = null;
     });
     try {
-      final list = await ref
-          .read(messagesRepositoryProvider)
+      final list = await context
+          .read<MessagesRepository>()
           .fetchContacts(query: query);
       if (!mounted) return;
       setState(() {
@@ -59,7 +62,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = SaicApiError.message(e, fallback: 'Could not load contacts.');
         _loadingContacts = false;
       });
     }
@@ -81,8 +84,8 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       _sendFailed = false;
     });
     try {
-      final msgs = await ref
-          .read(messagesRepositoryProvider)
+      final msgs = await context
+          .read<MessagesRepository>()
           .fetchThread(contact.userId);
       if (!mounted || _selectedContact?.userId != contact.userId) return;
       setState(() {
@@ -92,7 +95,10 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
     } catch (e) {
       if (!mounted || _selectedContact?.userId != contact.userId) return;
       setState(() {
-        _error = e.toString();
+        _error = SaicApiError.message(
+          e,
+          fallback: 'Could not load conversation.',
+        );
         _loadingThread = false;
       });
     }
@@ -108,8 +114,8 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       _error = null;
     });
     try {
-      final sent = await ref
-          .read(messagesRepositoryProvider)
+      final sent = await context
+          .read<MessagesRepository>()
           .sendMessage(recipientUserId: peer.userId, body: text);
       if (!mounted) return;
       _messageController.clear();
@@ -121,51 +127,59 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = SaicApiError.message(e, fallback: 'Could not send message.');
         _sendFailed = true;
         _sending = false;
       });
     }
   }
 
+  void _closeThread(MessageContactDto peer) {
+    setState(() {
+      _drafts[peer.userId] = _messageController.text;
+      _messageController.clear();
+      _selectedContact = null;
+      _messages = const [];
+      _sendFailed = false;
+    });
+    _loadContacts(_searchController.text);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final peer = _selectedContact;
-    return Scaffold(
-      appBar: SaicPageAppBar(
-        title: Text(peer == null ? l10n.campusMessagesTitle : peer.fullName),
-        leading: peer != null
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: _sending
-                    ? null
-                    : () {
-                        setState(() {
-                          _drafts[peer.userId] = _messageController.text;
-                          _messageController.clear();
-                          _selectedContact = null;
-                          _messages = const [];
-                          _sendFailed = false;
-                        });
-                        _loadContacts(_searchController.text);
-                      },
-              )
-            : null,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: l10n.refreshStatusButton,
-            onPressed: _sending
-                ? null
-                : () => peer == null
-                      ? _loadContacts(_searchController.text)
-                      : _openThread(peer),
-          ),
-        ],
-      ),
-      body: SaicLayeredBody(
-        child: peer == null ? _buildContactsView() : _buildThreadView(),
+    return PopScope(
+      canPop: peer == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && peer != null && !_sending) {
+          _closeThread(peer);
+        }
+      },
+      child: Scaffold(
+        appBar: SaicPageAppBar(
+          title: Text(peer == null ? l10n.campusMessagesTitle : peer.fullName),
+          leading: peer != null
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: _sending ? null : () => _closeThread(peer),
+                )
+              : null,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: l10n.refreshStatusButton,
+              onPressed: _sending
+                  ? null
+                  : () => peer == null
+                        ? _loadContacts(_searchController.text)
+                        : _openThread(peer),
+            ),
+          ],
+        ),
+        body: SaicLayeredBody(
+          child: peer == null ? _buildContactsView() : _buildThreadView(),
+        ),
       ),
     );
   }
@@ -205,28 +219,70 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
               : _contacts.isEmpty
               ? Center(child: Text(l10n.campusNoContacts))
               : ListView.separated(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: SaicSpacing.md,
+                    vertical: SaicSpacing.xs,
+                  ),
                   itemCount: _contacts.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: SaicSpacing.xs),
                   itemBuilder: (context, index) {
                     final c = _contacts[index];
-                    return ListTile(
-                      leading: CircleAvatar(
-                        child: Text(
-                          c.fullName.isNotEmpty
-                              ? c.fullName[0].toUpperCase()
-                              : '?',
+                    return SaicStaggeredEntrance(
+                      index: index,
+                      child: SaicSurfaceCard(
+                        onTap: () => _openThread(c),
+                        child: Row(
+                          children: [
+                            const SaicIconBadge(
+                              icon: Icons.chat_bubble_outline,
+                              size: 40,
+                              iconSize: 20,
+                            ),
+                            const SizedBox(width: SaicSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    c.fullName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  Text(
+                                    c.uniqueId.isNotEmpty
+                                        ? '${c.subtitle} · ${c.uniqueId}'
+                                        : c.subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurfaceVariant,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: SaicSpacing.xs),
+                            c.unreadCount > 0
+                                ? Badge(label: Text('${c.unreadCount}'))
+                                : Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                          ],
                         ),
                       ),
-                      title: Text(c.fullName),
-                      subtitle: Text(
-                        c.uniqueId.isNotEmpty
-                            ? '${c.subtitle} · ${c.uniqueId}'
-                            : c.subtitle,
-                      ),
-                      trailing: c.unreadCount > 0
-                          ? Badge(label: Text('${c.unreadCount}'))
-                          : const Icon(Icons.chevron_right),
-                      onTap: () => _openThread(c),
                     );
                   },
                 ),
@@ -287,10 +343,20 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                         decoration: BoxDecoration(
                           color: m.isMine
                               ? Theme.of(context).colorScheme.primary
-                              : Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(12),
+                              : Theme.of(context).colorScheme.surface,
+                          border: m.isMine
+                              ? null
+                              : Border.all(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.outlineVariant,
+                                ),
+                          borderRadius: BorderRadius.only(
+                            topLeft: const Radius.circular(16),
+                            topRight: const Radius.circular(16),
+                            bottomLeft: Radius.circular(m.isMine ? 16 : 4),
+                            bottomRight: Radius.circular(m.isMine ? 4 : 16),
+                          ),
                         ),
                         child: Text(
                           m.body,

@@ -321,3 +321,58 @@ CREATE TABLE IF NOT EXISTS user_mfa (
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Asynchronous FCM push notification delivery queue
+CREATE TABLE IF NOT EXISTS push_notification_jobs (
+  id CHAR(36) PRIMARY KEY,
+  notification_id CHAR(36) NULL,
+  recipient_user_id CHAR(36) NOT NULL,
+  category VARCHAR(48) NOT NULL DEFAULT 'GENERAL',
+  title VARCHAR(200) NOT NULL,
+  body TEXT NOT NULL,
+  deep_link_route VARCHAR(255) NULL,
+  payload_json JSON NULL,
+  status ENUM('PENDING','PROCESSING','SENT','FAILED','SKIPPED') NOT NULL DEFAULT 'PENDING',
+  attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  max_attempts TINYINT UNSIGNED NOT NULL DEFAULT 5,
+  next_attempt_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  last_error VARCHAR(255) NULL,
+  sent_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX idx_push_jobs_due (status, next_attempt_at),
+  INDEX idx_push_jobs_user (recipient_user_id, created_at),
+  CONSTRAINT fk_push_jobs_user FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Email templates & teacher-student direct assignments (migrated out of runtime DDL in AdminRoutes)
+CREATE TABLE IF NOT EXISTS email_templates (
+  id CHAR(36) PRIMARY KEY,
+  slug VARCHAR(80) NOT NULL UNIQUE,
+  name VARCHAR(160) NOT NULL,
+  category VARCHAR(64) NOT NULL DEFAULT 'GENERAL',
+  subject VARCHAR(255) NOT NULL,
+  body TEXT NOT NULL,
+  message_type ENUM('template','html','text') NOT NULL DEFAULT 'template',
+  is_system TINYINT(1) NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  INDEX idx_email_tpl_category (category, is_active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS teacher_student_assignments (
+  id CHAR(36) PRIMARY KEY,
+  teacher_profile_id CHAR(36) NOT NULL,
+  student_profile_id CHAR(36) NOT NULL,
+  assigned_by_user_id CHAR(36) NULL,
+  assignment_type ENUM('ADMIN_ASSIGNED','GUIDE_LINKED') NOT NULL DEFAULT 'ADMIN_ASSIGNED',
+  notes VARCHAR(255) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_tsa_teacher_student (teacher_profile_id, student_profile_id),
+  INDEX idx_tsa_teacher (teacher_profile_id),
+  INDEX idx_tsa_student (student_profile_id),
+  CONSTRAINT fk_tsa_teacher FOREIGN KEY (teacher_profile_id) REFERENCES teacher_profiles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_tsa_student FOREIGN KEY (student_profile_id) REFERENCES student_profiles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_tsa_assigned_by FOREIGN KEY (assigned_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

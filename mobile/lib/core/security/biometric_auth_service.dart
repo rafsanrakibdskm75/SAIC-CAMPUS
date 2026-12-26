@@ -1,4 +1,3 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
@@ -96,10 +95,3 @@ class BiometricAuthService {
     }
   }
 }
-
-final biometricAuthServiceProvider = Provider<BiometricAuthService>((ref) {
-  return BiometricAuthService(
-    const FlutterSecureStorage(),
-    LocalAuthentication(),
-  );
-});

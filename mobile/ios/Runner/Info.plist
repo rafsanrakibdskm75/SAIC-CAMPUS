@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Saic Campus</string>
+	<string>SAIC CAMPUS</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -28,6 +28,14 @@
 	<true/>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Sign in quickly and securely to your SAIC Campus account using Face ID or Touch ID.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Select a photo from your library to upload your profile picture or College ID card for verification.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo of your College ID card or a profile picture directly from your camera.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

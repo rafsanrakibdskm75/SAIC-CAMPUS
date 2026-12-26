@@ -1,41 +1,24 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/bloc/async_data_cubit.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
+import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/widgets/role_shell_scaffold.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
-import '../../authentication/application/auth_controller.dart';
-import '../../dashboard/presentation/student_home_screen.dart';
-import '../../teacher/presentation/teacher_home_screen.dart';
+import '../../authentication/application/auth_bloc.dart';
+import '../../authentication/data/auth_repository.dart';
+import '../../notifications/application/notifications_bloc.dart';
 
 enum _RoutineViewMode { daily, weekly }
-
-final studentRoutineProvider =
-    FutureProvider<CachedResourceResult<List<RoutineEntryDto>>>((ref) async {
-      final userId = ref.watch(
-        authControllerProvider.select((s) => s.user?.id),
-      );
-      return ref
-          .read(academicModulesRepositoryProvider)
-          .fetchStudentRoutineCached(userId ?? '');
-    }, retry: (retryCount, error) => null);
-
-final teacherRoutineProvider =
-    FutureProvider<CachedResourceResult<List<RoutineEntryDto>>>((ref) async {
-      ref.watch(authControllerProvider.select((s) => s.user?.id));
-      final items = await ref
-          .read(academicModulesRepositoryProvider)
-          .fetchTeacherRoutine();
-      return CachedResourceResult<List<RoutineEntryDto>>(data: items);
-    }, retry: (retryCount, error) => null);
 
 String _weekdayEnumFor(DateTime dt) {
   switch (dt.weekday) {
@@ -56,18 +39,63 @@ String _weekdayEnumFor(DateTime dt) {
   }
 }
 
-class RoutineScreen extends ConsumerStatefulWidget {
+class RoutineScreen extends StatefulWidget {
   const RoutineScreen({super.key, required this.isTeacher});
 
   final bool isTeacher;
 
   @override
-  ConsumerState<RoutineScreen> createState() => _RoutineScreenState();
+  State<RoutineScreen> createState() => _RoutineScreenState();
 }
 
-class _RoutineScreenState extends ConsumerState<RoutineScreen> {
+class _RoutineScreenState extends State<RoutineScreen> {
+  late final AsyncDataCubit<CachedResourceResult<List<RoutineEntryDto>>>
+  _routineCubit;
+  AsyncDataCubit<StudentAcademicOverviewDto>? _studentOverviewCubit;
+  AsyncDataCubit<TeacherAssignmentsResponseDto>? _teacherAssignmentsCubit;
+
   _RoutineViewMode _mode = _RoutineViewMode.daily;
   DateTime _selectedDate = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    final modulesRepo = context.read<AcademicModulesRepository>();
+    final authRepo = context.read<AuthRepository>();
+    final userId = context.read<AuthBloc>().state.user?.id ?? '';
+
+    _routineCubit = AsyncDataCubit(
+      () async {
+        if (widget.isTeacher) {
+          final items = await modulesRepo.fetchTeacherRoutine();
+          return CachedResourceResult<List<RoutineEntryDto>>(data: items);
+        }
+        return modulesRepo.fetchStudentRoutineCached(userId);
+      },
+      isFromCacheResolver: (r) => r.isFromCache,
+      fallbackErrorMessage: 'Unable to load routine.',
+    );
+
+    if (widget.isTeacher) {
+      _teacherAssignmentsCubit = AsyncDataCubit(
+        authRepo.fetchTeacherAssignments,
+        fallbackErrorMessage: 'Unable to load assigned subjects.',
+      );
+    } else {
+      _studentOverviewCubit = AsyncDataCubit(
+        authRepo.fetchStudentAcademicOverview,
+        fallbackErrorMessage: 'Unable to load enrolled subjects.',
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _routineCubit.close();
+    _studentOverviewCubit?.close();
+    _teacherAssignmentsCubit?.close();
+    super.dispose();
+  }
 
   void _shiftDate(int days) {
     setState(() {
@@ -94,7 +122,7 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final authState = ref.watch(authControllerProvider);
+    final user = context.select((AuthBloc bloc) => bloc.state.user);
     final localeCode = Localizations.localeOf(context).languageCode;
     final formattedDate = DateFormat(
       'EEE, d MMM yyyy',
@@ -103,22 +131,23 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
     final profileRoute = widget.isTeacher
         ? '/teacher/profile'
         : '/student/profile';
-    final routineAsync = widget.isTeacher
-        ? ref.watch(teacherRoutineProvider)
-        : ref.watch(studentRoutineProvider);
     final selectedWeekday = _weekdayEnumFor(_selectedDate);
     final todayWeekday = _weekdayEnumFor(DateTime.now());
     final bottomDockClearance =
         RoleShellScope.maybeOf(context)?.bottomDockClearance ?? 0;
 
+    final unreadCount = context.select(
+      (NotificationsBloc bloc) => bloc.state.unreadCount,
+    );
     return Scaffold(
       appBar: SaicPortalAppBar(
         title: l10n.routineTabLabel,
-        fullName: authState.user?.fullName,
-        avatarUrl: authState.user?.avatarUrl,
-        onNotificationsPressed: widget.isTeacher
-            ? null
-            : () => context.go('/student/notices'),
+        fullName: user?.fullName,
+        avatarUrl: user?.avatarUrl,
+        unreadNotificationsCount: unreadCount,
+        onNotificationsPressed: () => context.push(
+          widget.isTeacher ? '/teacher/notifications' : '/student/notifications',
+        ),
         onProfilePressed: widget.isTeacher
             ? () => context.go(profileRoute)
             : () => RoleShellScope.maybeOf(context)?.openProfileDrawer?.call(),
@@ -127,9 +156,13 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
         child: SafeArea(
           bottom: false,
           child: RefreshIndicator(
-            onRefresh: () => widget.isTeacher
-                ? ref.refresh(teacherRoutineProvider.future)
-                : ref.refresh(studentRoutineProvider.future),
+            onRefresh: () => Future.wait([
+              _routineCubit.refresh(),
+              if (widget.isTeacher)
+                _teacherAssignmentsCubit!.refresh()
+              else
+                _studentOverviewCubit!.refresh(),
+            ]),
             child: ListView(
               padding: EdgeInsets.fromLTRB(
                 SaicSpacing.md,
@@ -219,8 +252,15 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
                   switchOutCurve: Curves.easeInCubic,
                   child: KeyedSubtree(
                     key: ValueKey<String>('${_mode.name}-$selectedWeekday'),
-                    child: routineAsync.when(
-                      data: (result) {
+                    child: BlocBuilder<
+                      AsyncDataCubit<CachedResourceResult<List<RoutineEntryDto>>>,
+                      AsyncDataState<CachedResourceResult<List<RoutineEntryDto>>>
+                    >(
+                      bloc: _routineCubit,
+                      builder: (context, rState) => switch (rState) {
+                        AsyncSuccess<CachedResourceResult<List<RoutineEntryDto>>>(
+                          data: final result,
+                        ) => () {
                         final entries = result.data;
                         final selectedDateIso = DateFormat('yyyy-MM-dd')
                             .format(_selectedDate);
@@ -378,7 +418,7 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
                                               .isNotEmpty) ...[
                                         const SizedBox(height: 2),
                                         Text(
-                                          '${activeException.exceptionDate.substring(0, 10)}: ${activeException.reason}',
+                                          '${activeException.exceptionDate.length >= 10 ? activeException.exceptionDate.substring(0, 10) : activeException.exceptionDate}: ${activeException.reason}',
                                           style: Theme.of(context)
                                               .textTheme
                                               .labelSmall
@@ -396,17 +436,16 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
                             }),
                           ],
                         );
-                      },
-                      loading: () => const SaicLoadingView(),
-                      error: (err, _) => SaicErrorState(
-                        message: err.toString(),
-                        retryLabel: l10n.retryButton,
-                        onRetry: () => ref.invalidate(
-                          widget.isTeacher
-                              ? teacherRoutineProvider
-                              : studentRoutineProvider,
+                      }(),
+                        AsyncFailure<CachedResourceResult<List<RoutineEntryDto>>>(
+                          :final message,
+                        ) => SaicErrorState(
+                          message: message,
+                          retryLabel: l10n.retryButton,
+                          onRetry: _routineCubit.load,
                         ),
-                      ),
+                        _ => const SaicLoadingView(),
+                      },
                     ),
                   ),
                 ),
@@ -419,81 +458,93 @@ class _RoutineScreenState extends ConsumerState<RoutineScreen> {
                 ),
                 const SizedBox(height: SaicSpacing.xs),
                 if (widget.isTeacher)
-                  ref
-                      .watch(teacherAssignmentsProvider)
-                      .when(
-                        data: (data) => data.assignments.isEmpty
-                            ? SaicSurfaceCard(
-                                child: Text(l10n.noClassesAssigned),
-                              )
-                            : Column(
-                                children: data.assignments
-                                    .map(
-                                      (a) => Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: SaicSpacing.xs,
-                                        ),
-                                        child: SaicSurfaceCard(
-                                          child: ListTile(
-                                            contentPadding: EdgeInsets.zero,
-                                            title: Text(
-                                              '${a.subjectCode} — ${a.subjectName}',
-                                            ),
-                                            subtitle: Text(
-                                              '${a.sectionName} • ${a.termName}',
-                                            ),
+                  BlocBuilder<
+                    AsyncDataCubit<TeacherAssignmentsResponseDto>,
+                    AsyncDataState<TeacherAssignmentsResponseDto>
+                  >(
+                    bloc: _teacherAssignmentsCubit,
+                    builder: (context, tState) => switch (tState) {
+                      AsyncSuccess<TeacherAssignmentsResponseDto>(
+                        :final data,
+                      ) => data.assignments.isEmpty
+                          ? SaicSurfaceCard(child: Text(l10n.noClassesAssigned))
+                          : Column(
+                              children: data.assignments
+                                  .map(
+                                    (a) => Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: SaicSpacing.xs,
+                                      ),
+                                      child: SaicSurfaceCard(
+                                        child: ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          title: Text(
+                                            '${a.subjectCode} — ${a.subjectName}',
+                                          ),
+                                          subtitle: Text(
+                                            '${a.sectionName} • ${a.termName}',
                                           ),
                                         ),
                                       ),
-                                    )
-                                    .toList(),
-                              ),
-                        loading: () => const SaicLoadingView(),
-                        error: (err, _) => SaicErrorState(
-                          message: err.toString(),
-                          retryLabel: l10n.retryButton,
-                          onRetry: () =>
-                              ref.invalidate(teacherAssignmentsProvider),
-                        ),
-                      )
-                else
-                  ref
-                      .watch(studentOverviewProvider)
-                      .when(
-                        data: (overview) => overview.subjectOfferings.isEmpty
-                            ? SaicSurfaceCard(
-                                child: Text(l10n.noEnrolledSubjectsBody),
-                              )
-                            : Column(
-                                children: overview.subjectOfferings
-                                    .map(
-                                      (s) => Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: SaicSpacing.xs,
-                                        ),
-                                        child: SaicSurfaceCard(
-                                          child: ListTile(
-                                            contentPadding: EdgeInsets.zero,
-                                            title: Text(
-                                              '${s.subjectCode} — ${s.subjectName}',
-                                            ),
-                                            subtitle: Text(
-                                              '${overview.sectionName} • ${overview.termName}',
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    )
-                                    .toList(),
-                              ),
-                        loading: () => const SaicLoadingView(),
-                        error: (err, _) => SaicErrorState(
-                          message: err.toString(),
-                          retryLabel: l10n.retryButton,
-                          onRetry: () =>
-                              ref.invalidate(studentOverviewProvider),
-                        ),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                      AsyncFailure<TeacherAssignmentsResponseDto>(
+                        :final message,
+                      ) => SaicErrorState(
+                        message: message,
+                        retryLabel: l10n.retryButton,
+                        onRetry: () => _teacherAssignmentsCubit?.load(),
                       ),
+                      _ => const SaicLoadingView(),
+                    },
+                  )
+                else
+                  BlocBuilder<
+                    AsyncDataCubit<StudentAcademicOverviewDto>,
+                    AsyncDataState<StudentAcademicOverviewDto>
+                  >(
+                    bloc: _studentOverviewCubit,
+                    builder: (context, oState) => switch (oState) {
+                      AsyncSuccess<StudentAcademicOverviewDto>(
+                        data: final overview,
+                      ) => overview.subjectOfferings.isEmpty
+                          ? SaicSurfaceCard(
+                              child: Text(l10n.noEnrolledSubjectsBody),
+                            )
+                          : Column(
+                              children: overview.subjectOfferings
+                                  .map(
+                                    (s) => Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: SaicSpacing.xs,
+                                      ),
+                                      child: SaicSurfaceCard(
+                                        child: ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          title: Text(
+                                            '${s.subjectCode} — ${s.subjectName}',
+                                          ),
+                                          subtitle: Text(
+                                            '${overview.sectionName} • ${overview.termName}',
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                      AsyncFailure<StudentAcademicOverviewDto>(
+                        :final message,
+                      ) => SaicErrorState(
+                        message: message,
+                        retryLabel: l10n.retryButton,
+                        onRetry: () => _studentOverviewCubit?.load(),
+                      ),
+                      _ => const SaicLoadingView(),
+                    },
+                  ),
               ],
             ),
           ),

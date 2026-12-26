@@ -1,25 +1,27 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/saic_motion_widgets.dart';
+import '../../../core/network/api_error_helper.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../authentication/data/auth_repository.dart';
 import '../../../core/widgets/saic_app_bar.dart';
+import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_form_section.dart';
 import '../../../app/theme/saic_tokens.dart';
 import '../../../l10n/app_localizations.dart';
 import 'guide_cohort_selection.dart';
 
-class GuideStudentsScreen extends ConsumerStatefulWidget {
+class GuideStudentsScreen extends StatefulWidget {
   const GuideStudentsScreen({super.key});
 
   @override
-  ConsumerState<GuideStudentsScreen> createState() =>
-      _GuideStudentsScreenState();
+  State<GuideStudentsScreen> createState() => _GuideStudentsScreenState();
 }
 
-class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
+class _GuideStudentsScreenState extends State<GuideStudentsScreen> {
   final _rollController = TextEditingController();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -53,14 +55,14 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
   }
 
   Future<void> _load() async {
+    final authRepo = context.read<AuthRepository>();
+    final dio = context.read<Dio>();
     if (mounted) setState(() => _loading = true);
     try {
-      final catalog = await ref
-          .read(authRepositoryProvider)
-          .fetchAcademicCatalog();
-      final res = await ref
-          .read(dioProvider)
-          .get<Map<String, dynamic>>('/teachers/me/students/pre-registered');
+      final catalog = await authRepo.fetchAcademicCatalog();
+      final res = await dio.get<Map<String, dynamic>>(
+        '/teachers/me/students/pre-registered',
+      );
       final raw =
           (res.data?['data']?['items'] as List<dynamic>?) ?? const <dynamic>[];
       if (!mounted) return;
@@ -76,9 +78,10 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
       setState(() {
         _loading = false;
         _feedbackError = true;
-        _feedback = err is DioException
-            ? classifyDioException(err).message
-            : err.toString();
+        _feedback = SaicApiError.message(
+          err,
+          fallback: 'Unable to load guide student records.',
+        );
       });
     }
   }
@@ -101,26 +104,24 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
       _feedback = null;
     });
     try {
-      await ref
-          .read(dioProvider)
-          .post<Map<String, dynamic>>(
-            '/teachers/me/students/pre-register',
-            data: <String, dynamic>{
-              'studentIdNumber': _rollController.text.trim(),
-              'fullName': _nameController.text.trim(),
-              'phone': _phoneController.text.trim(),
-              'programId': cohort.programId,
-              'departmentId': cohort.departmentId,
-              'sessionId': cohort.sessionId,
-              'batchId': cohort.batchId,
-              'sectionId': cohort.sectionId,
-              if (_branchId != null) 'branchId': _branchId,
-              if (cohort.termId != null) 'termId': cohort.termId,
-              'createAccount': _createAccount,
-              if (_createAccount) 'email': _emailController.text.trim(),
-              if (_createAccount) 'password': _passwordController.text,
-            },
-          );
+      await context.read<Dio>().post<Map<String, dynamic>>(
+        '/teachers/me/students/pre-register',
+        data: <String, dynamic>{
+          'studentIdNumber': _rollController.text.trim(),
+          'fullName': _nameController.text.trim(),
+          'phone': _phoneController.text.trim(),
+          'programId': cohort.programId,
+          'departmentId': cohort.departmentId,
+          'sessionId': cohort.sessionId,
+          'batchId': cohort.batchId,
+          'sectionId': cohort.sectionId,
+          if (_branchId != null) 'branchId': _branchId,
+          if (cohort.termId != null) 'termId': cohort.termId,
+          'createAccount': _createAccount,
+          if (_createAccount) 'email': _emailController.text.trim(),
+          if (_createAccount) 'password': _passwordController.text,
+        },
+      );
       if (!mounted) return;
       _rollController.clear();
       _nameController.clear();
@@ -128,7 +129,6 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
       _emailController.clear();
       _passwordController.clear();
       setState(() {
-        _busy = false;
         _feedbackError = false;
         _feedback = _createAccount
             ? AppLocalizations.of(context)!.guideAccountCreated
@@ -138,10 +138,17 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
     } on DioException catch (err) {
       if (!mounted) return;
       setState(() {
-        _busy = false;
         _feedbackError = true;
         _feedback = classifyDioException(err).message;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _feedbackError = true;
+        _feedback = 'Could not save student record. Please try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -209,17 +216,14 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
+                  SaicStaggeredEntrance(
+                    index: 0,
+                    child: SaicSurfaceCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            l10n.guideAddStudent,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 10),
+                          SaicSectionHeader(title: l10n.guideAddStudent),
+                          const SizedBox(height: 12),
                           TextField(
                             controller: _rollController,
                             decoration: InputDecoration(
@@ -344,27 +348,62 @@ class _GuideStudentsScreenState extends ConsumerState<GuideStudentsScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Text(
-                    '${l10n.guidePreRegistered} (${_preRegistered.length})',
-                    style: Theme.of(context).textTheme.titleMedium,
+                  SaicSectionHeader(
+                    title: '${l10n.guidePreRegistered} (${_preRegistered.length})',
                   ),
                   const SizedBox(height: 8),
-                  ..._preRegistered.map(
-                    (p) => Card(
-                      child: ListTile(
-                        title: Text(
-                          '${p['full_name']} (${p['student_id_number']})',
+                  ..._preRegistered.indexed.map(
+                    (entry) {
+                      final index = entry.$1;
+                      final p = entry.$2;
+                      return SaicStaggeredEntrance(
+                        index: index + 1,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: SaicSpacing.xs),
+                          child: SaicSurfaceCard(
+                            child: Row(
+                              children: [
+                                const SaicIconBadge(
+                                  icon: Icons.school_outlined,
+                                  size: 40,
+                                  iconSize: 20,
+                                ),
+                                const SizedBox(width: SaicSpacing.sm),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${p['full_name']} (${p['student_id_number']})',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall
+                                            ?.copyWith(fontWeight: FontWeight.w700),
+                                      ),
+                                      Text(
+                                        '${p['department_code']} · ${p['batch_code']}/${p['section_code']}',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: SaicSpacing.xs),
+                                SaicStatusChip(
+                                  label: p['claimed_by_user_id'] != null
+                                      ? l10n.guideActive
+                                      : l10n.guideWaiting,
+                                  tone: p['claimed_by_user_id'] != null
+                                      ? SaicTone.success
+                                      : SaicTone.neutral,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                        subtitle: Text(
-                          '${p['department_code']} · ${p['batch_code']}/${p['section_code']}',
-                        ),
-                        trailing: Text(
-                          p['claimed_by_user_id'] != null
-                              ? l10n.guideActive
-                              : l10n.guideWaiting,
-                        ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ],
               ),

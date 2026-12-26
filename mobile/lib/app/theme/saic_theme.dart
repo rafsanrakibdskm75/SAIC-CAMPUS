@@ -185,8 +185,8 @@ abstract final class SaicTheme {
           onPrimary: const Color(0xFF071523),
           primaryContainer: const Color(0xFF183956),
           onPrimaryContainer: const Color(0xFFD6E8FF),
-          secondary: SaicPalette.darkBlue,
-          onSecondary: const Color(0xFF23170A),
+          secondary: SaicPalette.darkAmber,
+          onSecondary: const Color(0xFF2B1900),
           tertiary: const Color(0xFF9CC6FF),
           onTertiary: const Color(0xFF102B49),
           surface: SaicSurfaceColors.darkContent,
@@ -265,6 +265,7 @@ abstract final class SaicTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
           foregroundColor: colorScheme.primary,
           side: BorderSide(color: colorScheme.outlineVariant),
           shape: RoundedRectangleBorder(

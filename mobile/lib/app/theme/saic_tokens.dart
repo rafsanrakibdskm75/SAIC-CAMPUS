@@ -61,6 +61,7 @@ abstract final class SaicPalette {
   static const neutralGray = Color(0xFF5A6D62);
   static const lightBorder = Color(0xFFE4ECE7);
   static const darkBlue = Color(0xFF67AFFF);
+  static const darkAmber = Color(0xFFFFB74D);
   static const darkHeader = Color(0xFF142B45);
   static const darkVector = Color(0xFF3C76A7);
   static const darkGreenHeader = Color(0xFF0A2E1B);

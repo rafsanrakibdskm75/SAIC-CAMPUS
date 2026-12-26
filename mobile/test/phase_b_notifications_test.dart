@@ -2,16 +2,18 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saic_campus/app/theme/saic_theme.dart';
+import 'package:saic_campus/core/bloc/saic_app_scope.dart';
 import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/core/network/dto/notification_dtos.dart';
+import 'package:saic_campus/core/storage/secure_token_storage.dart';
 import 'package:saic_campus/core/widgets/saic_app_bar.dart';
-import 'package:saic_campus/features/authentication/application/auth_controller.dart';
-import 'package:saic_campus/features/notifications/application/notifications_controller.dart';
+import 'package:saic_campus/features/authentication/application/auth_bloc.dart';
+import 'package:saic_campus/features/authentication/data/auth_repository.dart';
+import 'package:saic_campus/features/notifications/application/push_notification_service.dart';
 import 'package:saic_campus/features/notifications/data/notifications_repository.dart';
 import 'package:saic_campus/features/notifications/presentation/notification_preferences_screen.dart';
 import 'package:saic_campus/features/notifications/presentation/notifications_screen.dart';
@@ -36,6 +38,9 @@ class _FakeNotificationsRepo extends NotificationsRepository {
   }) async => response;
 
   @override
+  Future<int> fetchUnreadCount() async => response.unreadCount;
+
+  @override
   Future<void> markAllRead() async {
     markAllCalled = true;
   }
@@ -49,25 +54,61 @@ class _FakeNotificationsRepo extends NotificationsRepository {
   ) async => preferences;
 }
 
-class _FakeAuthController extends AuthController {
+class _FakeAuthRepo extends Fake implements AuthRepository {
   @override
-  AuthState build() {
-    return const AuthState.authenticated(
-      user: UserSummaryDto(
-        id: 'u-1',
-        email: 'student@saic.edu.bd',
-        fullName: 'Rafi Student',
-        accountStatus: 'VERIFIED',
-        roles: ['STUDENT'],
-        permissions: [],
-      ),
-    );
-  }
+  Future<UserSummaryDto?> restoreSession() async => const UserSummaryDto(
+    id: 'u-1',
+    email: 'student@saic.edu.bd',
+    fullName: 'Rafi Student',
+    accountStatus: 'VERIFIED',
+    roles: ['STUDENT'],
+    permissions: [],
+  );
 }
 
-Widget _wrap(Widget child, {List<dynamic> overrides = const []}) {
-  return ProviderScope(
-    overrides: overrides.cast(),
+class _MemStorage extends SecureTokenStorage {
+  @override
+  Future<String?> readAccessToken() async => 'test-token';
+  @override
+  Future<String?> readCachedUserJson() async => null;
+}
+
+Widget _wrap(Widget child, {NotificationsRepository? notificationsRepo}) {
+  final db = AppDatabase(NativeDatabase.memory());
+  addTearDown(db.close);
+  final authRepo = _FakeAuthRepo();
+  final notifRepo =
+      notificationsRepo ??
+      _FakeNotificationsRepo(
+        response: const NotificationListResponseDto(
+          items: <AppNotificationDto>[],
+          unreadCount: 0,
+          total: 0,
+        ),
+        prefs: const <NotificationPreferenceDto>[],
+      );
+  final authBloc = AuthBloc(
+    repository: authRepo,
+    tokenStorage: _MemStorage(),
+    database: db,
+    pushService: PushNotificationService(notifRepo),
+    autoRestore: false,
+  )..add(const AuthRestoreRequested());
+  addTearDown(() async {
+    await authBloc.close().timeout(
+      const Duration(seconds: 1),
+      onTimeout: () {},
+    );
+  });
+
+  return SaicAppScope(
+    database: db,
+    authRepository: authRepo,
+    notificationsRepository: notifRepo,
+    authBloc: authBloc,
+    hydratePreferences: false,
+    autoCheckAppGate: false,
+    autoRestoreAuth: false,
     child: MaterialApp(
       theme: SaicTheme.light(),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -134,10 +175,7 @@ void main() {
       await tester.pumpWidget(
         _wrap(
           const NotificationsScreen(isTeacher: false),
-          overrides: [
-            authControllerProvider.overrideWith(_FakeAuthController.new),
-            notificationsRepositoryProvider.overrideWithValue(repo),
-          ],
+          notificationsRepo: repo,
         ),
       );
       await tester.pumpAndSettle();
@@ -170,10 +208,7 @@ void main() {
       await tester.pumpWidget(
         _wrap(
           const NotificationsScreen(isTeacher: false),
-          overrides: [
-            authControllerProvider.overrideWith(_FakeAuthController.new),
-            notificationsRepositoryProvider.overrideWithValue(repo),
-          ],
+          notificationsRepo: repo,
         ),
       );
       await tester.pumpAndSettle();
@@ -205,13 +240,7 @@ void main() {
       await tester.pumpWidget(
         _wrap(
           const NotificationPreferencesScreen(),
-          overrides: [
-            authControllerProvider.overrideWith(_FakeAuthController.new),
-            notificationsRepositoryProvider.overrideWithValue(repo),
-            notificationPreferencesProvider.overrideWith(
-              (ref) async => repo.prefs,
-            ),
-          ],
+          notificationsRepo: repo,
         ),
       );
       await tester.pumpAndSettle();

@@ -10,11 +10,107 @@ use SaicCampus\Core\Router;
 use SaicCampus\Middleware\AuthMiddleware;
 use SaicCampus\Services\AuditService;
 use SaicCampus\Services\MailTemplatesService;
+use SaicCampus\Services\PushQueueService;
 use SaicCampus\Services\StorageService;
 use Throwable;
 
 final class CampusRoutes
 {
+    private static function isAdmin(array $user): bool
+    {
+        return AuthMiddleware::isAdminOrHigher($user);
+    }
+
+    private static function teacherProfileId(array $user): ?string
+    {
+        $row = Db::queryOne('SELECT id FROM teacher_profiles WHERE user_id = ? LIMIT 1', [$user['id']]);
+        return $row ? (string) $row['id'] : null;
+    }
+
+    private static function teacherOwnsOffering(array $user, string $offeringId): bool
+    {
+        if (self::isAdmin($user)) {
+            return true;
+        }
+        $tpId = self::teacherProfileId($user);
+        if ($tpId === null) {
+            return false;
+        }
+        $assigned = Db::queryOne(
+            'SELECT id FROM teacher_assignments WHERE teacher_profile_id = ? AND subject_offering_id = ? LIMIT 1',
+            [$tpId, $offeringId]
+        );
+        return $assigned !== null;
+    }
+
+    private static function teacherOfferingIds(array $user): array
+    {
+        $tpId = self::teacherProfileId($user);
+        if ($tpId === null) {
+            return [];
+        }
+        return array_column(
+            Db::query('SELECT subject_offering_id AS id FROM teacher_assignments WHERE teacher_profile_id = ?', [$tpId]),
+            'id'
+        );
+    }
+
+    private static function studentProfile(array $user): ?array
+    {
+        return Db::queryOne(
+            'SELECT id, program_id, department_id, session_id, batch_id, section_id FROM student_profiles WHERE user_id = ? LIMIT 1',
+            [$user['id']]
+        );
+    }
+
+    /**
+     * Resolve grade letter & grade point from database grading_scales.bands_json
+     * (SRS §4.7 configurable Diploma vs BSc grading). Falls back to standard
+     * scale only if no grading scale is attached.
+     *
+     * @return array{0:string,1:float}
+     */
+    public static function resolveGradeFromScale(?string $gradingScaleId, ?string $programId, float $marks, float $maxMarks): array
+    {
+        $pct = $maxMarks > 0 ? ($marks / $maxMarks) * 100.0 : 0.0;
+        $scale = null;
+        if ($gradingScaleId !== null && $gradingScaleId !== '') {
+            $scale = Db::queryOne('SELECT bands_json FROM grading_scales WHERE id = ? LIMIT 1', [$gradingScaleId]);
+        }
+        if (!$scale && $programId !== null && $programId !== '') {
+            $scale = Db::queryOne('SELECT bands_json FROM grading_scales WHERE program_id = ? ORDER BY created_at DESC LIMIT 1', [$programId]);
+        }
+        if ($scale && !empty($scale['bands_json'])) {
+            $bands = json_decode((string) $scale['bands_json'], true);
+            if (is_array($bands) && $bands !== []) {
+                usort($bands, static fn(array $a, array $b): int => (float) ($b['minPercentage'] ?? $b['min'] ?? 0) <=> (float) ($a['minPercentage'] ?? $a['min'] ?? 0));
+                foreach ($bands as $band) {
+                    if (!is_array($band)) {
+                        continue;
+                    }
+                    $min = (float) ($band['minPercentage'] ?? $band['min'] ?? 0);
+                    if ($pct >= $min) {
+                        $letter = (string) ($band['gradeLetter'] ?? $band['letter'] ?? 'F');
+                        $point = (float) ($band['gradePoint'] ?? $band['gpa'] ?? $band['point'] ?? 0.0);
+                        return [$letter, $point];
+                    }
+                }
+            }
+        }
+        return match (true) {
+            $pct >= 80 => ['A+', 4.00],
+            $pct >= 75 => ['A', 3.75],
+            $pct >= 70 => ['A-', 3.50],
+            $pct >= 65 => ['B+', 3.25],
+            $pct >= 60 => ['B', 3.00],
+            $pct >= 55 => ['B-', 2.75],
+            $pct >= 50 => ['C+', 2.50],
+            $pct >= 45 => ['C', 2.25],
+            $pct >= 40 => ['D', 2.00],
+            default => ['F', 0.00],
+        };
+    }
+
     public static function register(Router $router): void
     {
         $uploadAttachment = StorageService::uploadSingle('file', 'attachments', 25 * 1024 * 1024);
@@ -145,6 +241,9 @@ final class CampusRoutes
                 if ($offeringId === '' || $sessionDate === '' || !is_array($records)) {
                     Response::fail(400, 'VALIDATION_ERROR', 'subjectOfferingId, sessionDate, and records[] are required');
                 }
+                if (!self::teacherOwnsOffering($req->user, $offeringId)) {
+                    Response::fail(403, 'FORBIDDEN', 'You are not assigned to this subject offering');
+                }
                 $sessionId = Db::uuid();
                 Db::withTransaction(static function () use ($sessionId, $offeringId, $req, $sessionDate, $notes, $records): void {
                     Db::execute(
@@ -188,10 +287,18 @@ final class CampusRoutes
         $router->get(
             '/api/v1/attendance/sessions/:id',
             AuthMiddleware::requireAuth(),
+            AuthMiddleware::requireTeacherOrAdmin(),
             static function (Request $req): void {
                 $session = Db::queryOne('SELECT * FROM attendance_sessions WHERE id = ?', [$req->params['id']]);
                 if (!$session) {
                     Response::fail(404, 'NOT_FOUND', 'Attendance session not found');
+                }
+                if (
+                    !self::isAdmin($req->user)
+                    && (string) $session['teacher_user_id'] !== (string) $req->user['id']
+                    && !self::teacherOwnsOffering($req->user, (string) $session['subject_offering_id'])
+                ) {
+                    Response::fail(403, 'FORBIDDEN', 'You do not have access to this attendance session');
                 }
                 $records = Db::query(
                     'SELECT ar.*, sp.student_id_number, u.full_name
@@ -210,14 +317,29 @@ final class CampusRoutes
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireTeacherOrAdmin(),
             static function (Request $req): void {
+                $session = Db::queryOne('SELECT * FROM attendance_sessions WHERE id = ?', [$req->params['id']]);
+                if (!$session) {
+                    Response::fail(404, 'NOT_FOUND', 'Attendance session not found');
+                }
+                if (
+                    !self::isAdmin($req->user)
+                    && (string) $session['teacher_user_id'] !== (string) $req->user['id']
+                    && !self::teacherOwnsOffering($req->user, (string) $session['subject_offering_id'])
+                ) {
+                    Response::fail(403, 'FORBIDDEN', 'You are not authorized to correct this attendance session');
+                }
                 $updates = is_array($req->body['records'] ?? null) ? $req->body['records'] : [];
                 foreach ($updates as $rec) {
                     if (!is_array($rec) || empty($rec['studentProfileId'])) {
                         continue;
                     }
+                    $st = strtoupper(trim((string) ($rec['status'] ?? 'PRESENT')));
+                    if (!in_array($st, ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'], true)) {
+                        continue;
+                    }
                     Db::execute(
                         'UPDATE attendance_records SET status = ?, remarks = ? WHERE session_id = ? AND student_profile_id = ?',
-                        [$rec['status'] ?? 'PRESENT', ($rec['remarks'] ?? null) ?: null, $req->params['id'], $rec['studentProfileId']]
+                        [$st, ($rec['remarks'] ?? null) ?: null, $req->params['id'], $rec['studentProfileId']]
                     );
                 }
                 AuditService::record($req->user['id'], 'ATTENDANCE_CORRECTED', 'attendance_session', $req->params['id']);
@@ -312,10 +434,19 @@ final class CampusRoutes
                         );
                         $excerpt = mb_substr($body, 0, 240);
                         foreach ($recipients as $rcpt) {
+                            $notifId = Db::uuid();
                             Db::execute(
                                 'INSERT INTO notifications (id, recipient_user_id, category, type, title, body, deep_link_route)
                                  VALUES (?, ?, ?, ?, ?, ?, ?)',
-                                [Db::uuid(), $rcpt['id'], 'NOTICE', $priority, $title, $excerpt, '/student/notices']
+                                [$notifId, $rcpt['id'], 'NOTICE', $priority, $title, $excerpt, '/student/notices']
+                            );
+                            PushQueueService::enqueue(
+                                (string) $rcpt['id'],
+                                'NOTICE',
+                                $title,
+                                $excerpt,
+                                '/student/notices',
+                                $notifId
                             );
                         }
                     } catch (Throwable) {
@@ -451,10 +582,48 @@ final class CampusRoutes
             ['/api/v1/students/me/notices', '/api/v1/teachers/me/notices'],
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
-                $items = Db::query(
-                    "SELECT * FROM notices WHERE status = 'PUBLISHED' ORDER BY published_at DESC, created_at DESC LIMIT 50"
+                $isAdmin = self::isAdmin($req->user);
+                if (!$isAdmin && ($req->user['accountStatus'] ?? '') !== 'VERIFIED') {
+                    Response::fail(403, 'ACCOUNT_NOT_VERIFIED', 'Your account must be verified to view campus notices');
+                }
+                $roles = is_array($req->user['roles'] ?? null) ? $req->user['roles'] : [];
+                $sp = self::studentProfile($req->user);
+                $tp = Db::queryOne('SELECT department_id FROM teacher_profiles WHERE user_id = ? LIMIT 1', [$req->user['id']]);
+                $rows = Db::query(
+                    "SELECT * FROM notices WHERE status = 'PUBLISHED' ORDER BY published_at DESC, created_at DESC LIMIT 100"
                 );
-                Response::ok(['items' => $items]);
+                $items = array_values(array_filter($rows, static function (array $n) use ($isAdmin, $roles, $sp, $tp): bool {
+                    if ($isAdmin) {
+                        return true;
+                    }
+                    $aud = strtoupper((string) ($n['audience_type'] ?? 'INSTITUTION'));
+                    if ($aud === 'INSTITUTION' || $aud === '') {
+                        return true;
+                    }
+                    if ($aud === 'ROLE') {
+                        $tr = strtoupper((string) ($n['target_role'] ?? ''));
+                        return $tr === '' || in_array($tr, $roles, true);
+                    }
+                    $tid = (string) ($n['target_id'] ?? '');
+                    if ($tid === '') {
+                        return true;
+                    }
+                    if ($aud === 'DEPARTMENT') {
+                        return ($sp && (string) ($sp['department_id'] ?? '') === $tid)
+                            || ($tp && (string) ($tp['department_id'] ?? '') === $tid);
+                    }
+                    if (!$sp) {
+                        return false;
+                    }
+                    return match ($aud) {
+                        'PROGRAM' => (string) ($sp['program_id'] ?? '') === $tid,
+                        'SESSION' => (string) ($sp['session_id'] ?? '') === $tid,
+                        'BATCH' => (string) ($sp['batch_id'] ?? '') === $tid,
+                        'SECTION' => (string) ($sp['section_id'] ?? '') === $tid,
+                        default => true,
+                    };
+                }));
+                Response::ok(['items' => array_slice($items, 0, 50)]);
             }
         );
 
@@ -462,14 +631,18 @@ final class CampusRoutes
             '/api/v1/notices/:id/download',
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
-                $notice = Db::queryOne('SELECT attachment_storage_key, attachment_name FROM notices WHERE id = ?', [$req->params['id']]);
+                $notice = Db::queryOne('SELECT status, attachment_storage_key, attachment_name FROM notices WHERE id = ?', [$req->params['id']]);
                 if (!$notice || empty($notice['attachment_storage_key'])) {
                     Response::fail(404, 'NOT_FOUND', 'No attachment on this notice');
+                }
+                if (!self::isAdmin($req->user) && (string) ($notice['status'] ?? '') !== 'PUBLISHED') {
+                    Response::fail(403, 'FORBIDDEN', 'This notice attachment is not published');
                 }
                 Response::ok([
                     'downloadUrl' => StorageService::createSignedDownloadUrl(
                         (string) $notice['attachment_storage_key'],
-                        (string) ($notice['attachment_name'] ?? '')
+                        (string) ($notice['attachment_name'] ?? ''),
+                        (string) $req->user['id']
                     ),
                 ]);
             }
@@ -487,6 +660,10 @@ final class CampusRoutes
                 if ($offeringId === '' || $title === '' || !$req->uploadedFile) {
                     StorageService::removeFile($req->uploadedFile);
                     Response::fail(400, 'VALIDATION_ERROR', 'subjectOfferingId, title, and file are required');
+                }
+                if (!self::teacherOwnsOffering($req->user, $offeringId)) {
+                    StorageService::removeFile($req->uploadedFile);
+                    Response::fail(403, 'FORBIDDEN', 'You are not assigned to this subject offering');
                 }
                 $id = Db::uuid();
                 Db::execute(
@@ -512,7 +689,40 @@ final class CampusRoutes
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
                 $offeringId = !empty($req->query['subjectOfferingId']) ? (string) $req->query['subjectOfferingId'] : null;
-                $whereSql = $offeringId ? 'WHERE m.subject_offering_id = ?' : '';
+                $where = [];
+                $params = [];
+
+                if ($req->path === '/api/v1/admin/materials') {
+                    if (!self::isAdmin($req->user)) {
+                        Response::fail(403, 'FORBIDDEN', 'Administrator access required');
+                    }
+                } elseif ($req->path === '/api/v1/teachers/me/materials') {
+                    if (!self::isAdmin($req->user)) {
+                        $ids = self::teacherOfferingIds($req->user);
+                        if ($ids === []) {
+                            Response::ok(['items' => []]);
+                        }
+                        $ph = implode(',', array_fill(0, count($ids), '?'));
+                        $where[] = "(m.subject_offering_id IN ({$ph}) OR m.uploaded_by_user_id = ?)";
+                        $params = array_merge($params, $ids, [$req->user['id']]);
+                    }
+                } else {
+                    if (($req->user['accountStatus'] ?? '') !== 'VERIFIED' && !self::isAdmin($req->user)) {
+                        Response::fail(403, 'STUDENT_NOT_VERIFIED', 'Your student account must be verified first');
+                    }
+                    $sp = self::studentProfile($req->user);
+                    if (!$sp) {
+                        Response::ok(['items' => []]);
+                    }
+                    $where[] = "o.section_id = ? AND m.status = 'PUBLISHED'";
+                    $params[] = $sp['section_id'];
+                }
+
+                if ($offeringId !== null) {
+                    $where[] = 'm.subject_offering_id = ?';
+                    $params[] = $offeringId;
+                }
+                $whereSql = $where !== [] ? 'WHERE ' . implode(' AND ', $where) : '';
                 $items = Db::query(
                     "SELECT m.*, s.code AS subject_code, s.name AS subject_name
                      FROM study_materials m
@@ -520,7 +730,7 @@ final class CampusRoutes
                      JOIN subjects s ON s.id = o.subject_id
                      {$whereSql}
                      ORDER BY m.created_at DESC LIMIT 100",
-                    $offeringId ? [$offeringId] : []
+                    $params
                 );
                 Response::ok(['items' => $items]);
             }
@@ -535,6 +745,17 @@ final class CampusRoutes
                 if (!in_array($status, ['DRAFT', 'PUBLISHED', 'ARCHIVED'], true)) {
                     Response::fail(400, 'VALIDATION_ERROR', 'status must be DRAFT, PUBLISHED, or ARCHIVED');
                 }
+                $material = Db::queryOne('SELECT subject_offering_id, uploaded_by_user_id FROM study_materials WHERE id = ?', [$req->params['id']]);
+                if (!$material) {
+                    Response::fail(404, 'NOT_FOUND', 'Material not found');
+                }
+                if (
+                    !self::isAdmin($req->user)
+                    && (string) $material['uploaded_by_user_id'] !== (string) $req->user['id']
+                    && !self::teacherOwnsOffering($req->user, (string) $material['subject_offering_id'])
+                ) {
+                    Response::fail(403, 'FORBIDDEN', 'You cannot modify this study material');
+                }
                 Db::execute('UPDATE study_materials SET status = ? WHERE id = ?', [$status, $req->params['id']]);
                 Response::ok(['id' => $req->params['id'], 'status' => $status]);
             }
@@ -544,12 +765,37 @@ final class CampusRoutes
             '/api/v1/materials/:id/download',
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
-                $m = Db::queryOne('SELECT file_storage_key, file_name FROM study_materials WHERE id = ?', [$req->params['id']]);
+                $m = Db::queryOne(
+                    'SELECT m.file_storage_key, m.file_name, m.status, m.subject_offering_id, m.uploaded_by_user_id, o.section_id
+                     FROM study_materials m
+                     JOIN subject_offerings o ON o.id = m.subject_offering_id
+                     WHERE m.id = ?',
+                    [$req->params['id']]
+                );
                 if (!$m) {
                     Response::fail(404, 'NOT_FOUND', 'Material not found');
                 }
+                if (!self::isAdmin($req->user)) {
+                    $isOwnerTeacher = (string) $m['uploaded_by_user_id'] === (string) $req->user['id']
+                        || self::teacherOwnsOffering($req->user, (string) $m['subject_offering_id']);
+                    if (!$isOwnerTeacher) {
+                        $sp = self::studentProfile($req->user);
+                        if (
+                            ($req->user['accountStatus'] ?? '') !== 'VERIFIED'
+                            || !$sp
+                            || (string) $sp['section_id'] !== (string) $m['section_id']
+                            || (string) $m['status'] !== 'PUBLISHED'
+                        ) {
+                            Response::fail(403, 'FORBIDDEN', 'You do not have access to this study material');
+                        }
+                    }
+                }
                 Response::ok([
-                    'downloadUrl' => StorageService::createSignedDownloadUrl((string) $m['file_storage_key'], (string) $m['file_name']),
+                    'downloadUrl' => StorageService::createSignedDownloadUrl(
+                        (string) $m['file_storage_key'],
+                        (string) $m['file_name'],
+                        (string) $req->user['id']
+                    ),
                 ]);
             }
         );
@@ -566,6 +812,10 @@ final class CampusRoutes
                 if ($offeringId === '' || $title === '' || $dueAtUtc === '') {
                     StorageService::removeFile($req->uploadedFile);
                     Response::fail(400, 'VALIDATION_ERROR', 'subjectOfferingId, title, and dueAtUtc are required');
+                }
+                if (!self::teacherOwnsOffering($req->user, $offeringId)) {
+                    StorageService::removeFile($req->uploadedFile);
+                    Response::fail(403, 'FORBIDDEN', 'You are not assigned to this subject offering');
                 }
                 $ts = strtotime($dueAtUtc);
                 $dueFormatted = $ts !== false ? gmdate('Y-m-d H:i:s.000', $ts) : Db::nowUtc();
@@ -593,13 +843,43 @@ final class CampusRoutes
             ['/api/v1/students/me/assignments', '/api/v1/teachers/me/assignments/list', '/api/v1/admin/assignments'],
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
+                $where = [];
+                $params = [];
+                if ($req->path === '/api/v1/admin/assignments') {
+                    if (!self::isAdmin($req->user)) {
+                        Response::fail(403, 'FORBIDDEN', 'Administrator access required');
+                    }
+                } elseif ($req->path === '/api/v1/teachers/me/assignments/list') {
+                    if (!self::isAdmin($req->user)) {
+                        $ids = self::teacherOfferingIds($req->user);
+                        if ($ids === []) {
+                            Response::ok(['items' => []]);
+                        }
+                        $ph = implode(',', array_fill(0, count($ids), '?'));
+                        $where[] = "(a.subject_offering_id IN ({$ph}) OR a.created_by_user_id = ?)";
+                        $params = array_merge($params, $ids, [$req->user['id']]);
+                    }
+                } else {
+                    if (($req->user['accountStatus'] ?? '') !== 'VERIFIED' && !self::isAdmin($req->user)) {
+                        Response::fail(403, 'STUDENT_NOT_VERIFIED', 'Your student account must be verified first');
+                    }
+                    $sp = self::studentProfile($req->user);
+                    if (!$sp) {
+                        Response::ok(['items' => []]);
+                    }
+                    $where[] = "o.section_id = ? AND a.status = 'PUBLISHED'";
+                    $params[] = $sp['section_id'];
+                }
+                $whereSql = $where !== [] ? 'WHERE ' . implode(' AND ', $where) : '';
                 $items = Db::query(
-                    'SELECT a.*, s.code AS subject_code, s.name AS subject_name,
+                    "SELECT a.*, s.code AS subject_code, s.name AS subject_name,
                             (SELECT COUNT(*) FROM assignment_submissions sub WHERE sub.assignment_id = a.id) AS submission_count
                      FROM assignments a
                      JOIN subject_offerings o ON o.id = a.subject_offering_id
                      JOIN subjects s ON s.id = o.subject_id
-                     ORDER BY a.due_at DESC LIMIT 100'
+                     {$whereSql}
+                     ORDER BY a.due_at DESC LIMIT 100",
+                    $params
                 );
                 Response::ok(['items' => $items]);
             }
@@ -611,10 +891,21 @@ final class CampusRoutes
             AuthMiddleware::requireVerifiedStudent(),
             $uploadAttachment,
             static function (Request $req): void {
-                $sp = Db::queryOne('SELECT id FROM student_profiles WHERE user_id = ?', [$req->user['id']]);
+                $sp = self::studentProfile($req->user);
                 if (!$sp) {
                     StorageService::removeFile($req->uploadedFile);
                     Response::fail(404, 'NOT_FOUND', 'Student profile not found');
+                }
+                $assignment = Db::queryOne(
+                    'SELECT a.id, a.status, o.section_id
+                     FROM assignments a
+                     JOIN subject_offerings o ON o.id = a.subject_offering_id
+                     WHERE a.id = ?',
+                    [$req->params['id']]
+                );
+                if (!$assignment || (string) $assignment['status'] !== 'PUBLISHED' || (string) $assignment['section_id'] !== (string) $sp['section_id']) {
+                    StorageService::removeFile($req->uploadedFile);
+                    Response::fail(403, 'FORBIDDEN', 'This assignment is not open for your section');
                 }
                 Db::execute(
                     "INSERT INTO assignment_submissions (id, assignment_id, student_profile_id, text_content, file_storage_key, file_name, status)
@@ -646,6 +937,17 @@ final class CampusRoutes
                 if ($status === null) {
                     Response::fail(400, 'INVALID_ACTION', 'Use publish or archive');
                 }
+                $a = Db::queryOne('SELECT subject_offering_id, created_by_user_id FROM assignments WHERE id = ?', [$req->params['id']]);
+                if (!$a) {
+                    Response::fail(404, 'NOT_FOUND', 'Assignment not found');
+                }
+                if (
+                    !self::isAdmin($req->user)
+                    && (string) $a['created_by_user_id'] !== (string) $req->user['id']
+                    && !self::teacherOwnsOffering($req->user, (string) $a['subject_offering_id'])
+                ) {
+                    Response::fail(403, 'FORBIDDEN', 'You are not authorized to modify this assignment');
+                }
                 Db::execute('UPDATE assignments SET status = ? WHERE id = ?', [$status, $req->params['id']]);
                 Response::ok(['id' => $req->params['id'], 'status' => $status]);
             }
@@ -656,6 +958,17 @@ final class CampusRoutes
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireTeacherOrAdmin(),
             static function (Request $req): void {
+                $a = Db::queryOne('SELECT subject_offering_id, created_by_user_id FROM assignments WHERE id = ?', [$req->params['id']]);
+                if (!$a) {
+                    Response::fail(404, 'NOT_FOUND', 'Assignment not found');
+                }
+                if (
+                    !self::isAdmin($req->user)
+                    && (string) $a['created_by_user_id'] !== (string) $req->user['id']
+                    && !self::teacherOwnsOffering($req->user, (string) $a['subject_offering_id'])
+                ) {
+                    Response::fail(403, 'FORBIDDEN', 'You are not authorized to view these submissions');
+                }
                 $items = Db::query(
                     'SELECT sub.*, sp.student_id_number, u.full_name, u.email
                      FROM assignment_submissions sub
@@ -677,7 +990,28 @@ final class CampusRoutes
                 if (!isset($req->body['marksAwarded']) || !is_numeric($req->body['marksAwarded'])) {
                     Response::fail(400, 'VALIDATION_ERROR', 'marksAwarded number is required');
                 }
+                $sub = Db::queryOne(
+                    'SELECT sub.id, a.subject_offering_id, a.created_by_user_id, a.max_marks
+                     FROM assignment_submissions sub
+                     JOIN assignments a ON a.id = sub.assignment_id
+                     WHERE sub.id = ?',
+                    [$req->params['id']]
+                );
+                if (!$sub) {
+                    Response::fail(404, 'NOT_FOUND', 'Submission not found');
+                }
+                if (
+                    !self::isAdmin($req->user)
+                    && (string) $sub['created_by_user_id'] !== (string) $req->user['id']
+                    && !self::teacherOwnsOffering($req->user, (string) $sub['subject_offering_id'])
+                ) {
+                    Response::fail(403, 'FORBIDDEN', 'You are not authorized to grade this submission');
+                }
                 $marks = (float) $req->body['marksAwarded'];
+                $maxMarks = (float) ($sub['max_marks'] ?? 100);
+                if ($marks < 0 || $marks > $maxMarks) {
+                    Response::fail(400, 'VALIDATION_ERROR', "marksAwarded must be between 0 and {$maxMarks}");
+                }
                 $feedback = !empty($req->body['feedback']) ? trim((string) $req->body['feedback']) : null;
                 Db::execute(
                     "UPDATE assignment_submissions SET marks_awarded = ?, feedback = ?, status = 'GRADED', graded_at = NOW(3) WHERE id = ?",
@@ -696,6 +1030,23 @@ final class CampusRoutes
                 if (!in_array($status, ['SUBMITTED', 'LATE', 'REVIEWED', 'GRADED'], true)) {
                     Response::fail(400, 'VALIDATION_ERROR', 'Invalid submission status');
                 }
+                $sub = Db::queryOne(
+                    'SELECT sub.id, a.subject_offering_id, a.created_by_user_id
+                     FROM assignment_submissions sub
+                     JOIN assignments a ON a.id = sub.assignment_id
+                     WHERE sub.id = ?',
+                    [$req->params['id']]
+                );
+                if (!$sub) {
+                    Response::fail(404, 'NOT_FOUND', 'Submission not found');
+                }
+                if (
+                    !self::isAdmin($req->user)
+                    && (string) $sub['created_by_user_id'] !== (string) $req->user['id']
+                    && !self::teacherOwnsOffering($req->user, (string) $sub['subject_offering_id'])
+                ) {
+                    Response::fail(403, 'FORBIDDEN', 'You are not authorized to review this submission');
+                }
                 $feedback = !empty($req->body['feedback']) ? trim((string) $req->body['feedback']) : null;
                 Db::execute(
                     'UPDATE assignment_submissions SET status = ?, feedback = COALESCE(?, feedback) WHERE id = ?',
@@ -709,14 +1060,28 @@ final class CampusRoutes
             '/api/v1/assignments/submissions/:id/download',
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
-                $sub = Db::queryOne('SELECT file_storage_key, file_name FROM assignment_submissions WHERE id = ?', [$req->params['id']]);
+                $sub = Db::queryOne(
+                    'SELECT sub.file_storage_key, sub.file_name, sp.user_id AS student_user_id, a.subject_offering_id, a.created_by_user_id
+                     FROM assignment_submissions sub
+                     JOIN student_profiles sp ON sp.id = sub.student_profile_id
+                     JOIN assignments a ON a.id = sub.assignment_id
+                     WHERE sub.id = ?',
+                    [$req->params['id']]
+                );
                 if (!$sub || empty($sub['file_storage_key'])) {
                     Response::fail(404, 'NOT_FOUND', 'No attachment on this submission');
+                }
+                $isOwn = (string) $sub['student_user_id'] === (string) $req->user['id'];
+                $isTeacher = (string) $sub['created_by_user_id'] === (string) $req->user['id']
+                    || self::teacherOwnsOffering($req->user, (string) $sub['subject_offering_id']);
+                if (!$isOwn && !$isTeacher && !self::isAdmin($req->user)) {
+                    Response::fail(403, 'FORBIDDEN', 'You do not have permission to download this submission');
                 }
                 Response::ok([
                     'downloadUrl' => StorageService::createSignedDownloadUrl(
                         (string) $sub['file_storage_key'],
-                        (string) ($sub['file_name'] ?? '')
+                        (string) ($sub['file_name'] ?? ''),
+                        (string) $req->user['id']
                     ),
                 ]);
             }
@@ -755,13 +1120,43 @@ final class CampusRoutes
             ['/api/v1/admin/exams', '/api/v1/teachers/me/exams', '/api/v1/students/me/exams'],
             AuthMiddleware::requireAuth(),
             static function (Request $req): void {
+                $where = [];
+                $params = [];
+                if ($req->path === '/api/v1/admin/exams') {
+                    if (!self::isAdmin($req->user)) {
+                        Response::fail(403, 'FORBIDDEN', 'Administrator access required');
+                    }
+                } elseif ($req->path === '/api/v1/teachers/me/exams') {
+                    if (!self::isAdmin($req->user)) {
+                        $ids = self::teacherOfferingIds($req->user);
+                        if ($ids === []) {
+                            Response::ok(['items' => []]);
+                        }
+                        $ph = implode(',', array_fill(0, count($ids), '?'));
+                        $where[] = "e.subject_offering_id IN ({$ph})";
+                        $params = $ids;
+                    }
+                } else {
+                    if (($req->user['accountStatus'] ?? '') !== 'VERIFIED' && !self::isAdmin($req->user)) {
+                        Response::fail(403, 'STUDENT_NOT_VERIFIED', 'Your student account must be verified first');
+                    }
+                    $sp = self::studentProfile($req->user);
+                    if (!$sp) {
+                        Response::ok(['items' => []]);
+                    }
+                    $where[] = "o.section_id = ? AND e.status != 'ARCHIVED'";
+                    $params[] = $sp['section_id'];
+                }
+                $whereSql = $where !== [] ? 'WHERE ' . implode(' AND ', $where) : '';
                 $items = Db::query(
-                    'SELECT e.*, s.code AS subject_code, s.name AS subject_name, sec.code AS section_code
+                    "SELECT e.*, s.code AS subject_code, s.name AS subject_name, sec.code AS section_code
                      FROM exams e
                      JOIN subject_offerings o ON o.id = e.subject_offering_id
                      JOIN subjects s ON s.id = o.subject_id
                      JOIN sections sec ON sec.id = o.section_id
-                     ORDER BY e.created_at DESC LIMIT 100'
+                     {$whereSql}
+                     ORDER BY e.created_at DESC LIMIT 100",
+                    $params
                 );
                 Response::ok(['items' => $items]);
             }
@@ -849,6 +1244,7 @@ final class CampusRoutes
         $router->get(
             '/api/v1/exams/:id',
             AuthMiddleware::requireAuth(),
+            AuthMiddleware::requireTeacherOrAdmin(),
             static function (Request $req): void {
                 $exam = Db::queryOne(
                     'SELECT e.*, s.code AS subject_code, s.name AS subject_name, sec.id AS section_id, sec.code AS section_code, sec.name AS section_name
@@ -861,6 +1257,9 @@ final class CampusRoutes
                 );
                 if (!$exam) {
                     Response::fail(404, 'NOT_FOUND', 'Exam not found');
+                }
+                if (!self::teacherOwnsOffering($req->user, (string) $exam['subject_offering_id'])) {
+                    Response::fail(403, 'FORBIDDEN', 'You are not authorized to view marks for this exam');
                 }
                 $marks = Db::query(
                     'SELECT em.*, sp.student_id_number, u.full_name
@@ -881,11 +1280,44 @@ final class CampusRoutes
             AuthMiddleware::requireAuth(),
             AuthMiddleware::requireTeacherOrAdmin(),
             static function (Request $req): void {
+                $exam = Db::queryOne(
+                    'SELECT e.id, e.subject_offering_id, e.grading_scale_id, e.max_marks, e.status, b.department_id, d.program_id
+                     FROM exams e
+                     JOIN subject_offerings o ON o.id = e.subject_offering_id
+                     JOIN sections sec ON sec.id = o.section_id
+                     JOIN batches b ON b.id = sec.batch_id
+                     JOIN departments d ON d.id = b.department_id
+                     WHERE e.id = ?',
+                    [$req->params['id']]
+                );
+                if (!$exam) {
+                    Response::fail(404, 'NOT_FOUND', 'Exam not found');
+                }
+                if (!self::teacherOwnsOffering($req->user, (string) $exam['subject_offering_id'])) {
+                    Response::fail(403, 'FORBIDDEN', 'You are not assigned to enter marks for this exam');
+                }
+                if (!self::isAdmin($req->user) && in_array((string) $exam['status'], ['PUBLISHED', 'ARCHIVED'], true)) {
+                    Response::fail(409, 'EXAM_LOCKED', 'Published or archived exam marks cannot be edited');
+                }
+                $maxMarks = (float) ($exam['max_marks'] ?? 100);
                 $marks = is_array($req->body['marks'] ?? null) ? $req->body['marks'] : [];
+                $saved = 0;
                 foreach ($marks as $m) {
                     if (!is_array($m) || empty($m['studentProfileId'])) {
                         continue;
                     }
+                    $val = (float) ($m['marksObtained'] ?? 0);
+                    if ($val < 0 || $val > $maxMarks) {
+                        Response::fail(400, 'VALIDATION_ERROR', "marksObtained ({$val}) must be between 0 and {$maxMarks}");
+                    }
+                    [$calcLetter, $calcPoint] = self::resolveGradeFromScale(
+                        !empty($exam['grading_scale_id']) ? (string) $exam['grading_scale_id'] : null,
+                        !empty($exam['program_id']) ? (string) $exam['program_id'] : null,
+                        $val,
+                        $maxMarks
+                    );
+                    $letter = self::isAdmin($req->user) && !empty($m['gradeLetter']) ? (string) $m['gradeLetter'] : $calcLetter;
+                    $point = self::isAdmin($req->user) && isset($m['gradePoint']) ? (float) $m['gradePoint'] : $calcPoint;
                     Db::execute(
                         'INSERT INTO exam_marks (id, exam_id, student_profile_id, marks_obtained, grade_letter, grade_point, remarks)
                          VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -894,14 +1326,16 @@ final class CampusRoutes
                             Db::uuid(),
                             $req->params['id'],
                             $m['studentProfileId'],
-                            (float) ($m['marksObtained'] ?? 0),
-                            ($m['gradeLetter'] ?? null) ?: null,
-                            isset($m['gradePoint']) ? (float) $m['gradePoint'] : null,
+                            $val,
+                            $letter,
+                            $point,
                             ($m['remarks'] ?? null) ?: null,
                         ]
                     );
+                    $saved++;
                 }
-                Response::ok(['examId' => $req->params['id'], 'saved' => count($marks)]);
+                AuditService::record($req->user['id'], 'EXAM_MARKS_SAVED', 'exam', $req->params['id'], ['saved' => $saved]);
+                Response::ok(['examId' => $req->params['id'], 'saved' => $saved]);
             }
         );
 

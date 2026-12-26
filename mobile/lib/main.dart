@@ -1,11 +1,14 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app.dart';
+import 'core/bloc/saic_app_scope.dart';
+import 'core/bloc/saic_bloc_observer.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  Bloc.observer = const SaicBlocObserver();
 
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
@@ -21,5 +24,5 @@ void main() {
     return true;
   };
 
-  runApp(const ProviderScope(child: SaicCampusApp()));
+  runApp(const SaicAppScope(child: SaicCampusApp()));
 }

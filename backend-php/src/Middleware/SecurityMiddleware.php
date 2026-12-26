@@ -49,7 +49,7 @@ final class SecurityMiddleware
         header('X-Content-Type-Options: nosniff');
         header('X-Frame-Options: DENY');
         header('Referrer-Policy: strict-origin-when-cross-origin');
-        header('Cross-Origin-Resource-Policy: cross-origin');
+        header('Cross-Origin-Resource-Policy: same-origin');
         header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
         header('X-Permitted-Cross-Domain-Policies: none');
 
@@ -386,29 +386,31 @@ final class SecurityMiddleware
     public static function recordRecoveryRequest(string $email): array
     {
         $now = (int) (microtime(true) * 1000);
-        $state = Cache::get("rec-guard:{$email}");
-        if (!is_array($state)) {
-            $state = ['attempts' => 0, 'strikes' => 0, 'lastSentAt' => 0, 'bannedUntil' => 0];
-        }
+        $outcome = ['banned' => false, 'cooldownSeconds' => 30];
+        Cache::mutate("rec-guard:{$email}", static function ($prev) use ($now, &$outcome): array {
+            $state = is_array($prev)
+                ? $prev
+                : ['attempts' => 0, 'strikes' => 0, 'lastSentAt' => 0, 'bannedUntil' => 0];
 
-        $state['attempts'] = (int) $state['attempts'] + 1;
-        $state['lastSentAt'] = $now;
+            $state['attempts'] = (int) ($state['attempts'] ?? 0) + 1;
+            $state['lastSentAt'] = $now;
 
-        if ($state['attempts'] >= 3) {
-            $idx = min((int) $state['strikes'], count(self::ESCALATING_BAN_MINUTES) - 1);
-            $banMinutes = self::ESCALATING_BAN_MINUTES[$idx];
-            $state['strikes'] = (int) $state['strikes'] + 1;
-            $state['attempts'] = 0;
-            $state['bannedUntil'] = $now + $banMinutes * 60 * 1000;
-            Cache::set("rec-guard:{$email}", $state, 2 * 60 * 60 * 1000);
-            return [
-                'banned' => true,
-                'banMinutes' => $banMinutes,
-                'retryAfterSeconds' => $banMinutes * 60,
-            ];
-        }
-
-        Cache::set("rec-guard:{$email}", $state, 2 * 60 * 60 * 1000);
-        return ['banned' => false, 'cooldownSeconds' => 30];
+            if ($state['attempts'] >= 3) {
+                $idx = min((int) ($state['strikes'] ?? 0), count(self::ESCALATING_BAN_MINUTES) - 1);
+                $banMinutes = self::ESCALATING_BAN_MINUTES[$idx];
+                $state['strikes'] = (int) ($state['strikes'] ?? 0) + 1;
+                $state['attempts'] = 0;
+                $state['bannedUntil'] = $now + $banMinutes * 60 * 1000;
+                $outcome = [
+                    'banned' => true,
+                    'banMinutes' => $banMinutes,
+                    'retryAfterSeconds' => $banMinutes * 60,
+                ];
+            } else {
+                $outcome = ['banned' => false, 'cooldownSeconds' => 30];
+            }
+            return [$state, 2 * 60 * 60 * 1000];
+        });
+        return $outcome;
     }
 }

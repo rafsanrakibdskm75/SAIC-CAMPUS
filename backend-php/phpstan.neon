@@ -1,0 +1,13 @@
+parameters:
+  level: 1
+  paths:
+    - src
+    - scripts
+  bootstrapFiles:
+    - src/bootstrap.php
+  excludePaths:
+    - vendor
+  treatPhpDocTypesAsCertain: false
+  reportUnmatchedIgnoredErrors: false
+  ignoreErrors:
+    - '#Variable \$[a-zA-Z0-9_]+ might not be defined\.#'

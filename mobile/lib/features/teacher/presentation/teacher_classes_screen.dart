@@ -1,12 +1,15 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/bloc/async_data_cubit.dart';
 import '../../../core/motion/saic_motion_widgets.dart';
+import '../../../core/network/api_error_helper.dart';
 import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/permissions/app_role.dart';
+import '../../../core/widgets/role_shell_scaffold.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
 import '../../../core/widgets/saic_dialogs.dart';
@@ -14,19 +17,34 @@ import '../../../core/widgets/saic_form_section.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
-import '../../authentication/application/auth_controller.dart';
+import '../../authentication/application/auth_bloc.dart';
 import '../../authentication/data/auth_repository.dart';
-import 'teacher_home_screen.dart';
 
-final _sectionRosterProvider = FutureProvider.autoDispose
-    .family<List<Map<String, dynamic>>, String>((ref, sectionId) async {
-      return ref
-          .read(authRepositoryProvider)
-          .fetchTeacherClassRoster(sectionId);
-    }, retry: (retryCount, error) => null);
-
-class TeacherClassesScreen extends ConsumerWidget {
+class TeacherClassesScreen extends StatefulWidget {
   const TeacherClassesScreen({super.key});
+
+  @override
+  State<TeacherClassesScreen> createState() => _TeacherClassesScreenState();
+}
+
+class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
+  late final AsyncDataCubit<TeacherAssignmentsResponseDto> _cubit;
+
+  @override
+  void initState() {
+    super.initState();
+    final repo = context.read<AuthRepository>();
+    _cubit = AsyncDataCubit(
+      repo.fetchTeacherAssignments,
+      fallbackErrorMessage: 'Unable to load assigned classes.',
+    );
+  }
+
+  @override
+  void dispose() {
+    _cubit.close();
+    super.dispose();
+  }
 
   void _openClassDetails(BuildContext context, TeacherAssignmentItemDto item) {
     showModalBottomSheet<void>(
@@ -46,97 +64,119 @@ class TeacherClassesScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final authState = ref.watch(authControllerProvider);
-    final assignmentsAsync = ref.watch(teacherAssignmentsProvider);
+    final user = context.select((AuthBloc bloc) => bloc.state.user);
+    final dockClearance =
+        RoleShellScope.maybeOf(context)?.bottomDockClearance ?? 0;
 
     return Scaffold(
       appBar: SaicPortalAppBar(
         title: l10n.teacherMyClassesTitle,
-        fullName: authState.user?.fullName,
+        fullName: user?.fullName,
         onProfilePressed: () => context.go('/teacher/profile'),
       ),
       body: SaicLayeredBody(
         child: SafeArea(
+          bottom: false,
           child: RefreshIndicator(
-            onRefresh: () => ref.refresh(teacherAssignmentsProvider.future),
-            child: assignmentsAsync.when(
-              data: (data) {
-                if (data.assignments.isEmpty) {
-                  return ListView(
-                    padding: const EdgeInsets.all(SaicSpacing.md),
-                    children: [
-                      SaicEmptyState(
-                        icon: Icons.class_outlined,
-                        title: l10n.assignedClassesTitle,
-                        description: l10n.noClassesAssigned,
-                      ),
-                    ],
-                  );
-                }
-
-                return ListView.separated(
-                  padding: const EdgeInsets.all(SaicSpacing.md),
-                  itemCount: data.assignments.length,
-                  separatorBuilder: (ctx, i) =>
-                      const SizedBox(height: SaicSpacing.xs),
-                  itemBuilder: (context, index) {
-                    final item = data.assignments[index];
-                    return SaicStaggeredEntrance(
-                      index: index,
-                      child: SaicSurfaceCard(
-                        onTap: () => _openClassDetails(context, item),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+            onRefresh: _cubit.refresh,
+            child: BlocBuilder<
+              AsyncDataCubit<TeacherAssignmentsResponseDto>,
+              AsyncDataState<TeacherAssignmentsResponseDto>
+            >(
+              bloc: _cubit,
+              builder: (context, state) => switch (state) {
+                AsyncSuccess<TeacherAssignmentsResponseDto>(:final data) =>
+                  data.assignments.isEmpty
+                      ? ListView(
+                          padding: EdgeInsets.fromLTRB(
+                            SaicSpacing.md,
+                            SaicSpacing.md,
+                            SaicSpacing.md,
+                            SaicSpacing.lg + dockClearance,
+                          ),
                           children: [
-                            SaicDetailHeading(
+                            SaicEmptyState(
                               icon: Icons.class_outlined,
-                              title:
-                                  '${item.subjectCode} — ${item.subjectName}',
-                              subtitle: [
-                                if (data.departmentName.isNotEmpty)
-                                  data.departmentName,
-                                if (item.batchName.isNotEmpty) item.batchName,
-                                item.sectionName,
-                              ].where((s) => s.isNotEmpty).join(' • '),
-                              trailing: SaicStatusChip(
-                                label: item.termName,
-                                tone: SaicTone.info,
-                              ),
-                            ),
-                            const SizedBox(height: SaicSpacing.xs),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: Text(
-                                l10n.viewRosterLabel,
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .primary,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                              ),
+                              title: l10n.assignedClassesTitle,
+                              description: l10n.noClassesAssigned,
                             ),
                           ],
+                        )
+                      : ListView.separated(
+                          padding: EdgeInsets.fromLTRB(
+                            SaicSpacing.md,
+                            SaicSpacing.md,
+                            SaicSpacing.md,
+                            SaicSpacing.lg + dockClearance,
+                          ),
+                          itemCount: data.assignments.length,
+                          separatorBuilder: (ctx, i) =>
+                              const SizedBox(height: SaicSpacing.xs),
+                          itemBuilder: (context, index) {
+                            final item = data.assignments[index];
+                            return SaicStaggeredEntrance(
+                              index: index,
+                              child: SaicSurfaceCard(
+                                onTap: () => _openClassDetails(context, item),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    SaicDetailHeading(
+                                      icon: Icons.class_outlined,
+                                      title:
+                                          '${item.subjectCode} — ${item.subjectName}',
+                                      subtitle: [
+                                        if (data.departmentName.isNotEmpty)
+                                          data.departmentName,
+                                        if (item.batchName.isNotEmpty)
+                                          item.batchName,
+                                        item.sectionName,
+                                      ]
+                                          .where((s) => s.isNotEmpty)
+                                          .join(' • '),
+                                      trailing: SaicStatusChip(
+                                        label: item.termName,
+                                        tone: SaicTone.info,
+                                      ),
+                                    ),
+                                    const SizedBox(height: SaicSpacing.xs),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Text(
+                                        l10n.viewRosterLabel,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelMedium
+                                            ?.copyWith(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .primary,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         ),
+                AsyncFailure<TeacherAssignmentsResponseDto>(:final message) =>
+                  ListView(
+                    padding: const EdgeInsets.all(SaicSpacing.md),
+                    children: [
+                      SaicErrorState(
+                        message: message,
+                        retryLabel: l10n.retryButton,
+                        onRetry: _cubit.load,
                       ),
-                    );
-                  },
-                );
-              },
-              loading: () => const SaicLoadingView(),
-              error: (err, _) => ListView(
-                padding: const EdgeInsets.all(SaicSpacing.md),
-                children: [
-                  SaicErrorState(
-                    message: err.toString(),
-                    retryLabel: l10n.retryButton,
-                    onRetry: () => ref.invalidate(teacherAssignmentsProvider),
+                    ],
                   ),
-                ],
-              ),
+                _ => const SaicLoadingView(),
+              },
             ),
           ),
         ),
@@ -145,7 +185,7 @@ class TeacherClassesScreen extends ConsumerWidget {
   }
 }
 
-class _TeacherClassDetailsSheet extends ConsumerStatefulWidget {
+class _TeacherClassDetailsSheet extends StatefulWidget {
   const _TeacherClassDetailsSheet({
     required this.item,
     required this.scrollController,
@@ -155,18 +195,39 @@ class _TeacherClassDetailsSheet extends ConsumerStatefulWidget {
   final ScrollController scrollController;
 
   @override
-  ConsumerState<_TeacherClassDetailsSheet> createState() =>
+  State<_TeacherClassDetailsSheet> createState() =>
       _TeacherClassDetailsSheetState();
 }
 
-class _TeacherClassDetailsSheetState
-    extends ConsumerState<_TeacherClassDetailsSheet> {
+class _TeacherClassDetailsSheetState extends State<_TeacherClassDetailsSheet> {
   final Map<String, String> _statuses = <String, String>{};
+  AsyncDataCubit<List<Map<String, dynamic>>>? _rosterCubit;
   DateTime _selectedDate = DateTime.now();
   bool _submitting = false;
   String? _feedback;
   bool _feedbackError = false;
   bool _saved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = context.read<AuthBloc>().state.user;
+    final canReadRoster =
+        user?.permissions.contains(AppPermissions.attendanceRead) ?? false;
+    if (canReadRoster) {
+      final authRepo = context.read<AuthRepository>();
+      _rosterCubit = AsyncDataCubit(
+        () => authRepo.fetchTeacherClassRoster(widget.item.sectionId),
+        fallbackErrorMessage: 'Unable to load class roster.',
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _rosterCubit?.close();
+    super.dispose();
+  }
 
   Future<void> _submitAttendance(
     List<Map<String, dynamic>> students,
@@ -206,8 +267,7 @@ class _TeacherClassDetailsSheetState
             },
           )
           .toList();
-      await ref
-          .read(academicModulesRepositoryProvider)
+      await context.read<AcademicModulesRepository>()
           .submitTeacherAttendance(
             subjectOfferingId: widget.item.id,
             sessionDate: dateStr,
@@ -224,7 +284,10 @@ class _TeacherClassDetailsSheetState
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _feedback = err.toString();
+        _feedback = SaicApiError.message(
+          err,
+          fallback: 'Could not submit attendance.',
+        );
         _feedbackError = true;
       });
     }
@@ -233,14 +296,11 @@ class _TeacherClassDetailsSheetState
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final user = ref.watch(authControllerProvider).user;
+    final user = context.select((AuthBloc bloc) => bloc.state.user);
     final canReadRoster =
         user?.permissions.contains(AppPermissions.attendanceRead) ?? false;
     final canMarkAttendance =
         user?.permissions.contains(AppPermissions.attendanceManage) ?? false;
-    final roster = canReadRoster
-        ? ref.watch(_sectionRosterProvider(widget.item.sectionId))
-        : null;
 
     return CustomScrollView(
       controller: widget.scrollController,
@@ -321,19 +381,23 @@ class _TeacherClassDetailsSheetState
               description: l10n.rosterPermissionNotice,
             ),
           )
-        else if (roster != null)
-          roster.when(
-            loading: () => const SliverToBoxAdapter(child: SaicLoadingView()),
-            error: (err, _) => SliverToBoxAdapter(
-              child: SaicErrorState(
-                message: err.toString(),
-                retryLabel: l10n.retryButton,
-                onRetry: () => ref.invalidate(
-                  _sectionRosterProvider(widget.item.sectionId),
+        else if (_rosterCubit != null)
+          BlocBuilder<
+            AsyncDataCubit<List<Map<String, dynamic>>>,
+            AsyncDataState<List<Map<String, dynamic>>>
+          >(
+            bloc: _rosterCubit,
+            builder: (context, rState) => switch (rState) {
+              AsyncFailure<List<Map<String, dynamic>>>(:final message) =>
+                SliverToBoxAdapter(
+                  child: SaicErrorState(
+                    message: message,
+                    retryLabel: l10n.retryButton,
+                    onRetry: () => _rosterCubit?.load(),
+                  ),
                 ),
-              ),
-            ),
-            data: (students) {
+              AsyncSuccess<List<Map<String, dynamic>>>(data: final students) =>
+                () {
               if (students.isEmpty) {
                 return SliverToBoxAdapter(
                   child: SaicEmptyState(
@@ -454,6 +518,8 @@ class _TeacherClassDetailsSheetState
                   ],
                 ),
               );
+              }(),
+              _ => const SliverToBoxAdapter(child: SaicLoadingView()),
             },
           ),
         const SliverToBoxAdapter(child: SizedBox(height: SaicSpacing.md)),

@@ -7,6 +7,7 @@ use SaicCampus\Core\Db;
 use SaicCampus\Core\Request;
 use SaicCampus\Core\Response;
 use SaicCampus\Core\Router;
+use SaicCampus\Middleware\AuthMiddleware;
 use SaicCampus\Services\SmtpService;
 use SaicCampus\Services\StorageService;
 use Throwable;
@@ -80,9 +81,26 @@ final class HealthRoutes
             $exp = $req->query['exp'] ?? null;
             $sig = $req->query['sig'] ?? null;
             $name = isset($req->query['name']) ? (string) $req->query['name'] : '';
+            $boundUid = isset($req->query['uid']) ? trim((string) $req->query['uid']) : '';
 
-            if (!StorageService::verifySignedDownload($key, $exp, $sig)) {
+            if (!StorageService::verifySignedDownload($key, $exp, $sig, $name, $boundUid)) {
                 Response::fail(403, 'INVALID_SIGNATURE', 'Signed download link is invalid or expired');
+            }
+
+            // SRS §8.10 / §11.3: Private student College IDs and sensitive files
+            // must never be served without authentication & identity match.
+            if (StorageService::isSensitiveStorageKey($key) || $boundUid !== '') {
+                $actor = AuthMiddleware::resolveAnyUser($req);
+                if ($actor === null) {
+                    Response::fail(401, 'UNAUTHORIZED', 'Authentication is required to access this private file');
+                }
+                if (
+                    $boundUid !== ''
+                    && (string) ($actor['id'] ?? '') !== $boundUid
+                    && !AuthMiddleware::isAdminOrHigher($actor)
+                ) {
+                    Response::fail(403, 'FORBIDDEN', 'This download link is bound to a different user');
+                }
             }
 
             try {
@@ -90,6 +108,7 @@ final class HealthRoutes
                 if (!is_file($absPath)) {
                     Response::fail(404, 'FILE_NOT_FOUND', 'Requested file not found');
                 }
+                Response::setHeader('Cross-Origin-Resource-Policy', 'same-origin');
                 if ($name !== '') {
                     $safeName = str_replace(['"', "\r", "\n"], '', $name);
                     Response::setHeader('Content-Disposition', "inline; filename=\"{$safeName}\"");

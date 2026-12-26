@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saic_campus/app/theme/saic_theme.dart';
+import 'package:saic_campus/core/bloc/saic_app_scope.dart';
 import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/download_launcher.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
@@ -13,7 +13,6 @@ import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/features/academic_modules/data/academic_modules_repository.dart';
 import 'package:saic_campus/features/academics/presentation/teacher_directory_screen.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
-import 'package:saic_campus/features/dashboard/presentation/student_home_screen.dart';
 import 'package:saic_campus/features/results/presentation/student_exam_schedule_screen.dart';
 import 'package:saic_campus/features/routine/presentation/routine_screen.dart';
 import 'package:saic_campus/l10n/app_localizations.dart';
@@ -203,12 +202,18 @@ void main() {
       'ExamSchedule, TeacherDirectory, and RoutineExceptions render with Semantics and large text scaling',
       (tester) async {
         final fakeRepo = _PhaseATestRepo();
+        final fakeAuthRepo = _PhaseAAuthRepo();
+        final db = AppDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
 
         await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              academicModulesRepositoryProvider.overrideWithValue(fakeRepo),
-            ],
+          SaicAppScope(
+            database: db,
+            authRepository: fakeAuthRepo,
+            academicModulesRepository: fakeRepo,
+            hydratePreferences: false,
+            autoCheckAppGate: false,
+            autoRestoreAuth: false,
             child: MaterialApp(
               theme: SaicTheme.light(),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -226,10 +231,14 @@ void main() {
         expect(find.textContaining('Main Auditorium'), findsOneWidget);
 
         await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              academicModulesRepositoryProvider.overrideWithValue(fakeRepo),
-            ],
+          SaicAppScope(
+            key: UniqueKey(),
+            database: db,
+            authRepository: fakeAuthRepo,
+            academicModulesRepository: fakeRepo,
+            hydratePreferences: false,
+            autoCheckAppGate: false,
+            autoRestoreAuth: false,
             child: MaterialApp(
               theme: SaicTheme.light(),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -247,15 +256,14 @@ void main() {
         expect(find.textContaining('CST'), findsWidgets);
 
         await tester.pumpWidget(
-          ProviderScope(
+          SaicAppScope(
             key: UniqueKey(),
-            overrides: [
-              academicModulesRepositoryProvider.overrideWithValue(fakeRepo),
-              studentOverviewProvider.overrideWith(
-                (ref) async =>
-                    StudentAcademicOverviewDto.fromJson(const <String, dynamic>{}),
-              ),
-            ],
+            database: db,
+            authRepository: fakeAuthRepo,
+            academicModulesRepository: fakeRepo,
+            hydratePreferences: false,
+            autoCheckAppGate: false,
+            autoRestoreAuth: false,
             child: MaterialApp(
               theme: SaicTheme.light(),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -269,6 +277,12 @@ void main() {
       },
     );
   });
+}
+
+class _PhaseAAuthRepo extends Fake implements AuthRepository {
+  @override
+  Future<StudentAcademicOverviewDto> fetchStudentAcademicOverview() async =>
+      StudentAcademicOverviewDto.fromJson(const <String, dynamic>{});
 }
 
 class _PhaseATestRepo implements AcademicModulesRepository {

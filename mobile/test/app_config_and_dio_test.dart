@@ -1,9 +1,11 @@
 import 'package:dio/dio.dart';
+import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saic_campus/core/bloc/saic_app_scope.dart';
 import 'package:saic_campus/core/config/app_config.dart';
+import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dio_client.dart';
 import 'package:saic_campus/features/authentication/presentation/login_screen.dart';
 import 'package:saic_campus/l10n/app_localizations.dart';
@@ -77,9 +79,15 @@ void main() {
     testWidgets(
       'shows demo hint only for the 3 demo emails without autofilling password',
       (tester) async {
+        final db = AppDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
         await tester.pumpWidget(
-          const ProviderScope(
-            child: MaterialApp(
+          SaicAppScope(
+            database: db,
+            hydratePreferences: false,
+            autoCheckAppGate: false,
+            autoRestoreAuth: false,
+            child: const MaterialApp(
               locale: Locale('en'),
               supportedLocales: AppLocalizations.supportedLocales,
               localizationsDelegates: [
@@ -108,41 +116,5 @@ void main() {
         expect(find.text('Local demo: any non-empty password'), findsNothing);
       },
     );
-  });
-
-  group('LoginScreen local demo hint', () {
-    testWidgets('shows demo hint only for the 3 demo emails without autofilling password', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
-            locale: Locale('en'),
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: [
-              AppLocalizations.delegate,
-              ...GlobalMaterialLocalizations.delegates,
-            ],
-            home: LoginScreen(),
-          ),
-        ),
-      );
-
-      expect(find.text('Local demo: any non-empty password'), findsNothing);
-
-      final emailField = find.byType(TextField).first;
-      final passwordField = find.byType(TextField).last;
-
-      await tester.enterText(emailField, 'teacher@saic.local');
-      await tester.pump();
-
-      expect(find.text('Local demo: any non-empty password'), findsOneWidget);
-      final pwWidget = tester.widget<TextField>(passwordField);
-      expect(pwWidget.controller?.text, isEmpty);
-
-      await tester.enterText(emailField, 'other@saic.local');
-      await tester.pump();
-      expect(find.text('Local demo: any non-empty password'), findsNothing);
-    });
   });
 }

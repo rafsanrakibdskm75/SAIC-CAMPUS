@@ -77,6 +77,28 @@
     return fetch(url, { ...rest, headers: reqHeaders, credentials: 'same-origin' });
   }
 
+  let refreshInFlight = null;
+
+  async function refreshSessionOnce() {
+    if (refreshInFlight) return refreshInFlight;
+    const csrf = getCsrfToken();
+    refreshInFlight = fetch(BASE_PATH + '/api/v1/auth/refresh', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+      },
+      body: '{}',
+      credentials: 'same-origin',
+    })
+      .then((r) => Boolean(r && r.ok))
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+    return refreshInFlight;
+  }
+
   async function apiFetch(path, options = {}) {
     const {
       redirectOn401 = true,
@@ -89,16 +111,11 @@
     const isFormData = rest.body instanceof FormData;
     let res = await rawApiFetch(url, rest, headers, isFormData);
 
-    // Access cookie expired: rotate once through the HttpOnly refresh
-    // cookie, then retry the original request.
+    // Access cookie expired: single-flight rotate through the HttpOnly refresh
+    // cookie (with CSRF header), then retry the original request.
     if (res.status === 401 && !skipAuth && !url.includes('/auth/refresh') && !url.includes('/auth/login')) {
-      const refreshed = await fetch(BASE_PATH + '/api/v1/auth/refresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
-        credentials: 'same-origin',
-      }).catch(() => null);
-      if (refreshed && refreshed.ok) {
+      const ok = await refreshSessionOnce();
+      if (ok) {
         res = await rawApiFetch(url, rest, headers, isFormData);
       }
     }

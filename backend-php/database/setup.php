@@ -45,6 +45,16 @@ try {
     }
     $pdo->exec($schemaSql);
 
+    // Apply idempotent blueprint & Phase 5/6 module migrations
+    $blueprintPath = __DIR__ . DIRECTORY_SEPARATOR . 'migration-blueprint.sql';
+    if (is_file($blueprintPath)) {
+        $blueprintSql = file_get_contents($blueprintPath);
+        if ($blueprintSql === false) {
+            throw new RuntimeException("Could not read {$blueprintPath}");
+        }
+        $pdo->exec($blueprintSql);
+    }
+
     // Idempotent column migrations for existing deployments
     $ensureColumn = static function (string $table, string $column, string $alterSql) use ($pdo, $cfg): void {
         $stmt = $pdo->prepare(

@@ -1,35 +1,55 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/bloc/async_data_cubit.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
+import '../../../core/network/api_error_helper.dart';
 import '../../../core/network/download_launcher.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
+import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
+import '../../../core/widgets/saic_form_section.dart';
 import '../../../core/widgets/saic_lazy_list.dart';
 import '../../../core/widgets/saic_states.dart';
-import '../../../core/widgets/saic_form_section.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
 import '../../academic_modules/presentation/document_file_picker.dart';
-import '../../authentication/application/auth_controller.dart';
-import '../../../core/widgets/saic_app_bar.dart';
 
-final studentAssignmentsProvider = FutureProvider<List<StudentAssignmentDto>>((
-  ref,
-) async {
-  ref.watch(authControllerProvider.select((s) => s.user?.id));
-  return ref.read(academicModulesRepositoryProvider).fetchStudentAssignments();
-}, retry: (retryCount, error) => null);
-
-class StudentAssignmentsScreen extends ConsumerWidget {
+class StudentAssignmentsScreen extends StatefulWidget {
   const StudentAssignmentsScreen({super.key});
+
+  @override
+  State<StudentAssignmentsScreen> createState() =>
+      _StudentAssignmentsScreenState();
+}
+
+class _StudentAssignmentsScreenState extends State<StudentAssignmentsScreen> {
+  late final AsyncDataCubit<List<StudentAssignmentDto>> _cubit;
+
+  @override
+  void initState() {
+    super.initState();
+    final repo = context.read<AcademicModulesRepository>();
+    _cubit = AsyncDataCubit(
+      repo.fetchStudentAssignments,
+      fallbackErrorMessage: 'Unable to load assignments.',
+    );
+  }
+
+  @override
+  void dispose() {
+    _cubit.close();
+    super.dispose();
+  }
 
   Future<void> _openSubmitDialog(
     BuildContext context,
-    WidgetRef ref,
     StudentAssignmentDto assignment,
     AppLocalizations l10n,
   ) async {
+    final repo = context.read<AcademicModulesRepository>();
+    final docPicker = context.read<AcademicDocumentPickerFn>();
     final textController = TextEditingController(
       text: assignment.mySubmission?.textContent ?? '',
     );
@@ -70,16 +90,17 @@ class StudentAssignmentsScreen extends ConsumerWidget {
                               : () async {
                                   setDlgState(() => errorText = null);
                                   try {
-                                    final doc = await ref.read(
-                                      academicDocumentPickerProvider,
-                                    )();
+                                    final doc = await docPicker();
                                     if (doc != null && ctx.mounted) {
                                       setDlgState(() => pickedFile = doc);
                                     }
                                   } catch (err) {
                                     if (ctx.mounted) {
                                       setDlgState(
-                                        () => errorText = err.toString(),
+                                        () => errorText = SaicApiError.message(
+                                          err,
+                                          fallback: 'Could not attach file.',
+                                        ),
                                       );
                                     }
                                   }
@@ -139,9 +160,7 @@ class StudentAssignmentsScreen extends ConsumerWidget {
                           progress = pickedFile != null ? 0 : null;
                         });
                         try {
-                          await ref
-                              .read(academicModulesRepositoryProvider)
-                              .submitStudentAssignment(
+                          await repo.submitStudentAssignment(
                                 assignmentId: assignment.id,
                                 textContent: trimmedText.isEmpty
                                     ? null
@@ -154,7 +173,7 @@ class StudentAssignmentsScreen extends ConsumerWidget {
                                   }
                                 },
                               );
-                          ref.invalidate(studentAssignmentsProvider);
+                          _cubit.load();
                           if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -168,7 +187,10 @@ class StudentAssignmentsScreen extends ConsumerWidget {
                             setDlgState(() {
                               uploading = false;
                               progress = null;
-                              errorText = err.toString();
+                              errorText = SaicApiError.message(
+                                err,
+                                fallback: 'Could not submit assignment.',
+                              );
                             });
                           }
                         }
@@ -187,19 +209,23 @@ class StudentAssignmentsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final assignmentsAsync = ref.watch(studentAssignmentsProvider);
 
     return Scaffold(
       appBar: SaicPageAppBar(title: Text(l10n.assignmentsTitle)),
       body: SaicLayeredBody(
         child: SafeArea(
           child: RefreshIndicator(
-            onRefresh: () => ref.refresh(studentAssignmentsProvider.future),
-            child: assignmentsAsync.when(
-              data: (items) {
-                return SaicLazyListView<StudentAssignmentDto>(
+            onRefresh: _cubit.refresh,
+            child: BlocBuilder<
+              AsyncDataCubit<List<StudentAssignmentDto>>,
+              AsyncDataState<List<StudentAssignmentDto>>
+            >(
+              bloc: _cubit,
+              builder: (context, state) => switch (state) {
+                AsyncSuccess<List<StudentAssignmentDto>>(data: final items) =>
+                  SaicLazyListView<StudentAssignmentDto>(
                   items: items,
                   itemSpacing: SaicSpacing.xs,
                   emptyWidget: SaicEmptyState(
@@ -209,7 +235,9 @@ class StudentAssignmentsScreen extends ConsumerWidget {
                   ),
                   itemBuilder: (context, item, index) {
                     final sub = item.mySubmission;
-                    return SaicSurfaceCard(
+                    return SaicStaggeredEntrance(
+                      index: index,
+                      child: SaicSurfaceCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -246,19 +274,28 @@ class StudentAssignmentsScreen extends ConsumerWidget {
                             const SizedBox(height: SaicSpacing.xs),
                             TextButton.icon(
                               onPressed: () async {
+                                final repo = context
+                                    .read<AcademicModulesRepository>();
+                                final launcher = context
+                                    .read<DownloadLauncher>();
                                 try {
-                                  final dl = await ref
-                                      .read(academicModulesRepositoryProvider)
-                                      .fetchSubmissionDownload(sub.id);
-                                  await ref
-                                      .read(downloadLauncherProvider)
-                                      .launchDownload(
-                                        (dl['downloadUrl'] as String?) ?? '',
-                                      );
+                                  final dl = await repo.fetchSubmissionDownload(
+                                    sub.id,
+                                  );
+                                  await launcher.launchDownload(
+                                    (dl['downloadUrl'] as String?) ?? '',
+                                  );
                                 } catch (err) {
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(err.toString())),
+                                      SnackBar(
+                                        content: Text(
+                                          SaicApiError.message(
+                                            err,
+                                            fallback: 'Unable to open file.',
+                                          ),
+                                        ),
+                                      ),
                                     );
                                   }
                                 }
@@ -294,27 +331,29 @@ class StudentAssignmentsScreen extends ConsumerWidget {
                             const SizedBox(height: SaicSpacing.sm),
                             FilledButton(
                               onPressed: () =>
-                                  _openSubmitDialog(context, ref, item, l10n),
+                                  _openSubmitDialog(context, item, l10n),
                               child: Text(l10n.submitAssignmentButton),
                             ),
                           ],
                         ],
                       ),
+                    ),
                     );
                   },
-                );
-              },
-              loading: () => const SaicSkeletonLoader(),
-              error: (err, _) => ListView(
-                padding: const EdgeInsets.all(SaicSpacing.md),
-                children: [
-                  SaicErrorState(
-                    message: err.toString(),
-                    retryLabel: l10n.retryButton,
-                    onRetry: () => ref.invalidate(studentAssignmentsProvider),
+                ),
+                AsyncFailure<List<StudentAssignmentDto>>(:final message) =>
+                  ListView(
+                    padding: const EdgeInsets.all(SaicSpacing.md),
+                    children: [
+                      SaicErrorState(
+                        message: message,
+                        retryLabel: l10n.retryButton,
+                        onRetry: _cubit.load,
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                _ => const SaicSkeletonLoader(),
+              },
             ),
           ),
         ),

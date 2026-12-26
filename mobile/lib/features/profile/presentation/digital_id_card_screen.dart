@@ -1,24 +1,27 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/motion/saic_motion_widgets.dart';
+import '../../../core/motion/saic_vector_scene.dart';
 import '../../../core/widgets/saic_brand_logo.dart';
 import '../../../core/network/dio_client.dart';
-import '../../authentication/application/auth_controller.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../authentication/application/auth_bloc.dart';
 import '../../authentication/presentation/college_id_picker.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import 'student_avatar_picker.dart';
 
-class DigitalIdCardScreen extends ConsumerStatefulWidget {
+class DigitalIdCardScreen extends StatefulWidget {
   const DigitalIdCardScreen({super.key});
 
   @override
-  ConsumerState<DigitalIdCardScreen> createState() =>
-      _DigitalIdCardScreenState();
+  State<DigitalIdCardScreen> createState() => _DigitalIdCardScreenState();
 }
 
-class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
+class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
   static const _bloodGroups = [
     '',
     'A+',
@@ -49,7 +52,7 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
   }
 
   void _syncFromUser() {
-    final u = ref.read(authControllerProvider).user;
+    final u = context.read<AuthBloc>().state.user;
     if (u == null) return;
     _nameCtrl.text = u.fullName;
     _phoneCtrl.text = u.phone ?? '';
@@ -104,7 +107,7 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
   Future<void> _uploadPhoto() async {
     PickedCollegeIdFile? file;
     try {
-      file = await ref.read(collegeIdPickerProvider)();
+      file = await context.read<CollegeIdPickerFn>()();
     } on CollegeIdPickerException catch (err) {
       if (!mounted) return;
       setState(() {
@@ -113,8 +116,10 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
       });
       return;
     }
-    if (file == null) return;
+    if (file == null || !mounted) return;
 
+    final dio = context.read<Dio>();
+    final authBloc = context.read<AuthBloc>();
     setState(() {
       _busy = true;
       _message = null;
@@ -123,28 +128,34 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
       final form = FormData.fromMap({
         'avatar': MultipartFile.fromBytes(file.bytes, filename: file.filename),
       });
-      await ref
-          .read(dioProvider)
-          .post<Map<String, dynamic>>('/auth/me/avatar', data: form);
-      await ref.read(authControllerProvider.notifier).restoreSession();
+      await dio.post<Map<String, dynamic>>('/auth/me/avatar', data: form);
+      authBloc.add(const AuthRestoreRequested());
       if (!mounted) return;
       setState(() {
-        _busy = false;
         _isError = false;
         _message = 'Profile picture updated!';
       });
     } on DioException catch (err) {
       if (!mounted) return;
       setState(() {
-        _busy = false;
         _isError = true;
         _message = classifyDioException(err).message;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isError = true;
+        _message = 'Could not upload profile picture.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _saveProfile() async {
-    final u = ref.read(authControllerProvider).user;
+    final authBloc = context.read<AuthBloc>();
+    final dio = context.read<Dio>();
+    final u = authBloc.state.user;
     if (u == null) return;
     final locked = u.idCardLocked;
     setState(() {
@@ -152,34 +163,38 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
       _message = null;
     });
     try {
-      await ref
-          .read(dioProvider)
-          .patch<Map<String, dynamic>>(
-            '/auth/me/profile',
-            data: <String, dynamic>{
-              if (!locked) 'fullName': _nameCtrl.text.trim(),
-              if (!locked) 'bloodGroup': _bloodGroup,
-              if (!locked && u.isStudent && _rollCtrl.text.trim().isNotEmpty)
-                'boardRoll': _rollCtrl.text.trim(),
-              'phone': _phoneCtrl.text.trim(),
-              'address': _addressCtrl.text.trim(),
-              'bio': _bioCtrl.text.trim(),
-            },
-          );
-      await ref.read(authControllerProvider.notifier).restoreSession();
+      await dio.patch<Map<String, dynamic>>(
+        '/auth/me/profile',
+        data: <String, dynamic>{
+          if (!locked) 'fullName': _nameCtrl.text.trim(),
+          if (!locked) 'bloodGroup': _bloodGroup,
+          if (!locked && u.isStudent && _rollCtrl.text.trim().isNotEmpty)
+            'boardRoll': _rollCtrl.text.trim(),
+          'phone': _phoneCtrl.text.trim(),
+          'address': _addressCtrl.text.trim(),
+          'bio': _bioCtrl.text.trim(),
+        },
+      );
+      authBloc.add(const AuthRestoreRequested());
       if (!mounted) return;
       setState(() {
-        _busy = false;
         _isError = false;
         _message = 'Account information saved!';
       });
     } on DioException catch (err) {
       if (!mounted) return;
       setState(() {
-        _busy = false;
         _isError = true;
         _message = classifyDioException(err).message;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isError = true;
+        _message = 'Could not save account information.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -203,36 +218,42 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
 
+    final dio = context.read<Dio>();
+    final authBloc = context.read<AuthBloc>();
     setState(() {
       _busy = true;
       _message = null;
     });
     try {
-      await ref
-          .read(dioProvider)
-          .post<Map<String, dynamic>>('/auth/me/id-card/lock');
-      await ref.read(authControllerProvider.notifier).restoreSession();
+      await dio.post<Map<String, dynamic>>('/auth/me/id-card/lock');
+      authBloc.add(const AuthRestoreRequested());
       if (!mounted) return;
       setState(() {
-        _busy = false;
         _isError = false;
         _message = 'Digital ID Card permanently saved and locked!';
       });
     } on DioException catch (err) {
       if (!mounted) return;
       setState(() {
-        _busy = false;
         _isError = true;
         _message = classifyDioException(err).message;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isError = true;
+        _message = 'Could not lock ID Card.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final u = ref.watch(authControllerProvider).user;
+    final u = context.watch<AuthBloc>().state.user;
     if (u == null) {
       return const Scaffold(body: Center(child: Text('Not signed in')));
     }
@@ -268,6 +289,10 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: scheme.primaryContainer,
+        border: Border.all(
+          color: scheme.primary.withValues(alpha: .22),
+          width: 2.5,
+        ),
       ),
       alignment: Alignment.center,
       child: hasCustomAvatar
@@ -294,52 +319,61 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
           padding: const EdgeInsets.all(SaicSpacing.md),
           children: [
             // Digital College ID Card Preview
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 350),
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  elevation: 4,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        color: headerColor,
-                        child: Column(
+            SaicStaggeredEntrance(
+              index: 0,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 350),
+                  child: Card(
+                    clipBehavior: Clip.antiAlias,
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(SaicRadius.xl),
+                    ),
+                    child: Column(
+                      children: [
+                        Stack(
                           children: [
-                            SaicBrandLogo(
-                              size: 44,
-                              borderRadius: 10,
-                              fallbackColor: headerColor,
-                              fallbackIconColor: SaicPalette.brandOrange,
-                              fallbackIconSize: 32,
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Saic Institute of Management & Technology (SIMT)',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13,
+                            const Positioned.fill(
+                              child: SaicVectorCanopy(
+                                pose: SaicVectorPose.portalCompact,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${u.branchName ?? 'Mirpur-14'} Campus · ${u.isTeacher ? 'FACULTY ID' : 'STUDENT ID'}',
-                              style: const TextStyle(
-                                color: SaicPalette.brandOrange,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 11,
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                children: [
+                                  SaicBrandLogo(
+                                    size: 44,
+                                    borderRadius: 10,
+                                    fallbackColor: headerColor,
+                                    fallbackIconColor: SaicPalette.brandOrange,
+                                    fallbackIconSize: 32,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  const Text(
+                                    'Saic Institute of Management & Technology (SIMT)',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${u.branchName ?? 'Mirpur-14'} Campus · ${u.isTeacher ? 'FACULTY ID' : 'STUDENT ID'}',
+                                    style: const TextStyle(
+                                      color: SaicPalette.brandOrange,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ),
                       Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
@@ -357,7 +391,6 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                                             (onStart) =>
                                                 showStudentAvatarActionSheet(
                                                   context,
-                                                  ref,
                                                   hasCustomAvatar:
                                                       hasCustomAvatar,
                                                   onProcessingStart: onStart,
@@ -424,6 +457,7 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                 ),
               ),
             ),
+            ),
             const SizedBox(height: 12),
             if (isStudentOnly) ...[
               Wrap(
@@ -437,7 +471,6 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                         : () => _handleStudentAvatarAction(
                             (onStart) => pickCropAndUploadStudentAvatar(
                               context,
-                              ref,
                               onUploadStarted: onStart,
                             ),
                           ),
@@ -453,7 +486,6 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                           : () => _handleStudentAvatarAction(
                               (onStart) => confirmAndRemoveStudentAvatar(
                                 context,
-                                ref,
                                 onRemoveStarted: onStart,
                               ),
                             ),
@@ -616,6 +648,95 @@ class _DigitalIdCardScreenState extends ConsumerState<DigitalIdCardScreen> {
                 ),
               ),
             ],
+            const SizedBox(height: 16),
+            Builder(
+              builder: (context) {
+                final l10n = AppLocalizations.of(context)!;
+                final qrPayload = Uri(
+                  scheme: 'saiccampus',
+                  host: 'verify',
+                  queryParameters: <String, String>{
+                    'uid': u.id,
+                    if ((u.studentIdNumber ?? u.uniqueId ?? '').isNotEmpty)
+                      'id': u.studentIdNumber ?? u.uniqueId ?? '',
+                    'role': u.isTeacher ? 'TEACHER' : 'STUDENT',
+                  },
+                ).toString();
+                return Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.qr_code_2_rounded,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              l10n.idCardQrTitle,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.outlineVariant,
+                            ),
+                          ),
+                          child: QrImageView(
+                            data: qrPayload,
+                            size: 168,
+                            backgroundColor: Colors.white,
+                            semanticsLabel: l10n.idCardQrTitle,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          l10n.idCardQrHint,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Divider(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          l10n.idCardEmergencyTitle,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'SAIC Institute of Management and Technology · Mirpur-14, Dhaka',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
           ],
         ),
       ),

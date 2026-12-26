@@ -1,55 +1,75 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
+import '../../../core/bloc/async_data_cubit.dart';
 import '../../../core/motion/saic_motion_widgets.dart';
+import '../../../core/network/api_error_helper.dart';
 import '../../../core/network/download_launcher.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
+import '../../../core/network/dto/auth_dtos.dart';
 import '../../../core/widgets/role_shell_scaffold.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
+import '../../../core/widgets/saic_form_section.dart';
 import '../../../core/widgets/saic_lazy_list.dart';
 import '../../../core/widgets/saic_states.dart';
-import '../../../core/widgets/saic_form_section.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
-import '../../authentication/application/auth_controller.dart';
-import '../../dashboard/presentation/student_home_screen.dart';
+import '../../authentication/application/auth_bloc.dart';
+import '../../authentication/data/auth_repository.dart';
+import '../../notifications/application/notifications_bloc.dart';
 
-final studentMaterialsProvider = FutureProvider<List<StudyMaterialDto>>((
-  ref,
-) async {
-  ref.watch(authControllerProvider.select((s) => s.user?.id));
-  return ref.read(academicModulesRepositoryProvider).fetchStudentMaterials();
-}, retry: (retryCount, error) => null);
-
-class StudyMaterialsScreen extends ConsumerStatefulWidget {
+class StudyMaterialsScreen extends StatefulWidget {
   const StudyMaterialsScreen({super.key});
 
   @override
-  ConsumerState<StudyMaterialsScreen> createState() =>
-      _StudyMaterialsScreenState();
+  State<StudyMaterialsScreen> createState() => _StudyMaterialsScreenState();
 }
 
-class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
+class _StudyMaterialsScreenState extends State<StudyMaterialsScreen> {
+  late final AsyncDataCubit<StudentAcademicOverviewDto> _overviewCubit;
+  late final AsyncDataCubit<List<StudyMaterialDto>> _materialsCubit;
   String? _selectedOfferingId;
   String? _statusMessage;
   bool _statusError = false;
   final Set<String> _downloading = {};
 
+  @override
+  void initState() {
+    super.initState();
+    final authRepo = context.read<AuthRepository>();
+    final modulesRepo = context.read<AcademicModulesRepository>();
+    _overviewCubit = AsyncDataCubit(
+      authRepo.fetchStudentAcademicOverview,
+      fallbackErrorMessage: 'Unable to load academic overview.',
+    );
+    _materialsCubit = AsyncDataCubit(
+      modulesRepo.fetchStudentMaterials,
+      fallbackErrorMessage: 'Unable to load study materials.',
+    );
+  }
+
+  @override
+  void dispose() {
+    _overviewCubit.close();
+    _materialsCubit.close();
+    super.dispose();
+  }
+
   Future<void> _requestDownload(StudyMaterialDto item) async {
     if (_downloading.contains(item.id)) return;
+    final repo = context.read<AcademicModulesRepository>();
+    final launcher = context.read<DownloadLauncher>();
     setState(() {
       _downloading.add(item.id);
       _statusMessage = null;
     });
     try {
-      final result = await ref
-          .read(academicModulesRepositoryProvider)
-          .fetchMaterialDownload(item.id);
+      final result = await repo.fetchMaterialDownload(item.id);
       final url = (result['downloadUrl'] as String?) ?? '';
-      await ref.read(downloadLauncherProvider).launchDownload(url);
+      await launcher.launchDownload(url);
       if (!mounted) return;
       final filename = (result['filename'] as String?) ?? item.originalFilename;
       setState(() {
@@ -59,7 +79,10 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
     } catch (err) {
       if (!mounted) return;
       setState(() {
-        _statusMessage = err.toString();
+        _statusMessage = SaicApiError.message(
+          err,
+          fallback: 'Unable to open study material.',
+        );
         _statusError = true;
       });
     } finally {
@@ -70,9 +93,10 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final authState = ref.watch(authControllerProvider);
-    final overviewAsync = ref.watch(studentOverviewProvider);
-    final materialsAsync = ref.watch(studentMaterialsProvider);
+    final user = context.select((AuthBloc bloc) => bloc.state.user);
+    final unreadCount = context.select(
+      (NotificationsBloc bloc) => bloc.state.unreadCount,
+    );
     final bottomDockClearance =
         RoleShellScope.maybeOf(context)?.bottomDockClearance ?? 0;
     final listPadding = EdgeInsets.fromLTRB(
@@ -85,9 +109,10 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
     return Scaffold(
       appBar: SaicPortalAppBar(
         title: l10n.studyMaterialsTitle,
-        fullName: authState.user?.fullName,
-        avatarUrl: authState.user?.avatarUrl,
-        onNotificationsPressed: () => context.go('/student/notices'),
+        fullName: user?.fullName,
+        avatarUrl: user?.avatarUrl,
+        unreadNotificationsCount: unreadCount,
+        onNotificationsPressed: () => context.push('/student/notifications'),
         onProfilePressed: () =>
             RoleShellScope.maybeOf(context)?.openProfileDrawer?.call(),
       ),
@@ -95,14 +120,19 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
         child: SafeArea(
           bottom: false,
           child: RefreshIndicator(
-            onRefresh: () async {
-              ref.invalidate(studentOverviewProvider);
-              ref.invalidate(studentMaterialsProvider);
-              await ref.read(studentOverviewProvider.future);
-              await ref.read(studentMaterialsProvider.future);
-            },
-            child: overviewAsync.when(
-              data: (overview) {
+            onRefresh: () => Future.wait([
+              _overviewCubit.refresh(),
+              _materialsCubit.refresh(),
+            ]),
+            child: BlocBuilder<
+              AsyncDataCubit<StudentAcademicOverviewDto>,
+              AsyncDataState<StudentAcademicOverviewDto>
+            >(
+              bloc: _overviewCubit,
+              builder: (context, overviewState) => switch (overviewState) {
+                AsyncSuccess<StudentAcademicOverviewDto>(
+                  data: final overview,
+                ) => () {
                 final offerings = overview.subjectOfferings;
                 final activeSelection =
                     offerings.any((o) => o.id == _selectedOfferingId)
@@ -148,8 +178,15 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
                   ],
                 ];
 
-                return materialsAsync.when(
-                  data: (materials) {
+                return BlocBuilder<
+                  AsyncDataCubit<List<StudyMaterialDto>>,
+                  AsyncDataState<List<StudyMaterialDto>>
+                >(
+                  bloc: _materialsCubit,
+                  builder: (context, matState) => switch (matState) {
+                    AsyncSuccess<List<StudyMaterialDto>>(
+                      data: final materials,
+                    ) => () {
                     final filtered = activeSelection == null
                         ? materials
                         : materials
@@ -268,32 +305,36 @@ class _StudyMaterialsScreenState extends ConsumerState<StudyMaterialsScreen> {
                         );
                       },
                     );
+                  }(),
+                    AsyncFailure<List<StudyMaterialDto>>(:final message) =>
+                      ListView(
+                        padding: listPadding,
+                        children: [
+                          ...headerWidgets,
+                          SaicErrorState(
+                            message: message,
+                            retryLabel: l10n.retryButton,
+                            onRetry: _materialsCubit.load,
+                          ),
+                        ],
+                      ),
+                    _ => const SaicSkeletonLoader(),
                   },
-                  loading: () => const SaicSkeletonLoader(),
-                  error: (err, _) => ListView(
+                );
+              }(),
+                AsyncFailure<StudentAcademicOverviewDto>(:final message) =>
+                  ListView(
                     padding: listPadding,
                     children: [
-                      ...headerWidgets,
                       SaicErrorState(
-                        message: err.toString(),
+                        message: message,
                         retryLabel: l10n.retryButton,
-                        onRetry: () => ref.invalidate(studentMaterialsProvider),
+                        onRetry: _overviewCubit.load,
                       ),
                     ],
                   ),
-                );
+                _ => const SaicSkeletonLoader(),
               },
-              loading: () => const SaicSkeletonLoader(),
-              error: (err, _) => ListView(
-                padding: listPadding,
-                children: [
-                  SaicErrorState(
-                    message: err.toString(),
-                    retryLabel: l10n.retryButton,
-                    onRetry: () => ref.invalidate(studentOverviewProvider),
-                  ),
-                ],
-              ),
             ),
           ),
         ),

@@ -1,4 +1,4 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/saic_tokens.dart';
@@ -33,7 +33,7 @@ class BpScaffold extends StatelessWidget {
 }
 
 /// Loads [loader] once, with pull-to-refresh, loading/error states.
-class BpLoader<T> extends ConsumerStatefulWidget {
+class BpLoader<T> extends StatefulWidget {
   const BpLoader({super.key, required this.loader, required this.builder});
 
   final Future<T> Function(BlueprintApi api) loader;
@@ -41,21 +41,31 @@ class BpLoader<T> extends ConsumerStatefulWidget {
   builder;
 
   @override
-  ConsumerState<BpLoader<T>> createState() => _BpLoaderState<T>();
+  State<BpLoader<T>> createState() => _BpLoaderState<T>();
 }
 
-class _BpLoaderState<T> extends ConsumerState<BpLoader<T>> {
+class _BpLoaderState<T> extends State<BpLoader<T>> {
   late Future<T> _future;
 
   @override
   void initState() {
     super.initState();
-    _future = widget.loader(ref.read(blueprintApiProvider));
+    _future = widget.loader(context.read<BlueprintApi>());
+  }
+
+  Future<void> _reloadAsync() async {
+    final next = widget.loader(context.read<BlueprintApi>());
+    setState(() {
+      _future = next;
+    });
+    try {
+      await next;
+    } catch (_) {}
   }
 
   void _reload() {
     setState(() {
-      _future = widget.loader(ref.read(blueprintApiProvider));
+      _future = widget.loader(context.read<BlueprintApi>());
     });
   }
 
@@ -78,7 +88,7 @@ class _BpLoaderState<T> extends ConsumerState<BpLoader<T>> {
           );
         }
         return RefreshIndicator(
-          onRefresh: () async => _reload(),
+          onRefresh: _reloadAsync,
           child: widget.builder(context, snapshot.data as T, _reload),
         );
       },
@@ -173,17 +183,31 @@ class BpStatGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: SaicSpacing.xs,
-      crossAxisSpacing: SaicSpacing.xs,
-      childAspectRatio: 1.9,
-      children: [
-        for (final stat in stats)
-          SaicMetricTile(icon: stat.icon, label: stat.label, value: stat.value),
-      ],
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useSingleColumn = constraints.maxWidth < 320 || textScale >= 1.65;
+        final columns = useSingleColumn
+            ? 1
+            : (constraints.maxWidth >= 720 ? 4 : 2);
+        final tileWidth =
+            (constraints.maxWidth - (SaicSpacing.xs * (columns - 1))) / columns;
+        return Wrap(
+          spacing: SaicSpacing.xs,
+          runSpacing: SaicSpacing.xs,
+          children: [
+            for (final stat in stats)
+              SizedBox(
+                width: tileWidth,
+                child: SaicMetricTile(
+                  icon: stat.icon,
+                  label: stat.label,
+                  value: stat.value,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
