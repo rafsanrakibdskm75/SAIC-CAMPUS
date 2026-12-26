@@ -882,23 +882,23 @@ final class AuthRoutes
                 }
 
                 // Resolve or create academic session when a canonical code (e.g. 22-23..26-27) is sent
-                if (!Validator::isUuid($sessionId) && $sessionCode !== '') {
+                if (!Validator::isUuid($sessionId) && $sessionCode !== '' && Validator::isUuid($programId)) {
                     $existingSes = Db::queryOne(
-                        'SELECT id FROM academic_sessions WHERE code = ? OR code = ? OR name LIKE ? LIMIT 1',
-                        [$sessionCode, '20' . $sessionCode, '%' . $sessionCode . '%']
+                        'SELECT id FROM academic_sessions
+                         WHERE program_id = ?
+                           AND (code = ? OR code = ? OR name LIKE ?)
+                         LIMIT 1',
+                        [$programId, $sessionCode, '20' . $sessionCode, '%' . $sessionCode . '%']
                     );
                     if ($existingSes) {
                         $sessionId = (string) $existingSes['id'];
                     } else {
-                        $inst = Db::queryOne('SELECT id FROM institutions WHERE is_active = 1 LIMIT 1');
-                        if ($inst) {
-                            $newSesId = Db::uuid();
-                            Db::execute(
-                                'INSERT INTO academic_sessions (id, institution_id, code, name, is_active) VALUES (?, ?, ?, ?, 1)',
-                                [$newSesId, $inst['id'], $sessionCode, 'Session ' . $sessionCode]
-                            );
-                            $sessionId = $newSesId;
-                        }
+                        $newSesId = Db::uuid();
+                        Db::execute(
+                            'INSERT INTO academic_sessions (id, program_id, code, name, is_active) VALUES (?, ?, ?, ?, 1)',
+                            [$newSesId, $programId, $sessionCode, 'Session ' . $sessionCode]
+                        );
+                        $sessionId = $newSesId;
                     }
                 }
 
