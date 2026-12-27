@@ -9,17 +9,25 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/assets/styles.css?v=9" />
+  <link rel="stylesheet" href="/assets/styles.css?v=10" />
 </head>
 <body>
   <div class="admin-layout">
     <aside class="sidebar" id="sidebar">
       <div class="brand-title">
-        <img src="/assets/images/web-logo.svg" alt="SAIC CAMPUS" class="brand-logo-sm" />
-        <span>SAIC Portal<span class="sidebar-sub">SIMT · Mirpur-14</span></span>
+        <div class="sidebar-brand-badge"><img src="/assets/images/saic-logo.png" alt="SAIC CAMPUS" /></div>
+        <span>SAIC Institute of<span class="sidebar-sub">Management &amp; Technology</span></span>
       </div>
       <div id="portal-nav" style="display:flex;flex-direction:column;gap:4px;"></div>
-      <div style="margin-top:auto;padding-top:16px;border-top:1px solid rgba(255,255,255,0.1);display:flex;flex-direction:column;gap:8px;">
+      <div class="sidebar-campus-card" style="margin-top:auto;">
+        <img src="/assets/images/saic-campus-illustrated.jpg" alt="" />
+        <div class="sidebar-campus-card-body">
+          <div class="sidebar-campus-card-title">SAIC Portal</div>
+          <div class="sidebar-campus-card-meta">Student &amp; Teacher</div>
+          <div class="sidebar-campus-status"><span class="sidebar-campus-dot" aria-hidden="true"></span>All Systems Online</div>
+        </div>
+      </div>
+      <div style="padding-top:12px;border-top:1px solid rgba(255,255,255,0.1);display:flex;flex-direction:column;gap:8px;">
         <a href="/board-results" style="font-size:12.5px;color:#fec868;padding:4px 10px;font-weight:600;">BTEB Board Results ↗</a>
         <a href="/security" style="font-size:12.5px;color:#cbd5e1;padding:4px 10px;">Security &amp; Sessions</a>
         <a href="/" style="font-size:12px;color:#94a3b8;padding:4px 10px;">← Campus Home</a>
@@ -44,6 +52,6 @@
   </div>
 
   <script src="/assets/saic-core.js?v=4"></script>
-  <script src="/assets/portal.js?v=10"></script>
+  <script src="/assets/portal.js?v=11"></script>
 </body>
 </html>

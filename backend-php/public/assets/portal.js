@@ -49,6 +49,116 @@ document.getElementById('lang-toggle-btn')?.addEventListener('click', () => {
 const esc = SaicCore.esc;
 const api = (path, options = {}) => SaicCore.apiFetch(path, options);
 
+const PORTAL_NAV_ICONS = {
+  overview: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>',
+  classes: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
+  guideStudents: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  routine: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+  attendance: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+  notices: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>',
+  messages: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  materials: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+  assignments: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+  results: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>',
+  teachers: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  notifications: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
+  specialSettings: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  settings: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  profile: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/><path d="M4 21v-1a7 7 0 0 1 16 0v1"/></svg>',
+};
+
+const SPARK_PATHS = {
+  blue: 'M0,22 C18,18 30,24 48,14 C66,6 82,16 100,8 C118,2 132,10 150,4',
+  emerald: 'M0,24 C20,20 35,14 52,16 C70,18 85,8 104,10 C122,12 136,4 150,3',
+  violet: 'M0,18 C22,22 38,10 56,12 C74,14 90,6 108,9 C125,11 138,5 150,6',
+  amber: 'M0,20 C18,14 34,22 54,15 C72,9 88,15 108,8 C126,3 138,9 150,5',
+};
+
+const SPARK_STROKES = {
+  blue: '#1565f5',
+  emerald: '#10b981',
+  violet: '#7c3aed',
+  amber: '#d97706',
+};
+
+function renderHeroBanner({ name, subtitleHtml, dateText }) {
+  return `
+    <section class="saic-hero-banner" aria-label="Welcome banner">
+      <img class="saic-hero-banner-bg" src="/assets/images/saic-campus-landscape.jpg" alt="" />
+      <div class="saic-hero-banner-scrim"></div>
+      <div class="saic-hero-banner-content">
+        <p class="saic-hero-kicker">Welcome back,</p>
+        <h2 class="saic-hero-title">${esc(name)}</h2>
+        <p class="saic-hero-sub">${subtitleHtml}</p>
+        <span class="saic-hero-date-pill">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          ${esc(dateText)}
+        </span>
+      </div>
+      <div class="saic-hero-tagline" aria-hidden="true">Together<br/>Towards<br/>Excellence</div>
+    </section>`;
+}
+
+function renderKpiCards(cards) {
+  return `<div class="saic-kpi-grid">${cards.map((c) => `
+    <div class="saic-kpi-card saic-kpi-card--${c.tone}">
+      <div class="saic-kpi-top">
+        <div class="saic-kpi-icon saic-kpi-icon--${c.tone}">${c.iconSvg}</div>
+        <div>
+          <p class="saic-kpi-label">${esc(c.label)}</p>
+          <div class="saic-kpi-val-row">
+            <p class="saic-kpi-val" ${c.smallVal ? 'style="font-size:18px;"' : ''}>${esc(String(c.value))}</p>
+            ${c.trend ? `<span class="saic-kpi-trend">${esc(c.trend)}</span>` : ''}
+          </div>
+        </div>
+      </div>
+      <svg class="saic-kpi-spark" viewBox="0 0 150 28" preserveAspectRatio="none" aria-hidden="true">
+        <path d="${SPARK_PATHS[c.tone] || SPARK_PATHS.blue}" fill="none" stroke="${SPARK_STROKES[c.tone] || SPARK_STROKES.blue}" stroke-width="2.2" stroke-linecap="round" />
+      </svg>
+    </div>`).join('')}</div>`;
+}
+
+function renderQuickActionsCard(title, actions) {
+  return `
+    <div class="card">
+      <div class="saic-card-head">
+        <h3 class="saic-card-title">${esc(title)}</h3>
+      </div>
+      <div class="saic-quick-grid-6">
+        ${actions.map((a) => `
+          <button type="button" class="saic-quick-action-tile" data-portal-act="loadTab" data-tab="${esc(a.tab)}">
+            <span class="saic-kpi-icon saic-kpi-icon--${a.tone}" style="width:38px;height:38px;border-radius:11px;">${a.iconSvg}</span>
+            <span>${esc(a.label)}</span>
+          </button>`).join('')}
+      </div>
+    </div>`;
+}
+
+function renderOverviewNoticesCard(notices) {
+  return `
+    <div class="card">
+      <div class="saic-card-head">
+        <h3 class="saic-card-title">Published Notices</h3>
+        <button type="button" class="saic-link-btn" data-portal-act="loadTab" data-tab="notices">View All →</button>
+      </div>
+      <div class="saic-activity-list">
+        ${(notices || []).slice(0, 4).map((n) => {
+          const isUrgent = n.priority === 'URGENT';
+          const isHigh = n.priority === 'HIGH';
+          const tone = isUrgent ? 'amber' : isHigh ? 'violet' : 'blue';
+          return `
+            <div class="saic-activity-item">
+              <div class="saic-activity-dot saic-kpi-icon--${tone}">${PORTAL_NAV_ICONS.notices}</div>
+              <div style="min-width:0;flex:1;">
+                <div class="saic-activity-title">${esc(n.title)}</div>
+                <div class="saic-activity-sub">${esc(n.priority || 'NORMAL')} · ${esc(String(n.published_at || '').slice(0, 10) || 'Recent')}</div>
+              </div>
+            </div>`;
+        }).join('') || '<p style="font-size:13px;color:var(--saic-muted);margin:0;">No published notices yet.</p>'}
+      </div>
+    </div>`;
+}
+
 window.openSignedDownload = async (endpoint) => {
   try {
     const data = await api(endpoint);
@@ -61,9 +171,21 @@ window.openSignedDownload = async (endpoint) => {
 const views = {
   async overview() {
     titleEl.textContent = isTeacher ? 'Teacher Dashboard' : 'Student Dashboard';
+    const todayStr = new Date().toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+
     if (isTeacher) {
       if (currentUser.accountStatus !== 'VERIFIED') {
         content.innerHTML = `
+          ${renderHeroBanner({
+            name: currentUser.fullName,
+            subtitleHtml: 'Faculty · SAIC Institute of Management &amp; Technology',
+            dateText: todayStr,
+          })}
           <div class="card" style="border-color:#f59e0b;">
             <h3>Waiting for Admin Confirmation</h3>
             <p style="margin-top:8px;">
@@ -74,38 +196,53 @@ const views = {
           </div>`;
         return;
       }
-      const [classes, notices] = await Promise.all([
+      const [classes, notices, routineRes] = await Promise.all([
         api('teachers/me/assignments'),
         api('teachers/me/notices'),
+        api('teachers/me/routine').catch(() => ({ items: [] })),
       ]);
+      const activeTerm = classes.items[0]?.term_name || 'Current Term';
+      const teacherKpis = [
+        { tone: 'blue', label: 'Assigned Offerings', value: classes.items.length, trend: 'Active', iconSvg: PORTAL_NAV_ICONS.classes },
+        { tone: 'emerald', label: 'Published Notices', value: notices.items.length, iconSvg: PORTAL_NAV_ICONS.notices },
+        { tone: 'violet', label: 'Account Status', value: currentUser.accountStatus, smallVal: true, iconSvg: PORTAL_NAV_ICONS.attendance },
+        { tone: 'amber', label: 'Active Term', value: activeTerm, smallVal: true, iconSvg: PORTAL_NAV_ICONS.routine },
+      ];
+      const teacherQuickActions = [
+        { tab: 'classes', label: 'My Classes', tone: 'blue', iconSvg: PORTAL_NAV_ICONS.classes },
+        { tab: 'attendance', label: 'Take Attendance', tone: 'emerald', iconSvg: PORTAL_NAV_ICONS.attendance },
+        { tab: 'materials', label: 'Materials', tone: 'violet', iconSvg: PORTAL_NAV_ICONS.materials },
+        { tab: 'assignments', label: 'Assignments', tone: 'amber', iconSvg: PORTAL_NAV_ICONS.assignments },
+        { tab: 'results', label: 'Exams & Marks', tone: 'blue', iconSvg: PORTAL_NAV_ICONS.results },
+        { tab: 'notices', label: 'Notices', tone: 'emerald', iconSvg: PORTAL_NAV_ICONS.notices },
+      ];
       content.innerHTML = `
-        <div class="quick-grid">
-          <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="attendance"">
-            <span class="quick-tile-title">Take Attendance →</span>
-            <span class="quick-tile-sub">Record today's class attendance</span>
-          </button>
-          <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="notices"">
-            <span class="quick-tile-title">Institutional Notices →</span>
-            <span class="quick-tile-sub">${notices.items.length} published notice(s)</span>
-          </button>
-          <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="messages"">
-            <span class="quick-tile-title">Campus Messages →</span>
-            <span class="quick-tile-sub">Message students &amp; staff</span>
-          </button>
-          <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="materials"">
-            <span class="quick-tile-title">Upload Materials →</span>
-            <span class="quick-tile-sub">Share PDFs, slides &amp; notes</span>
-          </button>
+        ${renderHeroBanner({
+          name: currentUser.fullName,
+          subtitleHtml: `Faculty · ${esc(activeTerm)} · SAIC Institute of Management &amp; Technology`,
+          dateText: todayStr,
+        })}
+        ${renderKpiCards(teacherKpis)}
+        <div class="saic-bento-3" style="grid-template-columns: 1.15fr 1fr;">
+          ${renderQuickActionsCard(currentLang === 'bn' ? 'দ্রুত অ্যাকশন' : 'Quick Actions', teacherQuickActions)}
+          ${renderOverviewNoticesCard(notices.items)}
         </div>
-        <div class="grid-3" style="margin-bottom:18px;">
-          <div class="card"><p class="stat-lbl">Assigned Offerings</p><p class="stat-val">${classes.items.length}</p></div>
-          <div class="card"><p class="stat-lbl">Published Notices</p><p class="stat-val">${notices.items.length}</p></div>
-          <div class="card"><p class="stat-lbl">Account Status</p><p class="stat-val" style="font-size:18px;">${esc(currentUser.accountStatus)}</p></div>
-        </div>
-        <div class="card">
-          <h3>My Assigned Classes</h3>
+        <div class="card" style="margin-bottom:18px;">
+          <div class="saic-card-head">
+            <h3 class="saic-card-title">My Assigned Classes</h3>
+            <button type="button" class="saic-link-btn" data-portal-act="loadTab" data-tab="classes">Manage →</button>
+          </div>
           <table><thead><tr><th>Subject</th><th>Section</th><th>Term</th></tr></thead><tbody>
             ${classes.items.map((c) => `<tr><td>${esc(c.subject_code)} — ${esc(c.subject_name)}</td><td>${esc(c.section_code)}</td><td>${esc(c.term_name)}</td></tr>`).join('') || '<tr><td colspan="3">No classes assigned yet</td></tr>'}
+          </tbody></table>
+        </div>
+        <div class="card">
+          <div class="saic-card-head">
+            <h3 class="saic-card-title">Class Schedule</h3>
+            <button type="button" class="saic-link-btn" data-portal-act="loadTab" data-tab="routine">Full Routine →</button>
+          </div>
+          <table><thead><tr><th>Day</th><th>Time</th><th>Subject</th><th>Room</th><th>Section</th></tr></thead><tbody>
+            ${(routineRes.items || []).slice(0, 6).map((r) => `<tr><td>${esc(r.weekday)}</td><td>${esc(r.start_time)}–${esc(r.end_time)}</td><td>${esc(r.subject_code)} ${esc(r.subject_name)}</td><td>${esc(r.room_label || '-')}</td><td>${esc(r.section_code || '-')}</td></tr>`).join('') || '<tr><td colspan="5">No published routine entries yet</td></tr>'}
           </tbody></table>
         </div>`;
       return;
@@ -113,57 +250,90 @@ const views = {
 
     const verif = await api('verification/status').catch(() => null);
     const verified = currentUser.accountStatus === 'VERIFIED';
-    const acad = verified ? await api('students/me/academic').catch(() => null) : null;
+    const [acad, attData, noticesRes, routineRes] = verified
+      ? await Promise.all([
+          api('students/me/academic').catch(() => null),
+          api('students/me/attendance').catch(() => ({ records: [] })),
+          api('students/me/notices').catch(() => ({ items: [] })),
+          api('students/me/routine').catch(() => ({ items: [] })),
+        ])
+      : [null, { records: [] }, { items: [] }, { items: [] }];
+
+    const attRecords = attData?.records || [];
+    const attTotal = attRecords.length;
+    const attPresent = attRecords.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length;
+    const attPct = attTotal ? Math.round((attPresent / attTotal) * 100) : 0;
+    const routineItems = routineRes?.items || [];
+    const uniqueSubjects = new Set(routineItems.map((r) => r.subject_code).filter(Boolean));
+    const noticesList = noticesRes?.items || [];
+
+    const studentSubtitle = acad
+      ? `${esc(acad.program_name || 'Student')} · ${esc(acad.department_code || '')}${acad.section_code ? ` · Section ${esc(acad.section_code)}` : ''}`
+      : 'Student · SAIC Institute of Management &amp; Technology';
+
+    const studentKpis = [
+      { tone: 'blue', label: 'Attendance Rate', value: verified ? `${attPct}%` : '—', trend: verified && attTotal ? `${attPresent}/${attTotal}` : '', iconSvg: PORTAL_NAV_ICONS.attendance },
+      { tone: 'emerald', label: 'Enrolled Subjects', value: verified ? (uniqueSubjects.size || routineItems.length) : '—', iconSvg: PORTAL_NAV_ICONS.classes },
+      { tone: 'violet', label: 'Published Notices', value: noticesList.length, iconSvg: PORTAL_NAV_ICONS.notices },
+      { tone: 'amber', label: 'Account Status', value: currentUser.accountStatus, smallVal: true, iconSvg: PORTAL_NAV_ICONS.profile },
+    ];
+    const studentQuickActions = [
+      { tab: 'routine', label: 'Class Routine', tone: 'blue', iconSvg: PORTAL_NAV_ICONS.routine },
+      { tab: 'attendance', label: 'Attendance', tone: 'emerald', iconSvg: PORTAL_NAV_ICONS.attendance },
+      { tab: 'materials', label: 'Materials', tone: 'violet', iconSvg: PORTAL_NAV_ICONS.materials },
+      { tab: 'assignments', label: 'Assignments', tone: 'amber', iconSvg: PORTAL_NAV_ICONS.assignments },
+      { tab: 'results', label: 'Results', tone: 'blue', iconSvg: PORTAL_NAV_ICONS.results },
+      { tab: 'notices', label: 'Notices', tone: 'emerald', iconSvg: PORTAL_NAV_ICONS.notices },
+    ];
 
     content.innerHTML = `
+      ${renderHeroBanner({
+        name: currentUser.fullName,
+        subtitleHtml: studentSubtitle,
+        dateText: todayStr,
+      })}
+      ${renderKpiCards(studentKpis)}
       <section class="portal-overview-section" aria-labelledby="portal-actions-title">
-        <h2 id="portal-actions-title">${currentLang === 'bn' ? 'দ্রুত অ্যাকশন' : 'Quick actions'}</h2>
-      <div class="quick-grid">
-        <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="routine"">
-          <span class="quick-tile-title">Class Routine →</span>
-          <span class="quick-tile-sub">Weekly schedule &amp; rooms</span>
-        </button>
-        <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="attendance"">
-          <span class="quick-tile-title">My Attendance →</span>
-          <span class="quick-tile-sub">Track attendance rate</span>
-        </button>
-        <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="notices"">
-          <span class="quick-tile-title">Notices →</span>
-          <span class="quick-tile-sub">Latest SIMT announcements</span>
-        </button>
-        <button type="button" class="quick-tile" data-portal-act="loadTab" data-tab="messages"">
-          <span class="quick-tile-title">Messages →</span>
-          <span class="quick-tile-sub">Chat with teachers &amp; admin</span>
-        </button>
-      </div>
+        <h2 id="portal-actions-title" class="sr-only">${currentLang === 'bn' ? 'দ্রুত অ্যাকশন' : 'Quick actions'}</h2>
+        <div class="saic-bento-3" style="grid-template-columns: 1.15fr 1fr;">
+          ${renderQuickActionsCard(currentLang === 'bn' ? 'দ্রুত অ্যাকশন' : 'Quick Actions', studentQuickActions)}
+          ${renderOverviewNoticesCard(noticesList)}
+        </div>
       </section>
       <section class="portal-overview-section" aria-labelledby="portal-status-title">
-        <h2 id="portal-status-title">${currentLang === 'bn' ? 'শিক্ষার্থীর সংক্ষিপ্ত বিবরণ' : 'Student overview'}</h2>
-      <div class="grid-3">
-        <div class="card"><p class="stat-lbl">Verification Status</p><p class="stat-val" style="font-size:18px;">${esc(currentUser.accountStatus)}</p></div>
-        <div class="card"><p class="stat-lbl">Student ID</p><p class="stat-val" style="font-size:18px;">${esc(verif?.verifiedStudentIdNumber || verif?.studentIdNumber || '-')}</p></div>
-        <div class="card"><p class="stat-lbl">Department / Section</p><p class="stat-val" style="font-size:18px;">${acad ? `${esc(acad.department_code)} · ${esc(acad.section_code)}` : 'Pending'}</p></div>
-      </div>
-      ${
-        !verified
-          ? `<div class="card" style="border-color:#f59e0b;">
-              <h3>Account Verification Pending</h3>
-              <p>Your College ID is under review by SAIC Administration. Once approved, full routine, attendance, materials, assignments, and results unlock automatically.</p>
-              ${
-                currentUser.accountStatus === 'REJECTED'
-                  ? `<form id="resubmit-form" style="margin-top:14px;display:flex;flex-direction:column;gap:10px;max-width:440px;">
-                      <input name="studentIdNumber" placeholder="Updated Student ID" value="${esc(verif?.studentIdNumber || '')}" />
-                      <input type="file" name="collegeIdImage" accept=".jpg,.jpeg,.png,.webp,.pdf" required />
-                      <button type="submit" class="btn btn-primary btn-sm">Resubmit College ID</button>
-                    </form>`
-                  : ''
-              }
-            </div>`
-          : `<div class="card">
-              <h3>Academic Profile</h3>
-              <p><strong>Program:</strong> ${esc(acad?.program_name)} &nbsp;|&nbsp; <strong>Department:</strong> ${esc(acad?.department_name)} &nbsp;|&nbsp; <strong>Session:</strong> ${esc(acad?.session_code)} &nbsp;|&nbsp; <strong>Batch:</strong> ${esc(acad?.batch_code)} &nbsp;|&nbsp; <strong>Section:</strong> ${esc(acad?.section_code)}</p>
-            </div>`
-      }
+        <h2 id="portal-status-title" class="sr-only">${currentLang === 'bn' ? 'শিক্ষার্থীর সংক্ষিপ্ত বিবরণ' : 'Student overview'}</h2>
+        ${
+          !verified
+            ? `<div class="card" style="border-color:#f59e0b;">
+                <h3>Account Verification Pending</h3>
+                <p>Your College ID (<strong>${esc(verif?.verifiedStudentIdNumber || verif?.studentIdNumber || '-')}</strong>) is under review by SAIC Administration. Once approved, full routine, attendance, materials, assignments, and results unlock automatically.</p>
+                ${
+                  currentUser.accountStatus === 'REJECTED'
+                    ? `<form id="resubmit-form" style="margin-top:14px;display:flex;flex-direction:column;gap:10px;max-width:440px;">
+                        <input name="studentIdNumber" placeholder="Updated Student ID" value="${esc(verif?.studentIdNumber || '')}" />
+                        <input type="file" name="collegeIdImage" accept=".jpg,.jpeg,.png,.webp,.pdf" required />
+                        <button type="submit" class="btn btn-primary btn-sm">Resubmit College ID</button>
+                      </form>`
+                    : ''
+                }
+              </div>`
+            : `<div class="card" style="margin-bottom:18px;">
+                <div class="saic-card-head">
+                  <h3 class="saic-card-title">Academic Profile</h3>
+                  <span class="badge badge-ok">ID: ${esc(verif?.verifiedStudentIdNumber || verif?.studentIdNumber || '-')}</span>
+                </div>
+                <p style="margin:0;"><strong>Program:</strong> ${esc(acad?.program_name)} &nbsp;|&nbsp; <strong>Department:</strong> ${esc(acad?.department_name)} &nbsp;|&nbsp; <strong>Session:</strong> ${esc(acad?.session_code)} &nbsp;|&nbsp; <strong>Batch:</strong> ${esc(acad?.batch_code)} &nbsp;|&nbsp; <strong>Section:</strong> ${esc(acad?.section_code)}</p>
+              </div>
+              <div class="card">
+                <div class="saic-card-head">
+                  <h3 class="saic-card-title">Upcoming Schedule</h3>
+                  <button type="button" class="saic-link-btn" data-portal-act="loadTab" data-tab="routine">Full Routine →</button>
+                </div>
+                <table><thead><tr><th>Day</th><th>Time</th><th>Subject</th><th>Room</th><th>Teacher</th></tr></thead><tbody>
+                  ${routineItems.slice(0, 6).map((r) => `<tr><td>${esc(r.weekday)}</td><td>${esc(r.start_time)}–${esc(r.end_time)}</td><td>${esc(r.subject_code)} ${esc(r.subject_name)}</td><td>${esc(r.room_label || '-')}</td><td>${esc(r.teacher_name || '-')}</td></tr>`).join('') || '<tr><td colspan="5">No published routine entries yet</td></tr>'}
+                </tbody></table>
+              </div>`
+        }
       </section>`;
 
     const rf = document.getElementById('resubmit-form');
@@ -1846,6 +2016,7 @@ function pathForTab(tab) {
 }
 
 async function loadTab(tab, updateUrl = true) {
+  if (tab === 'exams') tab = 'results';
   if (!views[tab]) tab = 'overview';
   content.dataset.view = tab;
   document.querySelectorAll('#portal-nav .nav-item').forEach((item) => {
@@ -1930,7 +2101,7 @@ document.getElementById('logout-btn').addEventListener('click', async () => {
     navEl.innerHTML = tabs
       .map(
         ([id, label], idx) =>
-          `<button class="nav-item ${idx === 0 ? 'active' : ''}" data-tab="${id}">${currentLang === 'bn' && BN_TABS[id] ? BN_TABS[id] : label}</button>`,
+          `<button class="nav-item ${idx === 0 ? 'active' : ''}" data-tab="${id}">${PORTAL_NAV_ICONS[id] || ''}<span>${currentLang === 'bn' && BN_TABS[id] ? BN_TABS[id] : label}</span></button>`,
       )
       .join('');
     navEl.querySelectorAll('.nav-item').forEach((btn) => {

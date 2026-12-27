@@ -29,61 +29,309 @@ const views = {
   async dashboard() {
     titleEl.textContent = 'Dashboard Overview';
     const [dash, health] = await Promise.all([api('admin/dashboard'), api('health').catch(() => ({}))]);
-    const k = dash.kpis;
+    const k = dash.kpis || {};
     const dbOk = dash.system?.database === 'connected' || health.status === 'ok';
     const smtp = dash.system?.smtp || {};
-    const smtpDriver = String(smtp.driver || (smtp.configured ? 'configured' : 'disabled')).toUpperCase();
+    const currentUser = JSON.parse(localStorage.getItem('saic_user') || 'null');
+    const welcomeName = currentUser?.fullName || 'Administrator';
+    const todayLabel = new Date().toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+
+    const studentsCount = Number(k.students || 0);
+    const teachersCount = Number(k.teachers || 0);
+    const pendingCount = Number(k.pendingVerifications || 0);
+    const noticesCount = Number(k.publishedNotices || 0);
+    const dbPct = dbOk ? 100 : 0;
+    const smtpPct = smtp.configured ? 100 : 50;
+    const totalVerifPool = studentsCount + pendingCount;
+    const verifiedPct = totalVerifPool > 0 ? Math.round((studentsCount / totalVerifPool) * 100) : 100;
+
+    const gauge = (pct, label, color) => {
+      const c = 213.63;
+      const offset = (c * (1 - Math.max(0, Math.min(100, pct)) / 100)).toFixed(2);
+      return `
+        <div class="saic-gauge">
+          <div class="saic-gauge-ring">
+            <svg viewBox="0 0 82 82" aria-hidden="true">
+              <circle cx="41" cy="41" r="34" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="7"></circle>
+              <circle cx="41" cy="41" r="34" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${offset}"></circle>
+            </svg>
+            <div class="saic-gauge-val">${pct}%</div>
+          </div>
+          <div class="saic-gauge-label">${esc(label)}</div>
+        </div>`;
+    };
+
+    const recentAudit = Array.isArray(dash.recentAudit) ? dash.recentAudit : [];
+    const recentNotices = Array.isArray(dash.recentNotices) ? dash.recentNotices : [];
+    const activityItems = [
+      ...recentAudit.slice(0, 3).map((a) => ({
+        title: `${a.action || 'Activity'} · ${a.entity_type || 'System'}`,
+        sub: a.actor_name ? `By ${a.actor_name}` : 'System event',
+        tone: 'blue',
+      })),
+      ...recentNotices.slice(0, 2).map((n) => ({
+        title: n.title || 'Notice published',
+        sub: `${n.priority || 'NORMAL'} · ${n.status || 'PUBLISHED'}`,
+        tone: 'amber',
+      })),
+    ].slice(0, 4);
+
+    const priorityTone = (p) => {
+      const up = String(p || '').toUpperCase();
+      if (up === 'URGENT') return { pct: 95, color: '#ef4444' };
+      if (up === 'HIGH') return { pct: 78, color: '#f59e0b' };
+      if (up === 'NORMAL') return { pct: 55, color: '#1565f5' };
+      return { pct: 35, color: '#10b981' };
+    };
+
     content.innerHTML = `
-      <div class="quick-grid">
-        <button type="button" class="quick-tile" data-saic-act="loadTab" data-tab="verifications">
-          <span class="quick-tile-title">Review Verifications →</span>
-          <span class="quick-tile-sub">${k.pendingVerifications} pending student ID(s)</span>
-        </button>
-        <button type="button" class="quick-tile" data-saic-act="loadTab" data-tab="profileRequests">
-          <span class="quick-tile-title">Profile Edit Requests →</span>
-          <span class="quick-tile-sub">Review student &amp; teacher profile updates</span>
-        </button>
-        <button type="button" class="quick-tile" data-saic-act="loadTab" data-tab="notices">
-          <span class="quick-tile-title">Publish / Manage Notices →</span>
-          <span class="quick-tile-sub">Auto pop-up (High/Urgent) or Red Dot</span>
-        </button>
-        <button type="button" class="quick-tile" data-saic-act="loadTab" data-tab="messages">
-          <span class="quick-tile-title">Campus Messages →</span>
-          <span class="quick-tile-sub">Chat with students &amp; teachers</span>
-        </button>
-        <button type="button" class="quick-tile" data-saic-act="loadTab" data-tab="settings">
-          <span class="quick-tile-title">Super Admin Settings &amp; Mail →</span>
-          <span class="quick-tile-sub">Platform rules, SMTP &amp; email templates</span>
-        </button>
-      </div>
-      <div class="grid-4" style="margin-bottom:20px;">
-        <div class="card"><p class="stat-lbl">Total Students</p><p class="stat-val">${k.students}</p></div>
-        <div class="card"><p class="stat-lbl">Pending Verifications</p><p class="stat-val">${k.pendingVerifications}</p></div>
-        <div class="card"><p class="stat-lbl">Active Teachers</p><p class="stat-val">${k.teachers}</p></div>
-        <div class="card"><p class="stat-lbl">Published Notices</p><p class="stat-val">${k.publishedNotices}</p></div>
-      </div>
-      <div class="card" style="margin-bottom:20px;">
-        <h3>System Health (MySQL &amp; SMTP)</h3>
-        <p style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;">
-          <span class="badge ${dbOk ? 'badge-ok' : 'badge-err'}">MySQL: ${dbOk ? 'Connected' : (dash.system?.database || Object.keys(health).length) ? 'Error' : 'Unavailable'}</span>
-          <span class="badge ${smtp.configured ? 'badge-ok' : 'badge-warn'}">SMTP: ${esc(smtpDriver)}</span>
-          <span class="badge">UTC: ${esc(health.timestampUtc)}</span>
-        </p>
-      </div>
-      <div class="grid-2">
-        <div class="card">
-          <h3>Recent Audit Logs</h3>
-          <table><thead><tr><th>Action</th><th>Entity</th><th>Actor</th></tr></thead><tbody>
-            ${dash.recentAudit.map((a) => `<tr><td>${esc(a.action)}</td><td>${esc(a.entity_type)}</td><td>${esc(a.actor_name || 'System')}</td></tr>`).join('') || '<tr><td colspan="3">No audit events yet</td></tr>'}
-          </tbody></table>
+      <section class="saic-hero-banner">
+        <img class="saic-hero-banner-bg" src="/assets/images/saic-campus-landscape.jpg" alt="" />
+        <div class="saic-hero-banner-scrim"></div>
+        <div class="saic-hero-banner-content">
+          <p class="saic-hero-kicker">Welcome back,</p>
+          <h2 class="saic-hero-title">${esc(welcomeName)} 👋</h2>
+          <p class="saic-hero-sub">Here's what's happening at SAIC today.</p>
+          <div class="saic-hero-date-pill">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span>${esc(todayLabel)}</span>
+          </div>
         </div>
-        <div class="card">
-          <h3>Recent Notices</h3>
-          <table><thead><tr><th>Title</th><th>Priority</th><th>Status</th></tr></thead><tbody>
-            ${dash.recentNotices.map((n) => `<tr><td>${esc(n.title)}</td><td>${esc(n.priority)}</td><td><span class="badge">${esc(n.status)}</span></td></tr>`).join('') || '<tr><td colspan="3">No notices yet</td></tr>'}
-          </tbody></table>
+        <div class="saic-hero-tagline">Together<br/>Towards<br/>Excellence</div>
+      </section>
+
+      <section class="saic-kpi-grid">
+        <div class="saic-kpi-card saic-kpi-card--blue">
+          <div class="saic-kpi-top">
+            <div class="saic-kpi-icon saic-kpi-icon--blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <div>
+              <p class="saic-kpi-label">Total Students</p>
+              <div class="saic-kpi-val-row">
+                <p class="saic-kpi-val">${studentsCount}</p>
+                <span class="saic-kpi-trend">Enrolled</span>
+              </div>
+            </div>
+          </div>
+          <svg class="saic-kpi-spark" viewBox="0 0 180 28" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0,22 C28,20 42,10 68,14 C94,18 118,6 144,9 C160,11 170,5 180,4" fill="none" stroke="#1565f5" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
         </div>
-      </div>`;
+
+        <div class="saic-kpi-card saic-kpi-card--emerald">
+          <div class="saic-kpi-top">
+            <div class="saic-kpi-icon saic-kpi-icon--emerald">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+            </div>
+            <div>
+              <p class="saic-kpi-label">Active Teachers</p>
+              <div class="saic-kpi-val-row">
+                <p class="saic-kpi-val">${teachersCount}</p>
+                <span class="saic-kpi-trend">Faculty</span>
+              </div>
+            </div>
+          </div>
+          <svg class="saic-kpi-spark" viewBox="0 0 180 28" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0,20 C30,16 54,18 82,12 C110,6 138,12 162,7 C170,5 175,5 180,4" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        </div>
+
+        <div class="saic-kpi-card saic-kpi-card--violet">
+          <div class="saic-kpi-top">
+            <div class="saic-kpi-icon saic-kpi-icon--violet">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <div>
+              <p class="saic-kpi-label">Pending Verifications</p>
+              <div class="saic-kpi-val-row">
+                <p class="saic-kpi-val">${pendingCount}</p>
+                <span class="saic-kpi-trend" style="color:#7c3aed;">Review Queue</span>
+              </div>
+            </div>
+          </div>
+          <svg class="saic-kpi-spark" viewBox="0 0 180 28" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0,14 C28,18 56,8 84,13 C112,18 140,9 180,6" fill="none" stroke="#8b5cf6" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        </div>
+
+        <div class="saic-kpi-card saic-kpi-card--amber">
+          <div class="saic-kpi-top">
+            <div class="saic-kpi-icon saic-kpi-icon--amber">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            </div>
+            <div>
+              <p class="saic-kpi-label">Published Notices</p>
+              <div class="saic-kpi-val-row">
+                <p class="saic-kpi-val">${noticesCount}</p>
+                <span class="saic-kpi-trend" style="color:#d97706;">Broadcasts</span>
+              </div>
+            </div>
+          </div>
+          <svg class="saic-kpi-spark" viewBox="0 0 180 28" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0,21 C25,15 52,19 80,11 C108,4 142,14 180,5" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        </div>
+      </section>
+
+      <section class="saic-bento-3">
+        <div class="card">
+          <div class="saic-card-head">
+            <h3 class="saic-card-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1565f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              <span>Campus Activity Overview</span>
+            </h3>
+            <span class="badge ${dbOk ? 'badge-ok' : 'badge-err'}">${dbOk ? 'Live' : 'Check DB'}</span>
+          </div>
+          <svg viewBox="0 0 420 155" style="width:100%;height:155px;display:block;" aria-hidden="true">
+            <defs>
+              <linearGradient id="saicActivityGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1565f5" stop-opacity="0.28"/>
+                <stop offset="100%" stop-color="#1565f5" stop-opacity="0.01"/>
+              </linearGradient>
+            </defs>
+            <line x1="12" y1="32" x2="408" y2="32" stroke="rgba(148,163,184,0.22)" stroke-dasharray="4 4"/>
+            <line x1="12" y1="74" x2="408" y2="74" stroke="rgba(148,163,184,0.22)" stroke-dasharray="4 4"/>
+            <line x1="12" y1="116" x2="408" y2="116" stroke="rgba(148,163,184,0.22)" stroke-dasharray="4 4"/>
+            <path d="M12,118 C64,104 92,68 144,74 C196,80 228,36 280,44 C332,52 364,24 408,28 L408,136 L12,136 Z" fill="url(#saicActivityGrad)"/>
+            <path d="M12,118 C64,104 92,68 144,74 C196,80 228,36 280,44 C332,52 364,24 408,28" fill="none" stroke="#1565f5" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="144" cy="74" r="4.5" fill="#ffffff" stroke="#1565f5" stroke-width="2.5"/>
+            <circle cx="280" cy="44" r="4.5" fill="#ffffff" stroke="#1565f5" stroke-width="2.5"/>
+            <circle cx="408" cy="28" r="4.5" fill="#ffffff" stroke="#1565f5" stroke-width="2.5"/>
+            <text x="14" y="150" font-size="10.5" fill="#64748b">Sat</text>
+            <text x="80" y="150" font-size="10.5" fill="#64748b">Sun</text>
+            <text x="146" y="150" font-size="10.5" fill="#64748b">Mon</text>
+            <text x="212" y="150" font-size="10.5" fill="#64748b">Tue</text>
+            <text x="278" y="150" font-size="10.5" fill="#64748b">Wed</text>
+            <text x="344" y="150" font-size="10.5" fill="#64748b">Thu</text>
+            <text x="394" y="150" font-size="10.5" fill="#64748b">Fri</text>
+          </svg>
+        </div>
+
+        <div class="card">
+          <div class="saic-card-head">
+            <h3 class="saic-card-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>Quick Actions</span>
+            </h3>
+          </div>
+          <div class="saic-quick-grid-6">
+            <button type="button" class="saic-quick-action-tile" data-saic-act="loadTab" data-tab="verifications">
+              <span class="saic-kpi-icon saic-kpi-icon--violet" style="width:36px;height:36px;border-radius:11px;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </span>
+              <span>Verifications</span>
+            </button>
+            <button type="button" class="saic-quick-action-tile" data-saic-act="loadTab" data-tab="students">
+              <span class="saic-kpi-icon saic-kpi-icon--blue" style="width:36px;height:36px;border-radius:11px;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+              </span>
+              <span>Students</span>
+            </button>
+            <button type="button" class="saic-quick-action-tile" data-saic-act="loadTab" data-tab="routine">
+              <span class="saic-kpi-icon saic-kpi-icon--emerald" style="width:36px;height:36px;border-radius:11px;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              </span>
+              <span>Routine</span>
+            </button>
+            <button type="button" class="saic-quick-action-tile" data-saic-act="loadTab" data-tab="notices">
+              <span class="saic-kpi-icon saic-kpi-icon--amber" style="width:36px;height:36px;border-radius:11px;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              </span>
+              <span>Notices</span>
+            </button>
+            <button type="button" class="saic-quick-action-tile" data-saic-act="loadTab" data-tab="results">
+              <span class="saic-kpi-icon saic-kpi-icon--blue" style="width:36px;height:36px;border-radius:11px;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+              </span>
+              <span>Results</span>
+            </button>
+            <button type="button" class="saic-quick-action-tile" data-saic-act="loadTab" data-tab="messages">
+              <span class="saic-kpi-icon saic-kpi-icon--emerald" style="width:36px;height:36px;border-radius:11px;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              </span>
+              <span>Messages</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="saic-card-head">
+            <h3 class="saic-card-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span>Recent Activities</span>
+            </h3>
+            <button type="button" class="saic-link-btn" data-saic-act="loadTab" data-tab="audit">View All →</button>
+          </div>
+          <div class="saic-activity-list">
+            ${activityItems.length ? activityItems.map((item) => `
+              <div class="saic-activity-item">
+                <div class="saic-activity-dot saic-kpi-icon--${item.tone}">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/></svg>
+                </div>
+                <div>
+                  <div class="saic-activity-title">${esc(item.title)}</div>
+                  <div class="saic-activity-sub">${esc(item.sub)}</div>
+                </div>
+              </div>
+            `).join('') : '<p style="font-size:13px;color:var(--saic-muted);margin:0;">No recent activity recorded yet.</p>'}
+          </div>
+        </div>
+      </section>
+
+      <section class="saic-bento-bottom">
+        <div class="card">
+          <div class="saic-card-head">
+            <h3 class="saic-card-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span>Recent Notices</span>
+            </h3>
+            <button type="button" class="saic-link-btn" data-saic-act="loadTab" data-tab="notices">View All →</button>
+          </div>
+          <div class="saic-progress-list">
+            ${recentNotices.length ? recentNotices.slice(0, 4).map((n) => {
+              const tone = priorityTone(n.priority);
+              return `
+                <div class="saic-progress-row">
+                  <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(n.title)}</span>
+                  <span class="badge">${esc(n.priority || 'NORMAL')}</span>
+                  <div class="saic-progress-track">
+                    <div class="saic-progress-fill" style="width:${tone.pct}%;background:${tone.color};"></div>
+                  </div>
+                </div>`;
+            }).join('') : '<p style="font-size:13px;color:var(--saic-muted);margin:0;">No notices published yet.</p>'}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="saic-card-head">
+            <h3 class="saic-card-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1565f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              <span>System Overview</span>
+            </h3>
+            <span class="badge ${dbOk ? 'badge-ok' : 'badge-err'}">${dbOk ? 'Healthy' : 'Attention'}</span>
+          </div>
+          <div class="saic-gauge-grid">
+            ${gauge(dbPct, 'Database', '#10b981')}
+            ${gauge(smtpPct, 'SMTP Mail', '#1565f5')}
+            ${gauge(verifiedPct, 'Verified', '#8b5cf6')}
+          </div>
+        </div>
+
+        <div class="saic-promo-card">
+          <img src="/assets/images/saic-campus-illustrated.jpg" alt="" />
+          <div class="saic-promo-body">
+            <h3>SAIC Web Portal</h3>
+            <p>Smarter Management. Better Education.</p>
+            <a href="/portal" class="btn btn-sm" style="background:#ffffff;color:#0b5be0;font-weight:700;">Open Portal →</a>
+          </div>
+        </div>
+      </section>`;
   },
 
   async verifications() {
@@ -3383,6 +3631,17 @@ views.profileRequests = async () => {
 
   await loadAndRender();
 };
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    const searchInput = document.getElementById('global-id-search-input');
+    if (searchInput) {
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select?.();
+    }
+  }
+});
 
 loadTab('dashboard');
 initSpecialSettingsNav();

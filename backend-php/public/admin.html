@@ -9,39 +9,120 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/assets/styles.css?v=9" />
+  <link rel="stylesheet" href="/assets/styles.css?v=10" />
 </head>
 <body>
   <div class="admin-layout">
     <aside class="sidebar" id="sidebar">
       <div class="brand-title">
-        <img src="/assets/images/web-logo.svg" alt="SAIC CAMPUS" class="brand-logo-sm" />
-        <span>SAIC Admin<span class="sidebar-sub">SIMT · Mirpur-14</span></span>
+        <div class="sidebar-brand-badge">
+          <img src="/assets/images/saic-logo.png" alt="SAIC CAMPUS" />
+        </div>
+        <span>SAIC Institute of<span class="sidebar-sub">Management &amp; Technology</span></span>
       </div>
-      <button class="nav-item active" data-tab="dashboard">Dashboard</button>
-      <button class="nav-item" data-tab="verifications">Verifications</button>
-      <button class="nav-item" data-tab="profileRequests">Profile Requests</button>
-      <button class="nav-item" data-tab="students">Students</button>
-      <button class="nav-item" data-tab="teachers">Teachers</button>
-      <button class="nav-item" data-tab="classes">Classes &amp; Guide Teachers</button>
-      <button class="nav-item" data-tab="academics">Academics</button>
-      <button class="nav-item" data-tab="routine">Routine</button>
-      <button class="nav-item" data-tab="notices">Notices</button>
-      <button class="nav-item" data-tab="messages">Messages</button>
-      <button class="nav-item" data-tab="attendance">Attendance</button>
-      <button class="nav-item" data-tab="assignments">Assignments &amp; Materials</button>
-      <button class="nav-item" data-tab="results">Exams &amp; Results</button>
-      <button class="nav-item" data-tab="fees">Fees &amp; Invoices</button>
-      <button class="nav-item" data-tab="library">Library</button>
-      <button class="nav-item" data-tab="transport">Transport</button>
-      <button class="nav-item" data-tab="requests">Leave &amp; Corrections</button>
-      <button class="nav-item" data-tab="pushQueue">Push Queue</button>
-      <button class="nav-item" data-tab="database" id="nav-database">Database &amp; SQL</button>
-      <button class="nav-item" data-tab="audit">Audit Logs</button>
-      <button class="nav-item" data-tab="specialSettings" id="nav-special-settings">Special Settings</button>
-      <button class="nav-item" data-tab="settings">SMTP &amp; Settings</button>
-      <button class="nav-item" data-tab="profile">My Profile</button>
-      <div style="margin-top:auto;padding-top:16px;border-top:1px solid rgba(255,255,255,0.1);display:flex;flex-direction:column;gap:8px;">
+      <button class="nav-item active" data-tab="dashboard">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Dashboard</span>
+      </button>
+      <div class="nav-group-label">Academic &amp; Campus</div>
+      <button class="nav-item" data-tab="verifications">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>Verifications</span>
+      </button>
+      <button class="nav-item" data-tab="profileRequests">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>
+        <span>Profile Requests</span>
+      </button>
+      <button class="nav-item" data-tab="students">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Students</span>
+      </button>
+      <button class="nav-item" data-tab="teachers">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        <span>Teachers</span>
+      </button>
+      <button class="nav-item" data-tab="classes">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>Classes &amp; Guide Teachers</span>
+      </button>
+      <button class="nav-item" data-tab="academics">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>Academics</span>
+      </button>
+      <button class="nav-item" data-tab="routine">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span>Routine</span>
+      </button>
+      <button class="nav-item" data-tab="notices">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span>Notices</span>
+      </button>
+      <button class="nav-item" data-tab="messages">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Messages</span>
+      </button>
+      <button class="nav-item" data-tab="attendance">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>Attendance</span>
+      </button>
+      <button class="nav-item" data-tab="assignments">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>Assignments &amp; Materials</span>
+      </button>
+      <button class="nav-item" data-tab="results">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span>Exams &amp; Results</span>
+      </button>
+      <button class="nav-item" data-tab="fees">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+        <span>Fees &amp; Invoices</span>
+      </button>
+      <button class="nav-item" data-tab="library">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        <span>Library</span>
+      </button>
+      <button class="nav-item" data-tab="transport">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+        <span>Transport</span>
+      </button>
+      <button class="nav-item" data-tab="requests">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        <span>Leave &amp; Corrections</span>
+      </button>
+      <div class="nav-group-label">System</div>
+      <button class="nav-item" data-tab="pushQueue">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <span>Push Queue</span>
+      </button>
+      <button class="nav-item" data-tab="database" id="nav-database">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        <span>Database &amp; SQL</span>
+      </button>
+      <button class="nav-item" data-tab="audit">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span>Audit Logs</span>
+      </button>
+      <button class="nav-item" data-tab="specialSettings" id="nav-special-settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        <span>Special Settings</span>
+      </button>
+      <button class="nav-item" data-tab="settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>SMTP &amp; Settings</span>
+      </button>
+      <button class="nav-item" data-tab="profile">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>My Profile</span>
+      </button>
+      <div class="sidebar-campus-card">
+        <img src="/assets/images/saic-campus-illustrated.jpg" alt="" />
+        <div class="sidebar-campus-card-body">
+          <div class="sidebar-campus-card-title">SAIC Portal</div>
+          <div class="sidebar-campus-card-meta">v2.0 · Admin</div>
+          <div class="sidebar-campus-status"><span class="sidebar-campus-dot"></span> All Systems Online</div>
+        </div>
+      </div>
+      <div style="padding-top:12px;border-top:1px solid rgba(255,255,255,0.1);display:flex;flex-direction:column;gap:8px;">
         <a href="/security" style="font-size:12.5px;color:#cbd5e1;padding:4px 10px;">Security &amp; Sessions</a>
         <a href="/" style="font-size:12px;color:#94a3b8;padding:4px 10px;">← Public Landing Page</a>
         <button class="btn btn-sm btn-danger" id="logout-btn">Sign Out</button>
@@ -55,7 +136,7 @@
           <div class="workspace-heading"><p class="workspace-kicker" id="workspace-kicker">Administration</p><h1 id="page-title" tabindex="-1">Dashboard Overview</h1></div>
         </div>
         <form id="global-id-search-form" class="search-bar" style="flex:1;max-width:390px;">
-          <input id="global-id-search-input" aria-label="Search by unique ID, roll or name" type="search" placeholder="Search by Unique ID, Roll, or Name..." />
+          <input id="global-id-search-input" aria-label="Search by unique ID, roll or name" type="search" placeholder="Search anything... (Ctrl + K)" />
           <button type="submit" class="btn btn-primary btn-sm">Search</button>
         </form>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -69,6 +150,6 @@
   </div>
 
   <script src="/assets/saic-core.js?v=4"></script>
-  <script src="/assets/admin.js?v=13"></script>
+  <script src="/assets/admin.js?v=14"></script>
 </body>
 </html>
