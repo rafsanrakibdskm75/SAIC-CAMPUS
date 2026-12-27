@@ -1,5 +1,4 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +11,7 @@ import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../../core/widgets/role_shell_scaffold.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
+import '../../../core/widgets/saic_glass_widgets.dart';
 import '../../../core/widgets/saic_lazy_list.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
@@ -29,8 +29,30 @@ class NoticesScreen extends StatefulWidget {
 }
 
 class _NoticesScreenState extends State<NoticesScreen> {
+  static const _academicAudiences = <String>{
+    'DEPARTMENT',
+    'PROGRAM',
+    'BATCH',
+    'SECTION',
+    'ACADEMIC',
+    'FACULTY',
+  };
+
+  static const _academicKeywords = <String>[
+    'exam',
+    'routine',
+    'class',
+    'assignment',
+    'result',
+    'semester',
+    'lab',
+    'syllabus',
+    'schedule',
+  ];
+
   late final AsyncDataCubit<CachedResourceResult<List<NoticeDto>>> _cubit;
   String? _loadedUserId;
+  int _selectedFilterIndex = 0;
 
   @override
   void initState() {
@@ -70,6 +92,25 @@ class _NoticesScreenState extends State<NoticesScreen> {
     super.dispose();
   }
 
+  bool _isAcademicNotice(NoticeDto notice) {
+    if (_academicAudiences.contains(notice.audienceType.toUpperCase())) {
+      return true;
+    }
+    final text = '${notice.title} ${notice.body}'.toLowerCase();
+    return _academicKeywords.any(text.contains);
+  }
+
+  List<NoticeDto> _filterNotices(List<NoticeDto> notices) {
+    switch (_selectedFilterIndex) {
+      case 1:
+        return notices.where(_isAcademicNotice).toList();
+      case 2:
+        return notices.where((n) => !_isAcademicNotice(n)).toList();
+      default:
+        return notices;
+    }
+  }
+
   SaicTone _priorityTone(String priority) {
     switch (priority.toUpperCase()) {
       case 'URGENT':
@@ -80,6 +121,19 @@ class _NoticesScreenState extends State<NoticesScreen> {
         return SaicTone.neutral;
       default:
         return SaicTone.info;
+    }
+  }
+
+  Widget _buildPastelTile(NoticeDto notice) {
+    switch (notice.priority.toUpperCase()) {
+      case 'URGENT':
+        return SaicPastelIconTile.amber(icon: Icons.priority_high_rounded);
+      case 'HIGH':
+        return SaicPastelIconTile.amber(icon: Icons.campaign_outlined);
+      case 'LOW':
+        return SaicPastelIconTile.violet(icon: Icons.campaign_outlined);
+      default:
+        return SaicPastelIconTile.blue(icon: Icons.campaign_outlined);
     }
   }
 
@@ -166,181 +220,266 @@ class _NoticesScreenState extends State<NoticesScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final user = context.select((AuthBloc bloc) => bloc.state.user);
-    final unreadCount = context.select(
-      (NotificationsBloc bloc) => bloc.state.unreadCount,
-    );
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final bottomDockClearance =
         RoleShellScope.maybeOf(context)?.bottomDockClearance ?? 0;
     final listPadding = EdgeInsets.fromLTRB(
       SaicSpacing.md,
+      SaicSpacing.xs,
       SaicSpacing.md,
-      SaicSpacing.md,
-      SaicSpacing.md + bottomDockClearance,
+      SaicSpacing.lg + bottomDockClearance,
     );
 
     return Scaffold(
-      appBar: SaicPortalAppBar(
-        title: l10n.noticesTitle,
-        fullName: user?.fullName,
-        avatarUrl: user?.avatarUrl,
-        unreadNotificationsCount: unreadCount,
-        onNotificationsPressed: () => context.push(
-          widget.isTeacher ? '/teacher/notifications' : '/student/notifications',
-        ),
-        onProfilePressed: widget.isTeacher
-            ? () => context.go('/teacher/profile')
-            : () => RoleShellScope.maybeOf(context)?.openProfileDrawer?.call(),
+      appBar: SaicPageAppBar(
+        title: Text(l10n.noticesTabLabel),
       ),
       body: SaicLayeredBody(
         child: SafeArea(
           bottom: false,
-          child: RefreshIndicator(
-            onRefresh: () async {
-              context.read<NotificationsBloc>().add(
-                const NotificationsUnreadRequested(),
-              );
-              await _cubit.refresh();
-            },
-            child: BlocBuilder<
-              AsyncDataCubit<CachedResourceResult<List<NoticeDto>>>,
-              AsyncDataState<CachedResourceResult<List<NoticeDto>>>
-            >(
-              bloc: _cubit,
-              builder: (context, state) => switch (state) {
-                AsyncSuccess<CachedResourceResult<List<NoticeDto>>>(
-                  data: final result,
-                ) =>
-                  SaicLazyListView<NoticeDto>(
-                    items: result.data,
-                    padding: listPadding,
-                    itemSpacing: SaicSpacing.xs,
-                    headerWidgets: [
-                      if (result.isFromCache)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: SaicSpacing.xs,
-                          ),
-                          child: SaicSurfaceCard(
-                            child: Row(
-                              children: [
-                                const Icon(Icons.cloud_off_outlined, size: 16),
-                                const SizedBox(width: SaicSpacing.xs),
-                                Expanded(
-                                  child: Text(
-                                    l10n.offlineCachedBanner,
-                                    style: Theme.of(context).textTheme.bodySmall,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  SaicSpacing.md,
+                  SaicSpacing.sm,
+                  SaicSpacing.md,
+                  SaicSpacing.xs,
+                ),
+                child: SaicPillFilterBar(
+                  labels: const ['All', 'Academic', 'General'],
+                  selectedIndex: _selectedFilterIndex,
+                  onSelected: (index) {
+                    setState(() => _selectedFilterIndex = index);
+                  },
+                ),
+              ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () async {
+                    context.read<NotificationsBloc>().add(
+                      const NotificationsUnreadRequested(),
+                    );
+                    await _cubit.refresh();
+                  },
+                  child: BlocBuilder<
+                    AsyncDataCubit<CachedResourceResult<List<NoticeDto>>>,
+                    AsyncDataState<CachedResourceResult<List<NoticeDto>>>
+                  >(
+                    bloc: _cubit,
+                    builder: (context, state) => switch (state) {
+                      AsyncSuccess<CachedResourceResult<List<NoticeDto>>>(
+                        data: final result,
+                      ) =>
+                        SaicLazyListView<NoticeDto>(
+                          items: _filterNotices(result.data),
+                          padding: listPadding,
+                          itemSpacing: SaicSpacing.sm,
+                          headerWidgets: [
+                            if (result.isFromCache)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: SaicSpacing.xs,
+                                ),
+                                child: SaicSurfaceCard(
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.cloud_off_outlined,
+                                        size: 16,
+                                        color: scheme.primary,
+                                      ),
+                                      const SizedBox(width: SaicSpacing.xs),
+                                      Expanded(
+                                        child: Text(
+                                          l10n.offlineCachedBanner,
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                    emptyWidget: SaicEmptyState(
-                      icon: Icons.notifications_none_outlined,
-                      title: l10n.noticesEmptyTitle,
-                      description: l10n.noticesEmptyBody,
-                    ),
-                    itemBuilder: (context, notice, index) {
-                      final parsedDate = notice.publishedAtUtc != null
-                          ? DateTime.tryParse(notice.publishedAtUtc!)
-                          : null;
-                      final published = parsedDate != null
-                          ? DateFormat(
-                              'd MMM yyyy',
-                              Localizations.localeOf(context).languageCode,
-                            ).format(
-                              parsedDate.toUtc().add(const Duration(hours: 6)),
-                            )
-                          : '';
-                      return SaicStaggeredEntrance(
-                        index: index,
-                        child: SaicSurfaceCard(
-                          onTap: () => _openDetail(context, notice, l10n),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SaicIconBadge(
-                                icon: Icons.campaign_outlined,
-                                tone: _priorityTone(notice.priority),
                               ),
-                              const SizedBox(width: SaicSpacing.sm),
-                              Expanded(
-                                child: Column(
+                          ],
+                          emptyWidget: SaicEmptyState(
+                            icon: Icons.notifications_none_outlined,
+                            title: l10n.noticesEmptyTitle,
+                            description: l10n.noticesEmptyBody,
+                          ),
+                          itemBuilder: (context, notice, index) {
+                            final parsedDate = notice.publishedAtUtc != null
+                                ? DateTime.tryParse(notice.publishedAtUtc!)
+                                : null;
+                            final published = parsedDate != null
+                                ? DateFormat(
+                                    'd MMM yyyy',
+                                    Localizations.localeOf(
+                                      context,
+                                    ).languageCode,
+                                  ).format(
+                                    parsedDate.toUtc().add(
+                                      const Duration(hours: 6),
+                                    ),
+                                  )
+                                : '';
+                            final hasAttachment =
+                                notice.attachmentFilename != null &&
+                                notice.attachmentFilename!.isNotEmpty;
+
+                            return SaicStaggeredEntrance(
+                              index: index,
+                              child: SaicSurfaceCard(
+                                onTap: () => _openDetail(context, notice, l10n),
+                                child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Wrap(
-                                      spacing: SaicSpacing.xs,
-                                      runSpacing: SaicSpacing.xxs,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        SaicStatusChip(
-                                          label: notice.priority,
-                                          tone: _priorityTone(notice.priority),
-                                        ),
-                                        SaicStatusChip(
-                                          label: notice.audienceType,
-                                        ),
-                                        if (published.isNotEmpty)
+                                    _buildPastelTile(notice),
+                                    const SizedBox(width: SaicSpacing.md),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              SaicStatusChip(
+                                                label: notice.priority,
+                                                tone: _priorityTone(
+                                                  notice.priority,
+                                                ),
+                                              ),
+                                              const SizedBox(
+                                                width: SaicSpacing.xs,
+                                              ),
+                                              if (published.isNotEmpty)
+                                                Expanded(
+                                                  child: Text(
+                                                    published,
+                                                    textAlign: TextAlign.end,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .labelSmall
+                                                        ?.copyWith(
+                                                          color: scheme
+                                                              .onSurfaceVariant,
+                                                        ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                          const SizedBox(
+                                            height: SaicSpacing.xs,
+                                          ),
                                           Text(
-                                            published,
+                                            notice.title,
                                             style: Theme.of(context)
                                                 .textTheme
-                                                .labelSmall,
+                                                .titleSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
                                           ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: SaicSpacing.xs),
-                                    Text(
-                                      notice.title,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            notice.body,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
+                                                ),
                                           ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      notice.body,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
+                                          if (hasAttachment) ...[
+                                            const SizedBox(
+                                              height: SaicSpacing.xs,
+                                            ),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 4,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: isDark
+                                                    ? SaicPalette.skyPrimary
+                                                          .withValues(
+                                                            alpha: 0.18,
+                                                          )
+                                                    : SaicPalette.skySoft,
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                      SaicRadius.pill,
+                                                    ),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  const Icon(
+                                                    Icons.attach_file_rounded,
+                                                    size: 14,
+                                                    color:
+                                                        SaicPalette.skyPrimary,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Flexible(
+                                                    child: Text(
+                                                      notice
+                                                          .attachmentFilename!,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .labelSmall
+                                                          ?.copyWith(
+                                                            color: SaicPalette
+                                                                .skyPrimary,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
-                      );
+                      AsyncFailure<CachedResourceResult<List<NoticeDto>>>(
+                        :final message,
+                      ) =>
+                        ListView(
+                          padding: listPadding,
+                          children: [
+                            SaicErrorState(
+                              message: message,
+                              retryLabel: l10n.retryButton,
+                              onRetry: _cubit.load,
+                            ),
+                          ],
+                        ),
+                      _ => const SaicSkeletonLoader(),
                     },
                   ),
-                AsyncFailure<CachedResourceResult<List<NoticeDto>>>(
-                  :final message,
-                ) =>
-                  ListView(
-                    padding: listPadding,
-                    children: [
-                      SaicErrorState(
-                        message: message,
-                        retryLabel: l10n.retryButton,
-                        onRetry: _cubit.load,
-                      ),
-                    ],
-                  ),
-                _ => const SaicSkeletonLoader(),
-              },
-            ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

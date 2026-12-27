@@ -21,6 +21,20 @@ class RoleDestination {
   final String label;
 }
 
+class RoleCenterAction {
+  const RoleCenterAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.isActive = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool isActive;
+}
+
 /// Shared shell context exposing the global profile drawer trigger and
 /// bottom floating dock clearance to nested student/teacher screens.
 class RoleShellScope extends InheritedWidget {
@@ -53,12 +67,14 @@ class RoleShellScaffold extends StatefulWidget {
     required this.destinations,
     this.glassNavigation = false,
     this.profileDrawer,
+    this.centerAction,
   });
 
   final StatefulNavigationShell navigationShell;
   final List<RoleDestination> destinations;
   final bool glassNavigation;
   final Widget? profileDrawer;
+  final RoleCenterAction? centerAction;
 
   @override
   State<RoleShellScaffold> createState() => _RoleShellScaffoldState();
@@ -210,8 +226,13 @@ class _RoleShellScaffoldState extends State<RoleShellScaffold> {
         }
 
         final bottomSafeInset = MediaQuery.viewPaddingOf(context).bottom;
+        final extraFabClearance =
+            widget.centerAction != null && widget.destinations.length == 4
+            ? 14.0
+            : 0.0;
         final dockClearance =
             SaicLayout.navigationDockHeight +
+            extraFabClearance +
             (bottomSafeInset > SaicLayout.navigationDockGap
                 ? bottomSafeInset
                 : SaicLayout.navigationDockGap);
@@ -245,38 +266,48 @@ class _RoleShellScaffoldState extends State<RoleShellScaffold> {
               child: Align(
                 alignment: Alignment.bottomCenter,
                 heightFactor: 1.0,
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  height: SaicLayout.navigationDockHeight,
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? SaicSurfaceColors.darkElevated
-                        : SaicSurfaceColors.lightContent,
-                    borderRadius: BorderRadius.circular(36),
-                    border: Border.all(
-                      color: scheme.outlineVariant.withValues(
-                        alpha: isDark ? 0.85 : 0.9,
-                      ),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: isDark ? .34 : .12,
+                child: widget.centerAction != null &&
+                        widget.destinations.length == 4
+                    ? _CenteredFabPillDock(
+                        selectedIndex: widget.navigationShell.currentIndex,
+                        destinations: widget.destinations,
+                        onDestinationSelected: _onSelect,
+                        centerAction: widget.centerAction!,
+                      )
+                    : Container(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        height: SaicLayout.navigationDockHeight,
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? SaicSurfaceColors.darkElevated
+                              : SaicSurfaceColors.lightContent,
+                          borderRadius: BorderRadius.circular(36),
+                          border: Border.all(
+                            color: scheme.outlineVariant.withValues(
+                              alpha: isDark ? 0.85 : 0.9,
+                            ),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: isDark
+                                  ? Colors.black.withValues(alpha: .34)
+                                  : SaicPalette.skyPrimary.withValues(
+                                      alpha: .12,
+                                    ),
+                              blurRadius: 20,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
                         ),
-                        blurRadius: 20,
-                        offset: const Offset(0, 8),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(36),
+                          child: SaicFloatingLiquidNavBar(
+                            selectedIndex: widget.navigationShell.currentIndex,
+                            destinations: widget.destinations,
+                            onDestinationSelected: _onSelect,
+                          ),
+                        ),
                       ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(36),
-                    child: SaicFloatingLiquidNavBar(
-                      selectedIndex: widget.navigationShell.currentIndex,
-                      destinations: widget.destinations,
-                      onDestinationSelected: _onSelect,
-                    ),
-                  ),
-                ),
               ),
             ),
           ),
@@ -640,6 +671,237 @@ class _AnimatedNavIcon extends StatelessWidget {
       builder: (context, scale, child) =>
           Transform.scale(scale: scale, child: child),
       child: Icon(icon),
+    );
+  }
+}
+
+/// Floating white pill dock with 2 left tabs, elevated Cobalt-Blue center FAB,
+/// and 2 right tabs matching the SAIC Student Portal reference.
+class _CenteredFabPillDock extends StatelessWidget {
+  const _CenteredFabPillDock({
+    required this.selectedIndex,
+    required this.destinations,
+    required this.onDestinationSelected,
+    required this.centerAction,
+  });
+
+  final int selectedIndex;
+  final List<RoleDestination> destinations;
+  final ValueChanged<int> onDestinationSelected;
+  final RoleCenterAction centerAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 520),
+      child: SizedBox(
+        height: SaicLayout.navigationDockHeight + 14,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.bottomCenter,
+          children: [
+            Container(
+              height: SaicLayout.navigationDockHeight,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? SaicSurfaceColors.darkElevated
+                    : Colors.white.withValues(alpha: 0.96),
+                borderRadius: BorderRadius.circular(36),
+                border: Border.all(
+                  color: isDark
+                      ? scheme.outlineVariant.withValues(alpha: 0.85)
+                      : Colors.white,
+                  width: 1.2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: isDark
+                        ? Colors.black.withValues(alpha: 0.36)
+                        : SaicPalette.skyPrimary.withValues(alpha: 0.14),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _PillDockTabItem(
+                      destination: destinations[0],
+                      selected: selectedIndex == 0,
+                      onTap: () => onDestinationSelected(0),
+                    ),
+                  ),
+                  Expanded(
+                    child: _PillDockTabItem(
+                      destination: destinations[1],
+                      selected: selectedIndex == 1,
+                      onTap: () => onDestinationSelected(1),
+                    ),
+                  ),
+                  const SizedBox(width: 66),
+                  Expanded(
+                    child: _PillDockTabItem(
+                      destination: destinations[2],
+                      selected: selectedIndex == 2,
+                      onTap: () => onDestinationSelected(2),
+                    ),
+                  ),
+                  Expanded(
+                    child: _PillDockTabItem(
+                      destination: destinations[3],
+                      selected: selectedIndex == 3,
+                      onTap: () => onDestinationSelected(3),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              top: 0,
+              child: Semantics(
+                button: true,
+                label: centerAction.tooltip,
+                child: Tooltip(
+                  message: centerAction.tooltip,
+                  child: SaicPressable(
+                    child: Material(
+                      color: Colors.transparent,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          centerAction.onTap();
+                        },
+                        customBorder: const CircleBorder(),
+                        child: Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                SaicPalette.skyLight,
+                                SaicPalette.skyPrimary,
+                              ],
+                            ),
+                            border: Border.all(
+                              color: isDark
+                                  ? SaicSurfaceColors.darkElevated
+                                  : Colors.white,
+                              width: 3,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: SaicPalette.skyPrimary.withValues(
+                                  alpha: 0.36,
+                                ),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            centerAction.icon,
+                            color: Colors.white,
+                            size: 26,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PillDockTabItem extends StatelessWidget {
+  const _PillDockTabItem({
+    required this.destination,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final RoleDestination destination;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
+    final activeBg = isDark
+        ? scheme.primary.withValues(alpha: 0.22)
+        : SaicPalette.skySoft;
+    final activeFg = scheme.primary;
+    final inactiveFg = scheme.onSurfaceVariant;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: destination.label,
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(28),
+            child: Center(
+              child: AnimatedContainer(
+                duration: SaicMotion.duration(context, SaicMotion.fast),
+                curve: SaicMotion.standardCurve,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: selected ? activeBg : Colors.transparent,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      selected ? destination.selectedIcon : destination.icon,
+                      size: 21,
+                      color: selected ? activeFg : inactiveFg,
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        destination.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: selected ? activeFg : inactiveFg,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -374,6 +374,18 @@ abstract class AppLocalizations {
   /// **'Materials'**
   String get materialsTabLabel;
 
+  /// No description provided for @academicsTabLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Academics'**
+  String get academicsTabLabel;
+
+  /// No description provided for @settingsTabLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsTabLabel;
+
   /// No description provided for @noticesTabLabel.
   ///
   /// In en, this message translates to:

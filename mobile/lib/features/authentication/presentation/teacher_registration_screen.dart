@@ -156,27 +156,37 @@ class _TeacherRegistrationScreenState extends State<TeacherRegistrationScreen> {
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.authTeacherReceived,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(l10n.authTeacherReview),
-                            const SizedBox(height: 12),
-                            Text(
-                              '${l10n.authAssignedTeacherId}: $_assignedTeacherId',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
+                    SaicSurfaceCard(
+                      padding: const EdgeInsets.all(SaicSpacing.lg),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const SaicIconBadge(
+                                icon: Icons.check_circle_outline_rounded,
+                                tone: SaicTone.success,
                               ),
-                            ),
-                          ],
-                        ),
+                              const SizedBox(width: SaicSpacing.sm),
+                              Expanded(
+                                child: Text(
+                                  l10n.authTeacherReceived,
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Text(l10n.authTeacherReview),
+                          const SizedBox(height: 12),
+                          SaicStatusChip(
+                            icon: Icons.badge_outlined,
+                            tone: SaicTone.info,
+                            label:
+                                '${l10n.authAssignedTeacherId}: $_assignedTeacherId',
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -200,122 +210,149 @@ class _TeacherRegistrationScreenState extends State<TeacherRegistrationScreen> {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SaicSectionHeader(title: l10n.authPersonalDetails),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      initialValue: catalog.institutionName,
-                      readOnly: true,
-                      decoration: InputDecoration(
-                        labelText: l10n.authInstitution,
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    if (catalog.branches.isNotEmpty) ...[
-                      DropdownButtonFormField<String>(
-                        initialValue: _branchId,
-                        decoration: InputDecoration(
-                          labelText: l10n.authCampusBranch,
-                          border: const OutlineInputBorder(),
-                        ),
-                        items: catalog.branches
-                            .map(
-                              (b) => DropdownMenuItem(
-                                value: b.id,
-                                child: Text(b.name),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (v) => setState(() => _branchId = v),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    TextField(
-                      controller: _fullNameController,
-                      decoration: InputDecoration(
-                        labelText: l10n.fullNameLabel,
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _employeeCodeController,
-                      decoration: InputDecoration(
-                        labelText: l10n.authTeacherId,
-                        hintText: l10n.authTeacherIdHint,
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: InputDecoration(
-                        labelText: l10n.emailLabel,
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _phoneController,
-                      keyboardType: TextInputType.phone,
-                      decoration: InputDecoration(
-                        labelText: l10n.authOptionalPhone,
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SaicSectionHeader(title: l10n.authAcademicDetails),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      initialValue: _departmentId,
-                      decoration: InputDecoration(
-                        labelText: l10n.departmentLabel,
-                        border: const OutlineInputBorder(),
-                      ),
-                      items: catalog.departments
-                          .map(
-                            (d) => DropdownMenuItem(
-                              value: d.id,
-                              child: Text(d.displayLabel),
+                    SaicSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SaicSectionHeader(title: l10n.authPersonalDetails),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            initialValue: catalog.institutionName,
+                            readOnly: true,
+                            decoration: InputDecoration(
+                              labelText: l10n.authInstitution,
+                              border: const OutlineInputBorder(),
                             ),
-                          )
-                          .toList(),
-                      onChanged: (v) => setState(() => _departmentId = v),
-                    ),
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      initialValue: _designation,
-                      decoration: InputDecoration(
-                        labelText: l10n.authDesignation,
-                        border: const OutlineInputBorder(),
+                          ),
+                          const SizedBox(height: 10),
+                          if (catalog.branches.isNotEmpty) ...[
+                            DropdownButtonFormField<String>(
+                              initialValue: _branchId,
+                              decoration: InputDecoration(
+                                labelText: l10n.authCampusBranch,
+                                border: const OutlineInputBorder(),
+                              ),
+                              items: catalog.branches
+                                  .map(
+                                    (b) => DropdownMenuItem(
+                                      value: b.id,
+                                      child: Text(b.name),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) => setState(() => _branchId = v),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          TextField(
+                            controller: _fullNameController,
+                            decoration: InputDecoration(
+                              labelText: l10n.fullNameLabel,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _employeeCodeController,
+                            decoration: InputDecoration(
+                              labelText: l10n.authTeacherId,
+                              hintText: l10n.authTeacherIdHint,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            decoration: InputDecoration(
+                              labelText: l10n.emailLabel,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            decoration: InputDecoration(
+                              labelText: l10n.authOptionalPhone,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ],
                       ),
-                      items: _designations
-                          .map(
-                            (d) => DropdownMenuItem(value: d, child: Text(d)),
-                          )
-                          .toList(),
-                      onChanged: (v) =>
-                          setState(() => _designation = v ?? 'Lecturer'),
                     ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _qualificationController,
-                      decoration: InputDecoration(
-                        labelText: l10n.authQualification,
-                        border: const OutlineInputBorder(),
+                    const SizedBox(height: 14),
+                    SaicSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SaicSectionHeader(title: l10n.authAcademicDetails),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue: _departmentId,
+                            decoration: InputDecoration(
+                              labelText: l10n.departmentLabel,
+                              border: const OutlineInputBorder(),
+                            ),
+                            items: catalog.departments
+                                .map(
+                                  (d) => DropdownMenuItem(
+                                    value: d.id,
+                                    child: Text(d.displayLabel),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) =>
+                                setState(() => _departmentId = v),
+                          ),
+                          const SizedBox(height: 10),
+                          DropdownButtonFormField<String>(
+                            initialValue: _designation,
+                            decoration: InputDecoration(
+                              labelText: l10n.authDesignation,
+                              border: const OutlineInputBorder(),
+                            ),
+                            items: _designations
+                                .map(
+                                  (d) => DropdownMenuItem(
+                                    value: d,
+                                    child: Text(d),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) =>
+                                setState(() => _designation = v ?? 'Lecturer'),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _qualificationController,
+                            decoration: InputDecoration(
+                              labelText: l10n.authQualification,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    SaicSectionHeader(title: l10n.authAccountDetails),
-                    const SizedBox(height: 12),
-                    AuthPasswordField(
-                      controller: _passwordController,
-                      label: l10n.passwordLabel,
-                      hint: l10n.authPasswordHint,
+                    const SizedBox(height: 14),
+                    SaicSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SaicSectionHeader(title: l10n.authAccountDetails),
+                          const SizedBox(height: 12),
+                          AuthPasswordField(
+                            controller: _passwordController,
+                            label: l10n.passwordLabel,
+                            hint: l10n.authPasswordHint,
+                          ),
+                          PasswordStrengthIndicator(
+                            controller: _passwordController,
+                          ),
+                        ],
+                      ),
                     ),
-                    PasswordStrengthIndicator(controller: _passwordController),
                     if (_error != null) ...[
                       const SizedBox(height: 10),
                       SaicInlineFeedback(

@@ -207,6 +207,7 @@ void main() {
           ),
         ),
       );
+      await tester.pump(const Duration(milliseconds: 1400));
       await tester.pumpAndSettle();
 
       // Front side is visible initially with dynamic student details + fixed labels.

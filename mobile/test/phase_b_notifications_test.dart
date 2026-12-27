@@ -157,6 +157,7 @@ void main() {
           ),
         ),
       );
+      await tester.pump(const Duration(milliseconds: 1400));
       expect(find.text('3'), findsOneWidget);
     });
 
@@ -178,6 +179,7 @@ void main() {
           notificationsRepo: repo,
         ),
       );
+      await tester.pump(const Duration(milliseconds: 1400));
       await tester.pumpAndSettle();
 
       expect(find.text('No notifications yet'), findsOneWidget);
@@ -211,6 +213,7 @@ void main() {
           notificationsRepo: repo,
         ),
       );
+      await tester.pump(const Duration(milliseconds: 1400));
       await tester.pumpAndSettle();
 
       expect(find.text('Midterm Schedule'), findsOneWidget);
@@ -243,6 +246,7 @@ void main() {
           notificationsRepo: repo,
         ),
       );
+      await tester.pump(const Duration(milliseconds: 1400));
       await tester.pumpAndSettle();
 
       expect(find.text('Notices'), findsOneWidget);

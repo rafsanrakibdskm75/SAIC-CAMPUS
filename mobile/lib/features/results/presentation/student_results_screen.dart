@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,6 +11,7 @@ import '../../../core/motion/saic_motion_widgets.dart';
 import '../../../core/network/dto/academic_module_dtos.dart';
 import '../../../core/widgets/saic_app_bar.dart';
 import '../../../core/widgets/saic_cards.dart';
+import '../../../core/widgets/saic_glass_widgets.dart';
 import '../../../core/widgets/saic_states.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../academic_modules/data/academic_modules_repository.dart';
@@ -97,6 +100,7 @@ class _StudentResultsScreenState extends State<StudentResultsScreen>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -114,8 +118,22 @@ class _StudentResultsScreenState extends State<StudentResultsScreen>
                 ),
                 child: Container(
                   decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(SaicRadius.lg),
+                    color: isDark ? SaicSurfaceColors.darkContent : Colors.white,
+                    borderRadius: BorderRadius.circular(SaicRadius.pill),
+                    border: Border.all(
+                      color: isDark
+                          ? scheme.outlineVariant
+                          : SaicPalette.iceBorder,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: isDark
+                            ? Colors.black.withValues(alpha: 0.2)
+                            : SaicPalette.skyPrimary.withValues(alpha: 0.06),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                   ),
                   padding: const EdgeInsets.all(4),
                   child: TabBar(
@@ -123,14 +141,13 @@ class _StudentResultsScreenState extends State<StudentResultsScreen>
                     dividerColor: Colors.transparent,
                     indicatorSize: TabBarIndicatorSize.tab,
                     indicator: BoxDecoration(
-                      color: scheme.primary,
-                      borderRadius: BorderRadius.circular(SaicRadius.md),
+                      color: SaicPalette.skyPrimary,
+                      borderRadius: BorderRadius.circular(SaicRadius.pill),
                     ),
-                    labelColor: scheme.onPrimary,
+                    labelColor: Colors.white,
                     unselectedLabelColor: scheme.onSurfaceVariant,
-                    labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    labelStyle: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
                     tabs: const [
                       Tab(
                         key: ValueKey('results_tab_college'),
@@ -188,7 +205,7 @@ class _StudentResultsScreenState extends State<StudentResultsScreen>
   }
 }
 
-class _CollegeExamTab extends StatelessWidget {
+class _CollegeExamTab extends StatefulWidget {
   const _CollegeExamTab({
     required this.state,
     required this.l10n,
@@ -200,46 +217,112 @@ class _CollegeExamTab extends StatelessWidget {
   final Future<void> Function() onRefresh;
 
   @override
+  State<_CollegeExamTab> createState() => _CollegeExamTabState();
+}
+
+class _CollegeExamTabState extends State<_CollegeExamTab> {
+  bool _showAll = false;
+
+  @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
-      onRefresh: onRefresh,
-      child: switch (state.campusResults) {
-        AsyncSuccess<List<StudentExamResultDto>>(data: final results) =>
-          results.isEmpty
-              ? ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(SaicSpacing.md),
-                  children: [
-                    SaicEmptyState(
-                      icon: Icons.grading_outlined,
-                      title: 'College Exam Results',
-                      description: l10n.noResultsPublishedBody,
-                    ),
-                  ],
+      onRefresh: widget.onRefresh,
+      child: switch (widget.state.campusResults) {
+        AsyncSuccess<List<StudentExamResultDto>>(data: final results) => () {
+          final gradePoints = results
+              .where((r) => r.gradingConfigured && r.gradePoint != null)
+              .map((r) => r.gradePoint!.toDouble())
+              .toList();
+          final avgGpa = gradePoints.isEmpty
+              ? null
+              : gradePoints.reduce((a, b) => a + b) / gradePoints.length;
+
+          String? deltaText;
+          if (gradePoints.length >= 2) {
+            final diff = gradePoints.last - gradePoints[gradePoints.length - 2];
+            if (diff >= 0) {
+              deltaText = '↑ +${diff.toStringAsFixed(2)}';
+            }
+          } else if (avgGpa != null) {
+            deltaText = '↑ ${results.length} published';
+          }
+
+          final sparkPoints = gradePoints.isNotEmpty
+              ? gradePoints
+              : results
+                    .where((r) => r.percentage != null)
+                    .map((r) => r.percentage!.toDouble())
+                    .toList();
+
+          final visibleResults = _showAll || results.length <= 5
+              ? results
+              : results.take(5).toList();
+
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(SaicSpacing.md),
+            children: [
+              _CgpaHeroCard(
+                label: 'Current CGPA',
+                valueText: avgGpa != null ? avgGpa.toStringAsFixed(2) : '--',
+                deltaText: deltaText,
+                subtitle: results.isEmpty
+                    ? 'No published results yet'
+                    : '${results.length} published assessment${results.length == 1 ? '' : 's'}',
+                sparklinePoints: sparkPoints,
+              ),
+              const SizedBox(height: SaicSpacing.md),
+              if (results.isEmpty)
+                SaicEmptyState(
+                  icon: Icons.grading_outlined,
+                  title: 'College Exam Results',
+                  description: widget.l10n.noResultsPublishedBody,
                 )
-              : ListView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(SaicSpacing.md),
-                  itemCount: results.length,
-                  itemBuilder: (context, index) {
-                    final res = results[index];
-                    return SaicStaggeredEntrance(
-                      index: index,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: SaicSpacing.sm),
-                        child: _CollegeResultCard(result: res, l10n: l10n),
+              else ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Subject Results',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
                       ),
-                    );
-                  },
+                    ),
+                    if (results.length > 5)
+                      TextButton(
+                        onPressed: () => setState(() => _showAll = !_showAll),
+                        child: Text(
+                          _showAll ? 'Show Less' : 'View All →',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                  ],
                 ),
+                const SizedBox(height: SaicSpacing.xs),
+                for (var i = 0; i < visibleResults.length; i++)
+                  SaicStaggeredEntrance(
+                    index: i,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: SaicSpacing.sm),
+                      child: _CollegeResultCard(
+                        index: i,
+                        result: visibleResults[i],
+                        l10n: widget.l10n,
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          );
+        }(),
         AsyncFailure<List<StudentExamResultDto>>(:final message) => ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(SaicSpacing.md),
           children: [
             SaicErrorState(
               message: message,
-              retryLabel: l10n.retryButton,
-              onRetry: onRefresh,
+              retryLabel: widget.l10n.retryButton,
+              onRetry: widget.onRefresh,
             ),
           ],
         ),
@@ -249,9 +332,233 @@ class _CollegeExamTab extends StatelessWidget {
   }
 }
 
-class _CollegeResultCard extends StatelessWidget {
-  const _CollegeResultCard({required this.result, required this.l10n});
+class _CgpaHeroCard extends StatelessWidget {
+  const _CgpaHeroCard({
+    required this.label,
+    required this.valueText,
+    required this.subtitle,
+    required this.sparklinePoints,
+    this.deltaText,
+  });
 
+  final String label;
+  final String valueText;
+  final String? deltaText;
+  final String subtitle;
+  final List<double> sparklinePoints;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: isDark ? SaicSurfaceColors.darkContent : Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: isDark ? scheme.outlineVariant : SaicPalette.iceBorder,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: isDark
+                ? Colors.black.withValues(alpha: 0.25)
+                : SaicPalette.skyPrimary.withValues(alpha: 0.08),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: SaicPalette.amberSoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.emoji_events_rounded,
+                        color: Color(0xFFF59E0B),
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: textTheme.labelLarge?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          valueText,
+                          style: textTheme.headlineMedium?.copyWith(
+                            fontWeight: FontWeight.w900,
+                            color: isDark
+                                ? scheme.onSurface
+                                : SaicPalette.inkPrimary,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (deltaText != null) ...[
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: SaicPalette.emeraldSoft,
+                            borderRadius: BorderRadius.circular(SaicRadius.pill),
+                        ),
+                          child: Text(
+                            deltaText!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelSmall?.copyWith(
+                              color: const Color(0xFF047857),
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 108,
+            height: 64,
+            child: CustomPaint(
+              painter: _GpaSparklinePainter(points: sparklinePoints),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GpaSparklinePainter extends CustomPainter {
+  const _GpaSparklinePainter({required this.points});
+
+  final List<double> points;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final effective = points.length >= 2
+        ? points
+        : (points.length == 1
+              ? [points.first * 0.92, points.first]
+              : [2.8, 3.1, 3.0, 3.4, 3.6]);
+
+    final minVal = effective.reduce(math.min);
+    final maxVal = effective.reduce(math.max);
+    final range = (maxVal - minVal).abs() < 0.001 ? 1.0 : (maxVal - minVal);
+
+    final coords = <Offset>[];
+    const padY = 10.0;
+    final usableHeight = math.max(8.0, size.height - padY * 2);
+    for (var i = 0; i < effective.length; i++) {
+      final x = (i / (effective.length - 1)) * (size.width - 6) + 3;
+      final norm = ((effective[i] - minVal) / range).clamp(0.0, 1.0);
+      final y = (size.height - padY - (norm * usableHeight)).clamp(
+        padY,
+        size.height - padY,
+      );
+      coords.add(Offset(x, y));
+    }
+
+    final linePath = Path()..moveTo(coords.first.dx, coords.first.dy);
+    for (var i = 0; i < coords.length - 1; i++) {
+      final p0 = coords[i];
+      final p1 = coords[i + 1];
+      final midX = (p0.dx + p1.dx) / 2;
+      linePath.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+    }
+
+    final areaPath = Path.from(linePath)
+      ..lineTo(coords.last.dx, size.height)
+      ..lineTo(coords.first.dx, size.height)
+      ..close();
+
+    final areaPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          const Color(0xFF10B981).withValues(alpha: 0.28),
+          const Color(0xFF0D9488).withValues(alpha: 0.02),
+        ],
+      ).createShader(Offset.zero & size);
+
+    canvas.drawPath(areaPath, areaPaint);
+
+    final strokePaint = Paint()
+      ..color = const Color(0xFF10B981)
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawPath(linePath, strokePaint);
+
+    final dotPaint = Paint()..color = const Color(0xFF0D9488);
+    canvas.drawCircle(coords.last, 3.8, dotPaint);
+    canvas.drawCircle(
+      coords.last,
+      6.5,
+      Paint()..color = const Color(0xFF10B981).withValues(alpha: 0.22),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _GpaSparklinePainter oldDelegate) =>
+      oldDelegate.points != points;
+}
+
+class _CollegeResultCard extends StatelessWidget {
+  const _CollegeResultCard({
+    required this.index,
+    required this.result,
+    required this.l10n,
+  });
+
+  final int index;
   final StudentExamResultDto result;
   final AppLocalizations l10n;
 
@@ -261,10 +568,20 @@ class _CollegeResultCard extends StatelessWidget {
     return s.length >= 10 ? s.substring(0, 10) : s;
   }
 
+  SaicPastelIconTile _tileForIndex(int i) {
+    return switch (i % 4) {
+      0 => SaicPastelIconTile.blue(icon: Icons.menu_book_rounded),
+      1 => SaicPastelIconTile.emerald(icon: Icons.grading_outlined),
+      2 => SaicPastelIconTile.violet(icon: Icons.auto_stories_outlined),
+      _ => SaicPastelIconTile.amber(icon: Icons.assignment_turned_in_outlined),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final dateStr = _formatDate(result.examDate);
     final subtitleParts = <String>[
       if (result.subjectName.isNotEmpty) result.subjectName,
@@ -272,33 +589,83 @@ class _CollegeResultCard extends StatelessWidget {
       if (dateStr.isNotEmpty) dateStr,
     ];
 
-    return SaicSurfaceCard(
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? SaicSurfaceColors.darkContent : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isDark ? scheme.outlineVariant : SaicPalette.iceBorder,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: isDark
+                ? Colors.black.withValues(alpha: 0.20)
+                : SaicPalette.skyPrimary.withValues(alpha: 0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SaicDetailHeading(
-            icon: Icons.grading_outlined,
-            title: result.subjectCode.isNotEmpty
-                ? '${result.subjectCode} — ${result.title}'
-                : result.title,
-            trailing: result.gradingConfigured && result.letterGrade != null
-                ? SaicStatusChip(
-                    label: result.gradePoint != null
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _tileForIndex(index),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      result.subjectCode.isNotEmpty
+                          ? '${result.subjectCode} — ${result.title}'
+                          : result.title,
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: isDark
+                            ? scheme.onSurface
+                            : SaicPalette.inkPrimary,
+                      ),
+                    ),
+                    if (subtitleParts.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitleParts.join(' · '),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (result.gradingConfigured && result.letterGrade != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: SaicPalette.emeraldSoft,
+                    borderRadius: BorderRadius.circular(SaicRadius.pill),
+                  ),
+                  child: Text(
+                    result.gradePoint != null
                         ? '${result.letterGrade} (${result.gradePoint})'
                         : result.letterGrade!,
-                    tone: SaicTone.success,
-                  )
-                : null,
+                    style: textTheme.labelMedium?.copyWith(
+                      color: const Color(0xFF047857),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
-          if (subtitleParts.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              subtitleParts.join(' · '),
-              style: textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
           if (result.components.isNotEmpty) ...[
             const SizedBox(height: SaicSpacing.xs),
             Wrap(
@@ -541,11 +908,37 @@ class _BoardExamTab extends StatelessWidget {
       );
     }
 
-    return _BoardResultDetailCard(
-      result: existing,
-      curriculums: curriculums,
-      isRefreshing: state.isRefreshingBoard,
-      onCheckForUpdate: onCheckForUpdate,
+    final gpas = existing.semesterResults
+        .map((s) => double.tryParse(s.displayGpa ?? ''))
+        .whereType<double>()
+        .toList();
+    final latestGpa = gpas.isNotEmpty ? gpas.last : null;
+    String? deltaText;
+    if (gpas.length >= 2) {
+      final diff = gpas.last - gpas[gpas.length - 2];
+      if (diff >= 0) {
+        deltaText = '↑ +${diff.toStringAsFixed(2)}';
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _BoardResultDetailCard(
+          result: existing,
+          curriculums: curriculums,
+          isRefreshing: state.isRefreshingBoard,
+          onCheckForUpdate: onCheckForUpdate,
+        ),
+        const SizedBox(height: SaicSpacing.md),
+        _CgpaHeroCard(
+          label: 'BTEB Latest GPA',
+          valueText: latestGpa != null ? latestGpa.toStringAsFixed(2) : '--',
+          deltaText: deltaText,
+          subtitle: 'Roll ${existing.roll} • Reg ${existing.regulation}',
+          sparklinePoints: gpas,
+        ),
+      ],
     );
   }
 }
@@ -558,10 +951,16 @@ class _BoardFeedbackBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (tone, icon) = switch (feedback.kind) {
-      BoardFeedbackKind.retrievedNew => (SaicTone.success, Icons.check_circle_outline),
+      BoardFeedbackKind.retrievedNew => (
+        SaicTone.success,
+        Icons.check_circle_outline,
+      ),
       BoardFeedbackKind.updated => (SaicTone.success, Icons.system_update_alt),
       BoardFeedbackKind.noChanges => (SaicTone.info, Icons.verified_outlined),
-      BoardFeedbackKind.unavailable => (SaicTone.warning, Icons.cloud_off_outlined),
+      BoardFeedbackKind.unavailable => (
+        SaicTone.warning,
+        Icons.cloud_off_outlined,
+      ),
     };
     final colors = SaicSemanticColors.resolve(context, tone);
 
@@ -702,10 +1101,7 @@ class _BoardResultDetailCard extends StatelessWidget {
               ),
               const SizedBox(height: SaicSpacing.xs),
               if (instituteText != null && instituteText.isNotEmpty)
-                Text(
-                  'Institute: $instituteText',
-                  style: textTheme.bodySmall,
-                ),
+                Text('Institute: $instituteText', style: textTheme.bodySmall),
               if (result.deptCode != null)
                 Text(
                   'Department Code: ${result.deptCode}',
@@ -758,7 +1154,9 @@ class _SemesterRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final statusLabel = semester.isReferred
         ? 'REFERRED'
-        : (semester.isPassed ? 'PASSED' : (semester.status ?? 'PENDING').toUpperCase());
+        : (semester.isPassed
+              ? 'PASSED'
+              : (semester.status ?? 'PENDING').toUpperCase());
     final statusTone = semester.isReferred
         ? SaicTone.warning
         : (semester.isPassed ? SaicTone.success : SaicTone.neutral);
@@ -866,7 +1264,8 @@ class _FailedSubjectsCard extends StatelessWidget {
         children: [
           SaicDetailHeading(
             icon: Icons.warning_amber_rounded,
-            title: 'Current Referred / Failed Subjects (${failedSubjects.length})',
+            title:
+                'Current Referred / Failed Subjects (${failedSubjects.length})',
           ),
           const SizedBox(height: SaicSpacing.xs),
           ...failedSubjects.map((f) {

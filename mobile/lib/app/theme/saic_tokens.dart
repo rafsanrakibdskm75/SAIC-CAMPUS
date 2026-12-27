@@ -53,45 +53,61 @@ abstract final class SaicLayout {
 
 /// SAIC visual identity colors, kept here so every mobile module shares one palette.
 abstract final class SaicPalette {
-  // Primary Royal Navy & Warm Amber palette matching the redesigned SAIC CAMPUS UI.
-  static const brandNavy = Color(0xFF102C57);
-  static const brandNavyDark = Color(0xFF0C2348);
-  static const brandNavyMid = Color(0xFF1B3F75);
-  static const brandNavyWave = Color(0xFF2B5491);
-  static const brandNavySoft = Color(0xFFE7EFFA);
-  static const brandOrange = Color(0xFFF08B27);
-  static const brandAmberLink = Color(0xFFF5A446);
-  static const charcoal = Color(0xFF0E1F3D);
-  static const neutralGray = Color(0xFF5A6B82);
-  static const lightBorder = Color(0xFFE1E8F2);
-  static const darkBlue = Color(0xFF67AFFF);
-  static const darkAmber = Color(0xFFFFB74D);
-  static const darkHeader = Color(0xFF0D203D);
-  static const darkVector = Color(0xFF28528C);
-  static const lightVector = Color(0xFF244C87);
+  // Primary Sky-Blue, Cobalt & Fresh Emerald palette matching the redesigned SAIC CAMPUS UI.
+  static const skyPrimary = Color(0xFF1565F5);
+  static const skyDeep = Color(0xFF0A54D6);
+  static const skyLight = Color(0xFF38A3F1);
+  static const skySoft = Color(0xFFE6F0FF);
+  static const emerald = Color(0xFF10B981);
+  static const emeraldSoft = Color(0xFFDFF7ED);
+  static const violet = Color(0xFF7C5CFF);
+  static const violetSoft = Color(0xFFEDE8FF);
+  static const amberAccent = Color(0xFFF58220);
+  static const amberSoft = Color(0xFFFFF0DF);
+  static const icePage = Color(0xFFF4F8FF);
+  static const iceBorder = Color(0xFFE2ECF9);
+  static const inkPrimary = Color(0xFF10203B);
+  static const inkMuted = Color(0xFF5D708E);
 
-  // Legacy aliases preserved so every module migrates seamlessly to the Navy palette.
-  static const brandGreen = brandNavy;
-  static const brandGreenDark = brandNavyDark;
-  static const brandGreenSoft = brandNavySoft;
+  // Core semantic aliases preserved across modules.
+  static const brandNavy = skyPrimary;
+  static const brandNavyDark = skyDeep;
+  static const brandNavyMid = Color(0xFF287AF8);
+  static const brandNavyWave = skyLight;
+  static const brandNavySoft = skySoft;
+  static const brandOrange = amberAccent;
+  static const brandAmberLink = Color(0xFF38A3F1);
+  static const charcoal = inkPrimary;
+  static const neutralGray = inkMuted;
+  static const lightBorder = iceBorder;
+  static const darkBlue = Color(0xFF5DA3FF);
+  static const darkAmber = Color(0xFFFFB74D);
+  static const darkHeader = Color(0xFF0C1422);
+  static const darkVector = Color(0xFF1B355C);
+  static const lightVector = Color(0xFF287AF8);
+
+  // Legacy aliases preserved so every module migrates seamlessly.
+  static const brandGreen = emerald;
+  static const brandGreenDark = skyPrimary;
+  static const brandGreenSoft = skySoft;
   static const darkGreenHeader = darkHeader;
   static const darkGreenVector = darkVector;
-  static const sage = brandNavy;
-  static const sageDark = brandNavyDark;
-  static const sageSoft = brandNavySoft;
-  static const yellow = brandOrange;
+  static const sage = skyPrimary;
+  static const sageDark = skyDeep;
+  static const sageSoft = skySoft;
+  static const yellow = amberAccent;
   static const brown = charcoal;
   static const mutedBrown = neutralGray;
-  static const ivory = Color(0xFFF5F8FC);
-  static const softBorder = lightBorder;
+  static const ivory = icePage;
+  static const softBorder = iceBorder;
 }
 
 abstract final class SaicSurfaceColors {
-  static const lightPage = Color(0xFFF5F8FC);
+  static const lightPage = Color(0xFFF4F8FF);
   static const lightContent = Color(0xFFFFFFFF);
-  static const darkPage = Color(0xFF0D131D);
-  static const darkContent = Color(0xFF161F2E);
-  static const darkElevated = Color(0xFF1F2B3E);
+  static const darkPage = Color(0xFF0C1422);
+  static const darkContent = Color(0xFF141F33);
+  static const darkElevated = Color(0xFF1B2A44);
 }
 
 abstract final class SaicFeedbackColors {

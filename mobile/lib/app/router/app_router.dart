@@ -62,6 +62,7 @@ class _GoRouterRefreshStream extends ChangeNotifier {
 }
 
 GoRouter createAppRouter(AuthBloc authBloc) {
+  final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
   final refreshListenable = _GoRouterRefreshStream(authBloc.stream);
 
   var lastCanopyOrigin = SaicCanopyOrigin.splash;
@@ -80,6 +81,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
   }
 
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/splash',
     refreshListenable: refreshListenable,
     redirect: (context, state) {
@@ -151,7 +153,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
           if (origin == SaicCanopyOrigin.splash) {
             return CustomTransitionPage<void>(
               key: state.pageKey,
-              transitionDuration: const Duration(milliseconds: 720),
+              transitionDuration: const Duration(milliseconds: 520),
               reverseTransitionDuration: const Duration(milliseconds: 300),
               child: const LoginScreen(),
               transitionsBuilder:
@@ -160,7 +162,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                     return FadeTransition(
                       opacity: CurvedAnimation(
                         parent: animation,
-                        curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
+                        curve: const Interval(0.0, 0.60, curve: Curves.easeOut),
                       ),
                       child: child,
                     );
@@ -246,26 +248,31 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                           onSecurityPressed: () =>
                               context.push('/student/security'),
                         ),
+                  centerAction: RoleCenterAction(
+                    icon: Icons.school_rounded,
+                    tooltip: l10n.routineTabLabel,
+                    onTap: () => context.push('/student/routine'),
+                  ),
                   destinations: [
                     RoleDestination(
                       icon: Icons.home_outlined,
-                      selectedIcon: Icons.home,
+                      selectedIcon: Icons.home_rounded,
                       label: l10n.homeTabLabel,
                     ),
                     RoleDestination(
-                      icon: Icons.calendar_today_outlined,
-                      selectedIcon: Icons.calendar_today,
-                      label: l10n.routineTabLabel,
-                    ),
-                    RoleDestination(
                       icon: Icons.menu_book_outlined,
-                      selectedIcon: Icons.menu_book,
-                      label: l10n.materialsTabLabel,
+                      selectedIcon: Icons.menu_book_rounded,
+                      label: l10n.academicsTabLabel,
                     ),
                     RoleDestination(
-                      icon: Icons.campaign_outlined,
-                      selectedIcon: Icons.campaign,
+                      icon: Icons.notifications_none_rounded,
+                      selectedIcon: Icons.notifications_rounded,
                       label: l10n.noticesTabLabel,
+                    ),
+                    RoleDestination(
+                      icon: Icons.settings_outlined,
+                      selectedIcon: Icons.settings_rounded,
+                      label: l10n.settingsTabLabel,
                     ),
                   ],
                   glassNavigation: true,
@@ -282,7 +289,17 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                 builder: (context, state) => const StudentHomeScreen(),
                 routes: [
                   GoRoute(
+                    path: 'routine',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const RoutineScreen(isTeacher: false),
+                        ),
+                  ),
+                  GoRoute(
                     path: 'attendance',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -291,6 +308,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'assignments',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -299,6 +317,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'results',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -307,6 +326,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'exams',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -315,6 +335,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'teachers',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -323,6 +344,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'messages',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -331,6 +353,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'security',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -339,6 +362,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'profile',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -347,6 +371,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'edit-profile',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -357,6 +382,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'id-card',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -364,17 +390,8 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                         ),
                   ),
                   GoRoute(
-                    path: 'edit-profile',
-                    pageBuilder: (context, state) =>
-                        SaicRouteTransitions.layeredPush(
-                          state: state,
-                          child: const EditProfileRequestScreen(
-                            isTeacher: true,
-                          ),
-                        ),
-                  ),
-                  GoRoute(
                     path: 'fees',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -383,6 +400,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'library',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -391,6 +409,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'transport',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -399,6 +418,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'requests',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -407,6 +427,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'notifications',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -415,6 +436,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                     routes: [
                       GoRoute(
                         path: 'preferences',
+                        parentNavigatorKey: rootNavigatorKey,
                         pageBuilder: (context, state) =>
                             SaicRouteTransitions.layeredPush(
                               state: state,
@@ -424,15 +446,6 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                     ],
                   ),
                 ],
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/student/routine',
-                builder: (context, state) =>
-                    const RoutineScreen(isTeacher: false),
               ),
             ],
           ),
@@ -452,6 +465,15 @@ GoRouter createAppRouter(AuthBloc authBloc) {
               ),
             ],
           ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/student/settings',
+                builder: (context, state) =>
+                    const ProfileScreen(isTeacher: false),
+              ),
+            ],
+          ),
         ],
       ),
       StatefulShellRoute.indexedStack(
@@ -463,33 +485,34 @@ GoRouter createAppRouter(AuthBloc authBloc) {
             to: SaicCanopyOrigin.portal,
             child: RoleShellScaffold(
               navigationShell: navigationShell,
+              centerAction: RoleCenterAction(
+                icon: Icons.school_rounded,
+                tooltip: l10n.routineTabLabel,
+                onTap: () => context.push('/teacher/routine'),
+              ),
               destinations: [
                 RoleDestination(
                   icon: Icons.home_outlined,
-                  selectedIcon: Icons.home,
+                  selectedIcon: Icons.home_rounded,
                   label: l10n.homeTabLabel,
                 ),
                 RoleDestination(
                   icon: Icons.class_outlined,
-                  selectedIcon: Icons.class_,
+                  selectedIcon: Icons.class_rounded,
                   label: l10n.classesTabLabel,
                 ),
                 RoleDestination(
-                  icon: Icons.calendar_today_outlined,
-                  selectedIcon: Icons.calendar_today,
-                  label: l10n.routineTabLabel,
-                ),
-                RoleDestination(
-                  icon: Icons.campaign_outlined,
-                  selectedIcon: Icons.campaign,
+                  icon: Icons.notifications_none_rounded,
+                  selectedIcon: Icons.notifications_rounded,
                   label: l10n.noticesTabLabel,
                 ),
                 RoleDestination(
-                  icon: Icons.person_outline,
-                  selectedIcon: Icons.person,
-                  label: l10n.profileTabLabel,
+                  icon: Icons.settings_outlined,
+                  selectedIcon: Icons.settings_rounded,
+                  label: l10n.settingsTabLabel,
                 ),
               ],
+              glassNavigation: true,
             ),
           );
         },
@@ -502,6 +525,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                 routes: [
                   GoRoute(
                     path: 'exams',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -510,6 +534,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'materials',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -518,6 +543,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'assignments',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -526,6 +552,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'guide-students',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -533,7 +560,17 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                         ),
                   ),
                   GoRoute(
+                    path: 'routine',
+                    parentNavigatorKey: rootNavigatorKey,
+                    pageBuilder: (context, state) =>
+                        SaicRouteTransitions.layeredPush(
+                          state: state,
+                          child: const RoutineScreen(isTeacher: true),
+                        ),
+                  ),
+                  GoRoute(
                     path: 'attendance',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -542,6 +579,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'marks',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -550,6 +588,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'leave',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -558,6 +597,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'messages',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -566,6 +606,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'security',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -574,6 +615,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'id-card',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -582,6 +624,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'edit-profile',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -592,6 +635,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'fees',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -600,6 +644,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'library',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -608,6 +653,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'transport',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -616,6 +662,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'requests',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -624,6 +671,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                   ),
                   GoRoute(
                     path: 'notifications',
+                    parentNavigatorKey: rootNavigatorKey,
                     pageBuilder: (context, state) =>
                         SaicRouteTransitions.layeredPush(
                           state: state,
@@ -632,6 +680,7 @@ GoRouter createAppRouter(AuthBloc authBloc) {
                     routes: [
                       GoRoute(
                         path: 'preferences',
+                        parentNavigatorKey: rootNavigatorKey,
                         pageBuilder: (context, state) =>
                             SaicRouteTransitions.layeredPush(
                               state: state,
@@ -649,15 +698,6 @@ GoRouter createAppRouter(AuthBloc authBloc) {
               GoRoute(
                 path: '/teacher/classes',
                 builder: (context, state) => const TeacherClassesScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/teacher/routine',
-                builder: (context, state) =>
-                    const RoutineScreen(isTeacher: true),
               ),
             ],
           ),

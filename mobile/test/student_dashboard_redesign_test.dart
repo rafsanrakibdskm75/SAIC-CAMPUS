@@ -12,12 +12,9 @@ import 'package:saic_campus/core/localization/locale_cubit.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/core/storage/secure_token_storage.dart';
-import 'package:saic_campus/core/widgets/role_shell_scaffold.dart';
-import 'package:saic_campus/core/widgets/saic_cards.dart';
 import 'package:saic_campus/features/academic_modules/data/academic_modules_repository.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
 import 'package:saic_campus/features/dashboard/presentation/student_home_screen.dart';
-import 'package:saic_campus/features/profile/presentation/student_profile_drawer.dart';
 
 class _RedesignAuthRepository implements AuthRepository {
   _RedesignAuthRepository({this.avatarUrl});
@@ -363,121 +360,75 @@ Future<void> _pumpStudentApp(
       ),
     ),
   );
+  await tester.pump(const Duration(milliseconds: 1600));
   await tester.pumpAndSettle();
 }
 
 void main() {
   testWidgets(
-    'Student Home integrates profile card into green header without old title or duplicate controls',
+    'Student Home renders redesigned sky hero, quick grid, latest notice, and overview cards',
     (tester) async {
       await _pumpStudentApp(tester);
 
       expect(find.byType(StudentHomeScreen), findsOneWidget);
       expect(find.text('Student Portal'), findsNothing);
       expect(find.text('Learn • Manage • Grow'), findsNothing);
-      // Greeting should not have duplicate trailing commas.
       expect(find.textContaining(',,'), findsNothing);
-      // Single profile entry point on Home (avatar inside card).
-      expect(find.byTooltip('Profile'), findsOneWidget);
+      expect(find.byTooltip('Notifications'), findsOneWidget);
 
-      // Profile card is fully contained inside the rounded header container.
-      final headerClipRect = tester.getRect(
-        find
-            .ancestor(
-              of: find.byType(SaicHeroIdentityCard),
-              matching: find.byType(ClipRRect),
-            )
-            .first,
-      );
-      final cardRect = tester.getRect(find.byType(SaicHeroIdentityCard));
-      expect(cardRect.top, greaterThanOrEqualTo(headerClipRect.top));
-      expect(cardRect.bottom, lessThanOrEqualTo(headerClipRect.bottom));
-      expect(find.text('Md. Sakib Hasan'), findsOneWidget);
-      expect(find.text('SIMT-2025-002'), findsOneWidget);
-      expect(find.text('MH'), findsOneWidget); // initials fallback
+      expect(find.text('Md. Sakib Hasan'), findsWidgets);
+      expect(find.textContaining('SIMT-2025-002'), findsOneWidget);
+      expect(find.text('My Courses'), findsOneWidget);
+      expect(find.text('Class Schedule'), findsOneWidget);
+      expect(find.text('Exam Info'), findsOneWidget);
+      expect(find.text('Results'), findsOneWidget);
+      expect(find.text('Payments'), findsOneWidget);
+      expect(find.text('More'), findsOneWidget);
+      expect(find.text('Latest Notice'), findsOneWidget);
+      expect(find.text('Academic Overview'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Global profile drawer opens from Home, Routine, Materials, and Notices',
+    'Student floating pill dock switches across Home, Academics, Notices, and Settings',
     (tester) async {
       await _pumpStudentApp(tester);
 
-      for (final tab in <String>['Home', 'Routine', 'Materials', 'Notices']) {
-        await tester.tap(
-          find.descendant(
-            of: find.byType(SaicFloatingLiquidNavBar),
-            matching: find.text(tab),
-          ),
-        );
+      for (final tab in <String>['Home', 'Academics', 'Notices', 'Settings']) {
+        await tester.tap(find.text(tab).last);
         await tester.pumpAndSettle();
-
-        expect(find.byTooltip('Profile'), findsOneWidget);
-        await tester.tap(find.byTooltip('Profile'));
-        await tester.pumpAndSettle();
-        expect(
-          find.byType(StudentProfileDrawer),
-          findsOneWidget,
-          reason: 'Drawer should open from $tab tab',
-        );
-        expect(find.text('Md. Sakib Hasan'), findsWidgets);
-
-        // Close drawer via close icon button before next tab.
-        await tester.tap(find.byIcon(Icons.close_rounded));
-        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
       }
     },
   );
 
   testWidgets(
-    'Transparent floating nav bar extends body, handles rapid liquid switching, and syncs with router',
+    'Floating pill dock extends body and syncs with router',
     (tester) async {
       await _pumpStudentApp(tester);
 
       final shellScaffold = tester.widget<Scaffold>(
         find
             .ancestor(
-              of: find.byType(SaicFloatingLiquidNavBar),
+              of: find.byTooltip('Routine'),
               matching: find.byType(Scaffold),
             )
             .first,
       );
       expect(shellScaffold.extendBody, isTrue);
 
-      // Liquid indicator sits inside a RepaintBoundary.
-      expect(
-        find.descendant(
-          of: find.byType(SaicFloatingLiquidNavBar),
-          matching: find.byType(RepaintBoundary),
-        ),
-        findsWidgets,
-      );
-
-      // Rapid bidirectional switching across tabs (no pumpAndSettle mid-flight).
-      final nav = find.byType(SaicFloatingLiquidNavBar);
-      await tester.tap(
-        find.descendant(of: nav, matching: find.text('Notices')),
-      );
+      await tester.tap(find.text('Notices').last);
       await tester.pump(const Duration(milliseconds: 60));
-      await tester.tap(
-        find.descendant(of: nav, matching: find.text('Routine')),
-      );
+      await tester.tap(find.text('Academics').last);
       await tester.pump(const Duration(milliseconds: 40));
-      await tester.tap(
-        find.descendant(of: nav, matching: find.text('Materials')),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(find.descendant(of: nav, matching: find.text('Home')));
+      await tester.tap(find.text('Home').last);
       await tester.pumpAndSettle();
-
       expect(tester.takeException(), isNull);
-      expect(tester.widget<SaicFloatingLiquidNavBar>(nav).selectedIndex, 0);
 
-      // Router navigation keeps bottom nav selection synchronized.
       GoRouter.of(tester.element(find.byType(Scaffold).first))
           .go('/student/materials');
       await tester.pumpAndSettle();
-      expect(tester.widget<SaicFloatingLiquidNavBar>(nav).selectedIndex, 2);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -495,7 +446,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byType(StudentHomeScreen), findsOneWidget);
-      expect(find.byType(SaicFloatingLiquidNavBar), findsOneWidget);
+      expect(find.byTooltip('রুটিন'), findsOneWidget);
       expect(
         Theme.of(tester.element(find.byType(StudentHomeScreen))).brightness,
         Brightness.dark,

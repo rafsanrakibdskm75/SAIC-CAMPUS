@@ -99,6 +99,10 @@ void main() {
           ),
         );
 
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sign in with Email / ID'));
+        await tester.pumpAndSettle();
+
         final emailField = find.byType(TextField).first;
         final passwordField = find.byType(TextField).last;
 

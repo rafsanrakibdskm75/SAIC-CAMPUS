@@ -12,7 +12,6 @@ import 'package:saic_campus/core/database/app_database.dart';
 import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/core/storage/secure_token_storage.dart';
-import 'package:saic_campus/core/widgets/role_shell_scaffold.dart';
 import 'package:saic_campus/features/academic_modules/data/academic_modules_repository.dart';
 import 'package:saic_campus/features/academic_modules/presentation/document_file_picker.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
@@ -623,13 +622,16 @@ Future<_Phase456Handle> _bootPhase456App(
       child: const SaicCampusApp(),
     ),
   );
-  final loginFields = find.byType(TextField);
-  for (var frame = 0; frame < 40 && loginFields.evaluate().isEmpty; frame++) {
+  final emailPill = find.text('Sign in with Email / ID');
+  for (var frame = 0; frame < 40 && emailPill.evaluate().isEmpty; frame++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
-  expect(loginFields, findsWidgets);
+  expect(emailPill, findsOneWidget);
+  await tester.tap(emailPill);
+  await tester.pumpAndSettle();
 
   final fields = find.byType(TextField);
+  expect(fields, findsWidgets);
   await tester.enterText(fields.at(0), 'user@saic.edu.example');
   await tester.enterText(fields.at(1), 'Password123!');
   await tester.tap(find.byType(FilledButton));
@@ -648,7 +650,7 @@ void main() {
         modulesRepo: modulesRepo,
       );
 
-      // Home shows live schedule, attendance %, and notice preview
+      // Home shows live attendance % and notice preview
       await tester.scrollUntilVisible(
         find.textContaining('90%'),
         200,
@@ -662,28 +664,20 @@ void main() {
       );
       expect(find.text('Midterm Schedule Published'), findsOneWidget);
 
-      // Routine tab -> switch to Weekly view to see SUNDAY entry
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SaicFloatingLiquidNavBar),
-          matching: find.text('Routine'),
-        ),
-      );
+      // Routine -> open via Class Schedule quick action, switch to Weekly view to see SUNDAY entry
+      await tester.tap(find.text('Class Schedule'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Weekly'));
+      await tester.tap(find.text('View All →'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Lab-201'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
-      // Materials tab -> request download
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SaicFloatingLiquidNavBar),
-          matching: find.text('Materials'),
-        ),
-      );
+      // Academics (Materials) tab -> request download
+      await tester.tap(find.text('Academics'));
       await tester.pumpAndSettle();
       expect(find.text('Week 1 Binary Systems'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.download));
+      await tester.tap(find.byIcon(Icons.download_rounded).first);
       await tester.pumpAndSettle();
       expect(modulesRepo.requestedMaterialId, 'mat-1');
 
@@ -759,12 +753,7 @@ void main() {
     await _bootPhase456App(tester, isTeacher: true, modulesRepo: modulesRepo);
 
     // Teacher Classes tab -> open class roster & submit attendance
-    await tester.tap(
-      find.descendant(
-        of: find.byType(SaicFloatingLiquidNavBar),
-        matching: find.byIcon(Icons.class_outlined),
-      ),
-    );
+    await tester.tap(find.byIcon(Icons.class_outlined).last);
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('CST-101'));
     await tester.pumpAndSettle();
@@ -795,12 +784,7 @@ void main() {
   ) async {
     final repo = _Phase456ModulesRepository()..failAttendanceOnce = true;
     await _bootPhase456App(tester, isTeacher: true, modulesRepo: repo);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(SaicFloatingLiquidNavBar),
-        matching: find.byIcon(Icons.class_outlined),
-      ),
-    );
+    await tester.tap(find.byIcon(Icons.class_outlined).last);
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('CST-101'));
     await tester.pumpAndSettle();

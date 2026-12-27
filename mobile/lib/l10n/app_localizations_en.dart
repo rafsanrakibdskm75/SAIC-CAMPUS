@@ -153,6 +153,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get materialsTabLabel => 'Materials';
 
   @override
+  String get academicsTabLabel => 'Academics';
+
+  @override
+  String get settingsTabLabel => 'Settings';
+
+  @override
   String get noticesTabLabel => 'Notices';
 
   @override

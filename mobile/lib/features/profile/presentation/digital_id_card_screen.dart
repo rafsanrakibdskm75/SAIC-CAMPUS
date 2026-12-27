@@ -391,7 +391,7 @@ class _DigitalIdCardScreenState extends State<DigitalIdCardScreen> {
     final scheme = Theme.of(context).colorScheme;
     final headerColor = Theme.of(context).brightness == Brightness.dark
         ? SaicPalette.darkHeader
-        : SaicPalette.brandGreenDark;
+        : SaicPalette.skyPrimary;
     final dept = u.departmentCode != null
         ? '${u.departmentCode} - ${u.departmentName ?? ''}'
         : 'Not assigned';

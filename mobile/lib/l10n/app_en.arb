@@ -46,6 +46,8 @@
   "homeTabLabel": "Home",
   "routineTabLabel": "Routine",
   "materialsTabLabel": "Materials",
+  "academicsTabLabel": "Academics",
+  "settingsTabLabel": "Settings",
   "noticesTabLabel": "Notices",
   "classesTabLabel": "My Classes",
   "profileTabLabel": "Profile",

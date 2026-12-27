@@ -12,11 +12,11 @@ import 'package:saic_campus/core/storage/secure_token_storage.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
 
 Future<void> _pumpUntilLoginVisible(WidgetTester tester) async {
-  final emailFields = find.byType(TextField);
-  for (var frame = 0; frame < 40 && emailFields.evaluate().isEmpty; frame++) {
+  final emailPill = find.text('Sign in with Email / ID');
+  for (var frame = 0; frame < 40 && emailPill.evaluate().isEmpty; frame++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
-  expect(emailFields, findsWidgets);
+  expect(emailPill, findsOneWidget);
 }
 
 class _IdleAuthRepository implements AuthRepository {
@@ -109,15 +109,19 @@ void main() {
       );
       await _pumpUntilLoginVisible(tester);
 
-      expect(find.text('SAIC CAMPUS'), findsWidgets);
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.text('Demo Mode'), findsOneWidget);
+
+      await tester.tap(find.text('Sign in with Email / ID'));
+      await tester.pumpAndSettle();
+
       expect(find.text('Sign In'), findsWidgets);
-      expect(find.text('Demo'), findsOneWidget);
       expect(find.text('Forgot Password?'), findsOneWidget);
 
       localeCubit.setLocale(const Locale('bn'));
       await tester.pumpAndSettle();
 
-      expect(find.text('সাইক ক্যাম্পাস'), findsOneWidget);
+      expect(find.text('সাইন ইন'), findsWidgets);
       expect(find.text('সাইন ইন করুন'), findsOneWidget);
     },
   );

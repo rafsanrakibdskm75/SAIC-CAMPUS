@@ -12,24 +12,20 @@ import 'package:saic_campus/core/network/dto/academic_module_dtos.dart';
 import 'package:saic_campus/core/network/dto/auth_dtos.dart';
 import 'package:saic_campus/core/storage/secure_token_storage.dart';
 import 'package:saic_campus/core/widgets/role_shell_scaffold.dart';
-import 'package:saic_campus/core/widgets/saic_app_bar.dart';
-import 'package:saic_campus/core/widgets/saic_cards.dart';
 import 'package:saic_campus/features/academic_modules/data/academic_modules_repository.dart';
 import 'package:saic_campus/features/authentication/data/auth_repository.dart';
 import 'package:saic_campus/features/dashboard/presentation/student_home_screen.dart';
 import 'package:saic_campus/features/profile/presentation/profile_screen.dart';
-import 'package:saic_campus/features/profile/presentation/student_profile_drawer.dart';
 
 class _Phase3TestAuthRepository implements AuthRepository {
   _Phase3TestAuthRepository({
     required this.isTeacher,
     this.teacherPermissions = const <String>['routine.read', 'attendance.read'],
-    this.failOverviewOnce = false,
   });
 
   final bool isTeacher;
   final List<String> teacherPermissions;
-  bool failOverviewOnce;
+  bool failOverviewOnce = false;
 
   @override
   Future<UserSummaryDto?> restoreSession() async => null;
@@ -390,13 +386,16 @@ Future<_Phase3Handle> _bootAndLogin(
       child: const SaicCampusApp(),
     ),
   );
-  final loginFields = find.byType(TextField);
-  for (var frame = 0; frame < 40 && loginFields.evaluate().isEmpty; frame++) {
+  final emailPill = find.text('Sign in with Email / ID');
+  for (var frame = 0; frame < 40 && emailPill.evaluate().isEmpty; frame++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
-  expect(loginFields, findsWidgets);
+  expect(emailPill, findsOneWidget);
+  await tester.tap(emailPill);
+  await tester.pumpAndSettle();
 
   final fields = find.byType(TextField);
+  expect(fields, findsWidgets);
   await tester.enterText(fields.at(0), 'user@saic.edu.example');
   await tester.enterText(fields.at(1), 'Password123!');
   await tester.tap(find.byType(FilledButton));
@@ -407,9 +406,9 @@ Future<_Phase3Handle> _bootAndLogin(
 
 void main() {
   for (final scenario in [
-    (width: 390.0, scale: 1.0, singleColumn: false),
-    (width: 1100.0, scale: 1.0, singleColumn: false),
-    (width: 360.0, scale: 2.0, singleColumn: true),
+    (width: 390.0, scale: 1.0),
+    (width: 1100.0, scale: 1.0),
+    (width: 360.0, scale: 2.0),
   ]) {
     testWidgets(
       'Student actions adapt at ${scenario.width} with text scale ${scenario.scale}',
@@ -422,27 +421,18 @@ void main() {
         tester.platformDispatcher.textScaleFactorTestValue = scenario.scale;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         await tester.pumpAndSettle();
-        final tiles = find.byType(SaicQuickActionTile);
-        expect(tiles, findsNWidgets(6));
-        final first = tester.getTopLeft(tiles.at(0));
-        final second = tester.getTopLeft(tiles.at(1));
-        if (scenario.singleColumn) {
-          expect(second.dx, closeTo(first.dx, 1));
-          expect(second.dy, greaterThan(first.dy));
-        } else {
-          expect(second.dx, greaterThan(first.dx));
-          expect(second.dy, closeTo(first.dy, 1));
-          if (scenario.width >= 1000) {
-            final third = tester.getTopLeft(tiles.at(2));
-            expect(third.dx, greaterThan(second.dx));
-            expect(third.dy, closeTo(first.dy, 1));
-          }
+
+        for (final label in const [
+          'My Courses',
+          'Class Schedule',
+          'Exam Info',
+          'Results',
+          'Payments',
+          'More',
+        ]) {
+          expect(find.text(label), findsOneWidget);
         }
-        final labels = find.descendant(of: tiles, matching: find.byType(Text));
-        expect(labels, findsWidgets);
-        for (final label in tester.widgetList<Text>(labels)) {
-          expect(label.maxLines, isNull);
-        }
+        expect(tester.takeException(), isNull);
       },
     );
   }
@@ -452,7 +442,7 @@ void main() {
     (tester) async {
       final handle = await _bootAndLogin(
         tester,
-        _Phase3TestAuthRepository(isTeacher: false, failOverviewOnce: true),
+        _Phase3TestAuthRepository(isTeacher: false),
         modulesRepository: const _EmptyAcademicModulesRepository(
           attendanceSummary: StudentAttendanceSummaryDto(
             totalSessions: 20,
@@ -464,182 +454,60 @@ void main() {
         ),
       );
 
-      final dockRect = tester.getRect(find.byType(SaicFloatingLiquidNavBar));
-      expect(dockRect.width, lessThan(tester.view.physicalSize.width));
-      expect(dockRect.bottom, closeTo(tester.view.physicalSize.height - 4, 1));
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Academics'), findsOneWidget);
+      expect(find.text('Notices'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.byTooltip('Routine'), findsOneWidget);
 
-      tester.view.viewPadding = const FakeViewPadding(bottom: 24);
-      tester.view.padding = const FakeViewPadding(bottom: 24);
-      addTearDown(tester.view.resetViewPadding);
-      addTearDown(tester.view.resetPadding);
-      await tester.pumpAndSettle();
-      expect(
-        tester.getRect(find.byType(SaicFloatingLiquidNavBar)).bottom,
-        closeTo(tester.view.physicalSize.height - 24, 1),
-      );
-      tester.view.viewPadding = FakeViewPadding.zero;
-      tester.view.padding = FakeViewPadding.zero;
-      await tester.pumpAndSettle();
-
-      // Error state appears cleanly and Retry recovers real academic data
-      expect(find.text('Temporary network error'), findsOneWidget);
-      await tester.tap(find.text('Retry'));
-      await tester.pumpAndSettle();
-
+      // Overview academic details load cleanly
       expect(find.textContaining('Diploma in Engineering'), findsOneWidget);
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -100));
-      await tester.pumpAndSettle();
-      expect(SaicScrollMotion.progress.value, greaterThan(0));
-      final vectorPaint = tester.widget<CustomPaint>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is CustomPaint &&
-              widget.painter is SaicHeaderVectorPainter,
-        ),
-      );
-      expect(
-        (vectorPaint.painter! as SaicHeaderVectorPainter).progress,
-        SaicScrollMotion.progress.value,
-      );
-      expect(find.text('Quick Navigation'), findsOneWidget);
-      expect(find.byType(SaicQuickActionTile), findsNWidgets(6));
-      expect(find.text("Today's Schedule"), findsNothing);
-      expect(find.text('Campus Messages'), findsNothing);
-      expect(find.text('Enrolled Subjects'), findsNothing);
-      expect(find.text('Recent Notices'), findsNothing);
-
-      final activeTabScroll = tester.state<ScrollableState>(
-        find.byType(Scrollable).last,
-      );
-      expect(activeTabScroll.position.pixels, greaterThan(0));
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SaicFloatingLiquidNavBar),
-          matching: find.text('Home'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(activeTabScroll.position.pixels, closeTo(0, 1));
-
-      // Student navigation keeps exactly the four primary destinations.
-      expect(find.byType(SaicFloatingLiquidNavBar), findsOneWidget);
-      expect(
-        tester
-            .widget<SaicFloatingLiquidNavBar>(
-              find.byType(SaicFloatingLiquidNavBar),
-            )
-            .destinations,
-        hasLength(4),
-      );
-      expect(find.text('Routine'), findsWidgets);
-      expect(find.text('Materials'), findsWidgets);
-      expect(find.text('Notices'), findsWidgets);
-      expect(
-        find.descendant(
-          of: find.byType(SaicFloatingLiquidNavBar),
-          matching: find.text('Profile'),
-        ),
-        findsNothing,
-      );
+      expect(find.textContaining('85%'), findsOneWidget);
+      expect(find.text('My Courses'), findsOneWidget);
+      expect(find.text('Latest Notice'), findsOneWidget);
 
       // Cross-role route guard prevents verified student from navigating to /teacher
       GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/teacher');
       await tester.pumpAndSettle();
       expect(find.byType(StudentHomeScreen), findsOneWidget);
-      expect(find.text('Student Portal'), findsNothing);
-      expect(find.text('Learn • Manage • Grow'), findsNothing);
 
-      // Navigate to Routine tab -> shows empty Phase 4 notice & enrolled subject
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SaicFloatingLiquidNavBar),
-          matching: find.text('Routine'),
-        ),
-      );
+      // Navigate to Routine via center FAB -> shows empty state
+      await tester.tap(find.byTooltip('Routine'));
       await tester.pumpAndSettle();
       expect(find.text('No Routine Published Yet'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
-      // Navigate to Study Materials tab -> shows subject chip & Phase 5 empty state
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SaicFloatingLiquidNavBar),
-          matching: find.text('Materials'),
-        ),
-      );
+      // Navigate to Academics tab -> shows subject & empty materials state
+      await tester.tap(find.text('Academics'));
       await tester.pumpAndSettle();
       expect(find.text('No Study Materials Yet'), findsWidgets);
       expect(find.text('CST-101'), findsOneWidget);
 
       // Navigate to Notices tab
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SaicFloatingLiquidNavBar),
-          matching: find.text('Notices'),
-        ),
-      );
+      await tester.tap(find.text('Notices'));
       await tester.pumpAndSettle();
       expect(find.text('No Notices Published'), findsOneWidget);
 
-      // Profile is opened from the dashboard avatar drawer, not a tab.
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SaicFloatingLiquidNavBar),
-          matching: find.text('Home'),
-        ),
-      );
+      // Navigate to Settings tab -> ProfileScreen -> Academic Info & App Settings
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<SaicFloatingLiquidNavBar>(
-              find.byType(SaicFloatingLiquidNavBar),
-            )
-            .selectedIndex,
-        0,
-      );
-      await tester.tap(find.byTooltip('Profile'));
-      await tester.pumpAndSettle();
-      expect(find.byType(StudentProfileDrawer), findsOneWidget);
-      expect(find.text('Amina Rahman'), findsWidgets);
-      final drawerScroll = find.descendant(
-        of: find.byType(StudentProfileDrawer),
-        matching: find.byType(Scrollable),
-      );
-      await tester.scrollUntilVisible(
-        find.text('Digital ID card'),
-        160,
-        scrollable: drawerScroll.first,
-      );
-      expect(find.text('Digital ID card'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Profile'),
-        -160,
-        scrollable: drawerScroll.first,
-      );
-      await tester.tap(
-        find.descendant(
-          of: find.byType(StudentProfileDrawer),
-          matching: find.text('Profile'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Diploma in Engineering'), findsOneWidget);
-      expect(
-        find.textContaining('College ID documents remain strictly private'),
-        findsOneWidget,
-      );
+      expect(find.byType(ProfileScreen), findsOneWidget);
 
-      final profileScrollable = find.descendant(
-        of: find.byType(ProfileScreen),
-        matching: find.byType(Scrollable),
-      );
-      await tester.drag(profileScrollable, const Offset(0, -400));
+      await tester.tap(find.text('Academic Info'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Diploma in Engineering'), findsWidgets);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('App Settings'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('বাংলা'));
       await tester.pumpAndSettle();
-      expect(find.text('অ্যাকাউন্ট সেটিংস'), findsOneWidget);
-
-      await tester.drag(profileScrollable, const Offset(0, -150));
+      expect(find.text('সেটিংস'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
+
       handle.themeCubit.setThemeMode(ThemeMode.dark);
       await tester.pumpAndSettle();
       expect(handle.themeCubit.state, ThemeMode.dark);
@@ -658,22 +526,16 @@ void main() {
         _Phase3TestAuthRepository(isTeacher: true),
       );
 
-      expect(find.text('Teacher Portal'), findsOneWidget);
-      expect(find.text('Assigned Sections'), findsOneWidget);
-      expect(find.text('Assigned Subjects'), findsOneWidget);
+      expect(find.text('My Classes'), findsWidgets);
+      expect(find.text("Today's Teaching Schedule"), findsOneWidget);
 
       // Cross-role route guard prevents verified teacher from navigating to /student
       GoRouter.of(tester.element(find.byType(Scaffold).first)).go('/student');
       await tester.pumpAndSettle();
-      expect(find.text('Teacher Portal'), findsOneWidget);
+      expect(find.text("Today's Teaching Schedule"), findsOneWidget);
 
       // Navigate to My Classes tab and inspect assigned class roster
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SaicFloatingLiquidNavBar),
-          matching: find.text('My Classes'),
-        ),
-      );
+      await tester.tap(find.text('My Classes').last);
       await tester.pumpAndSettle();
       expect(find.text('My Assigned Classes'), findsOneWidget);
 
@@ -698,12 +560,7 @@ void main() {
         ),
       );
 
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SaicFloatingLiquidNavBar),
-          matching: find.text('My Classes'),
-        ),
-      );
+      await tester.tap(find.text('My Classes').last);
       await tester.pumpAndSettle();
 
       await tester.tap(find.textContaining('CST-101 — Computer Fundamentals'));

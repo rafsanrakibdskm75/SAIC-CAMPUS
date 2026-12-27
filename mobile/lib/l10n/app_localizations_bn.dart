@@ -154,6 +154,12 @@ class AppLocalizationsBn extends AppLocalizations {
   String get materialsTabLabel => 'উপকরণ';
 
   @override
+  String get academicsTabLabel => 'একাডেমিকস';
+
+  @override
+  String get settingsTabLabel => 'সেটিংস';
+
+  @override
   String get noticesTabLabel => 'নোটিশ';
 
   @override

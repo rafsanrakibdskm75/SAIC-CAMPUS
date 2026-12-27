@@ -46,6 +46,8 @@
   "homeTabLabel": "হোম",
   "routineTabLabel": "রুটিন",
   "materialsTabLabel": "উপকরণ",
+  "academicsTabLabel": "একাডেমিকস",
+  "settingsTabLabel": "সেটিংস",
   "noticesTabLabel": "নোটিশ",
   "classesTabLabel": "আমার ক্লাস",
   "profileTabLabel": "প্রোফাইল",

@@ -42,13 +42,13 @@ void main() {
     final light = SaicTheme.light().colorScheme;
     final dark = SaicTheme.dark().colorScheme;
 
-    expect(light.primary, SaicPalette.brandGreen);
-    expect(light.secondary, SaicPalette.brandOrange);
+    expect(light.primary, SaicPalette.skyPrimary);
+    expect(light.secondary, SaicPalette.emerald);
     expect(light.surface, SaicSurfaceColors.lightContent);
     expect(dark.primary, SaicPalette.darkBlue);
-    expect(dark.secondary, SaicPalette.darkAmber);
+    expect(dark.secondary, const Color(0xFF34D399));
     expect(dark.surface, SaicSurfaceColors.darkContent);
-    expect(SaicSurfaceColors.darkPage, const Color(0xFF0D131D));
+    expect(SaicSurfaceColors.darkPage, const Color(0xFF0C1422));
   });
 
   testWidgets('semantic warning and success colors adapt to dark mode', (

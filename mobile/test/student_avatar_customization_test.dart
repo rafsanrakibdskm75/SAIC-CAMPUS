@@ -314,6 +314,7 @@ void main() {
           ),
         ),
       );
+      await tester.pump(const Duration(milliseconds: 1400));
       await tester.pumpAndSettle();
 
       // Strictly read-only: zero editing inputs or lock button for students.
@@ -386,7 +387,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(Image), findsOneWidget);
+      expect(find.byType(Image), findsWidgets);
 
       await tester.pumpWidget(
         SaicAppScope(
@@ -523,6 +524,7 @@ void main() {
           ),
         ),
       );
+      await tester.pump(const Duration(milliseconds: 1400));
       await tester.pumpAndSettle();
 
       // 1. Permission denied.

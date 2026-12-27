@@ -7,23 +7,23 @@ abstract final class SaicTheme {
   static ThemeData light() {
     final colorScheme =
         ColorScheme.fromSeed(
-          seedColor: SaicPalette.brandNavy,
+          seedColor: SaicPalette.skyPrimary,
           brightness: Brightness.light,
         ).copyWith(
-          primary: SaicPalette.brandNavy,
+          primary: SaicPalette.skyPrimary,
           onPrimary: Colors.white,
-          primaryContainer: SaicPalette.brandNavySoft,
-          onPrimaryContainer: SaicPalette.brandNavyDark,
-          secondary: SaicPalette.brandOrange,
-          onSecondary: SaicPalette.charcoal,
-          tertiary: SaicPalette.brandNavyWave,
+          primaryContainer: SaicPalette.skySoft,
+          onPrimaryContainer: SaicPalette.skyDeep,
+          secondary: SaicPalette.emerald,
+          onSecondary: Colors.white,
+          tertiary: SaicPalette.violet,
           onTertiary: Colors.white,
           surface: SaicSurfaceColors.lightContent,
-          onSurface: SaicPalette.charcoal,
-          onSurfaceVariant: SaicPalette.neutralGray,
-          outline: const Color(0xFF8A99AE),
-          outlineVariant: SaicPalette.lightBorder,
-          error: const Color(0xFFB3261E),
+          onSurface: SaicPalette.inkPrimary,
+          onSurfaceVariant: SaicPalette.inkMuted,
+          outline: const Color(0xFF94A6C1),
+          outlineVariant: SaicPalette.iceBorder,
+          error: const Color(0xFFD92D20),
           onError: Colors.white,
         );
 
@@ -33,61 +33,64 @@ abstract final class SaicTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: SaicSurfaceColors.lightPage,
       appBarTheme: const AppBarTheme(
-        backgroundColor: SaicPalette.brandGreenDark,
-        foregroundColor: Colors.white,
+        backgroundColor: SaicSurfaceColors.lightPage,
+        foregroundColor: SaicPalette.inkPrimary,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        centerTitle: false,
-        toolbarHeight: SaicLayout.compactHeader,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+        centerTitle: true,
+        toolbarHeight: 60,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+          statusBarBrightness: Brightness.light,
         ),
-        systemOverlayStyle: SystemUiOverlayStyle.light,
         titleTextStyle: TextStyle(
-          color: Colors.white,
+          color: SaicPalette.inkPrimary,
           fontSize: 18,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
         ),
       ),
       cardTheme: CardThemeData(
         color: SaicSurfaceColors.lightContent,
         surfaceTintColor: Colors.transparent,
         elevation: 2,
-        shadowColor: SaicPalette.charcoal.withValues(alpha: .06),
+        shadowColor: SaicPalette.skyPrimary.withValues(alpha: .06),
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(SaicRadius.lg),
-          side: const BorderSide(color: SaicPalette.lightBorder),
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: SaicPalette.iceBorder),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: SaicSurfaceColors.lightContent,
-        labelStyle: const TextStyle(color: SaicPalette.neutralGray),
-        hintStyle: const TextStyle(color: Color(0xFF68736C)),
+        labelStyle: const TextStyle(color: SaicPalette.inkMuted),
+        hintStyle: const TextStyle(color: Color(0xFF7B8CA6)),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(SaicRadius.md),
-          borderSide: const BorderSide(color: SaicPalette.lightBorder),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: SaicPalette.iceBorder),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(SaicRadius.md),
-          borderSide: const BorderSide(color: SaicPalette.lightBorder),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: SaicPalette.iceBorder),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(SaicRadius.md),
+          borderRadius: BorderRadius.circular(14),
           borderSide: const BorderSide(
-            color: SaicPalette.brandGreen,
-            width: 1.5,
+            color: SaicPalette.skyPrimary,
+            width: 1.6,
           ),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(SaicRadius.md),
-          borderSide: const BorderSide(color: Color(0xFFB3261E)),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0xFFD92D20)),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(SaicRadius.md),
-          borderSide: const BorderSide(color: Color(0xFFB3261E), width: 1.5),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0xFFD92D20), width: 1.6),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: SaicSpacing.md,
@@ -97,44 +100,44 @@ abstract final class SaicTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, 50),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(SaicRadius.md),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 48),
-          foregroundColor: SaicPalette.brandGreenDark,
-          side: const BorderSide(color: SaicPalette.lightBorder),
+          foregroundColor: SaicPalette.skyPrimary,
+          side: const BorderSide(color: SaicPalette.iceBorder),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(SaicRadius.md),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         elevation: 0,
         backgroundColor: SaicSurfaceColors.lightContent,
-        indicatorColor: SaicPalette.brandGreenDark,
+        indicatorColor: SaicPalette.skySoft,
         indicatorShape: const StadiumBorder(),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return const IconThemeData(color: Colors.white, size: 22);
+            return const IconThemeData(color: SaicPalette.skyPrimary, size: 22);
           }
-          return const IconThemeData(color: SaicPalette.charcoal, size: 22);
+          return const IconThemeData(color: SaicPalette.inkMuted, size: 22);
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return const TextStyle(
-              color: SaicPalette.brandGreenDark,
+              color: SaicPalette.skyPrimary,
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
             );
           }
           return const TextStyle(
-            color: SaicPalette.charcoal,
+            color: SaicPalette.inkMuted,
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
           );
@@ -142,16 +145,16 @@ abstract final class SaicTheme {
       ),
       navigationRailTheme: const NavigationRailThemeData(
         backgroundColor: SaicSurfaceColors.lightPage,
-        indicatorColor: SaicPalette.brandGreenDark,
+        indicatorColor: SaicPalette.skySoft,
         indicatorShape: StadiumBorder(),
-        selectedIconTheme: IconThemeData(color: Colors.white),
-        unselectedIconTheme: IconThemeData(color: SaicPalette.neutralGray),
+        selectedIconTheme: IconThemeData(color: SaicPalette.skyPrimary),
+        unselectedIconTheme: IconThemeData(color: SaicPalette.inkMuted),
         selectedLabelTextStyle: TextStyle(
-          color: SaicPalette.brandGreenDark,
+          color: SaicPalette.skyPrimary,
           fontWeight: FontWeight.w700,
         ),
       ),
-      dividerColor: SaicPalette.lightBorder,
+      dividerColor: SaicPalette.iceBorder,
       dialogTheme: DialogThemeData(
         backgroundColor: SaicSurfaceColors.lightContent,
         surfaceTintColor: Colors.transparent,
@@ -178,22 +181,22 @@ abstract final class SaicTheme {
   static ThemeData dark() {
     final colorScheme =
         ColorScheme.fromSeed(
-          seedColor: SaicPalette.sage,
+          seedColor: SaicPalette.skyPrimary,
           brightness: Brightness.dark,
         ).copyWith(
           primary: SaicPalette.darkBlue,
-          onPrimary: const Color(0xFF071523),
-          primaryContainer: const Color(0xFF183956),
+          onPrimary: const Color(0xFF061529),
+          primaryContainer: const Color(0xFF1A355B),
           onPrimaryContainer: const Color(0xFFD6E8FF),
-          secondary: SaicPalette.darkAmber,
-          onSecondary: const Color(0xFF2B1900),
-          tertiary: const Color(0xFF9CC6FF),
-          onTertiary: const Color(0xFF102B49),
+          secondary: const Color(0xFF34D399),
+          onSecondary: const Color(0xFF04261B),
+          tertiary: const Color(0xFFA78BFA),
+          onTertiary: const Color(0xFF1B103A),
           surface: SaicSurfaceColors.darkContent,
           onSurface: const Color(0xFFF3F6FA),
-          onSurfaceVariant: const Color(0xFFB5BFCC),
-          outline: const Color(0xFF7D8998),
-          outlineVariant: const Color(0xFF3C4653),
+          onSurfaceVariant: const Color(0xFFAEBBD0),
+          outline: const Color(0xFF6B7B93),
+          outlineVariant: const Color(0xFF283750),
           error: const Color(0xFFFFB4AB),
           onError: const Color(0xFF690005),
         );
@@ -204,15 +207,25 @@ abstract final class SaicTheme {
       colorScheme: colorScheme,
       scaffoldBackgroundColor: SaicSurfaceColors.darkPage,
       appBarTheme: const AppBarTheme(
-        backgroundColor: SaicPalette.darkHeader,
+        backgroundColor: SaicSurfaceColors.darkPage,
         foregroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        toolbarHeight: SaicLayout.compactHeader,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        toolbarHeight: 60,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.light,
+          statusBarBrightness: Brightness.dark,
         ),
-        systemOverlayStyle: SystemUiOverlayStyle.light,
+        titleTextStyle: TextStyle(
+          color: Colors.white,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+        ),
       ),
       cardTheme: CardThemeData(
         color: colorScheme.surface,
@@ -220,7 +233,7 @@ abstract final class SaicTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(SaicRadius.lg),
+          borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: colorScheme.outlineVariant),
         ),
       ),

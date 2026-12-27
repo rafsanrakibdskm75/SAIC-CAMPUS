@@ -40,34 +40,31 @@ class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   @override
-  Size get preferredSize => const Size.fromHeight(SaicLayout.dashboardHeader);
+  Size get preferredSize => const Size.fromHeight(64);
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
+    final bgColor = isDark
+        ? SaicSurfaceColors.darkPage
+        : SaicSurfaceColors.lightPage;
 
     return AppBar(
-      toolbarHeight: SaicLayout.dashboardHeader,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
-      ),
-      systemOverlayStyle: SystemUiOverlayStyle.light,
-      flexibleSpace: RepaintBoundary(
-        child: ValueListenableBuilder<double>(
-          valueListenable: SaicScrollMotion.progress,
-          builder: (context, progress, _) => CustomPaint(
-            painter: SaicHeaderVectorPainter(
-              progress: progress,
-              dark: isDark,
-              surfaceColor: isDark
-                  ? SaicSurfaceColors.darkPage
-                  : SaicSurfaceColors.lightPage,
-            ),
-            child: const SizedBox.expand(),
-          ),
-        ),
-      ),
+      toolbarHeight: 64,
+      backgroundColor: bgColor,
+      foregroundColor: scheme.onSurface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      systemOverlayStyle:
+          (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+              .copyWith(
+                statusBarColor: Colors.transparent,
+                systemNavigationBarColor: Colors.transparent,
+              ),
       title: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -77,9 +74,9 @@ class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              color: Colors.white,
+              color: scheme.onSurface,
               fontWeight: FontWeight.w800,
-              letterSpacing: -0.2,
+              letterSpacing: -0.3,
             ),
           ),
           if (fullName != null && fullName!.isNotEmpty)
@@ -87,8 +84,10 @@ class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
               fullName!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: Colors.white.withValues(alpha: .84)),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+              ),
             ),
         ],
       ),
@@ -113,9 +112,7 @@ class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
                     child: Icon(
                       Icons.notifications_none_rounded,
                       size: 21,
-                      color: isDark
-                          ? SaicPalette.darkHeader
-                          : SaicPalette.brandGreenDark,
+                      color: scheme.onSurface,
                     ),
                   ),
                 ),
@@ -131,9 +128,7 @@ class SaicPortalAppBar extends StatelessWidget implements PreferredSizeWidget {
               child: _HeaderAvatar(
                 avatarUrl: avatarUrl,
                 initials: _initials(fullName),
-                textColor: isDark
-                    ? SaicPalette.darkHeader
-                    : SaicPalette.brandGreenDark,
+                textColor: scheme.primary,
               ),
             ),
           ),
@@ -352,7 +347,7 @@ class SaicPageAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.title,
     this.leading,
     this.actions = const <Widget>[],
-    this.centerTitle = false,
+    this.centerTitle = true,
     this.automaticallyImplyLeading = true,
   });
 
@@ -363,39 +358,59 @@ class SaicPageAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool automaticallyImplyLeading;
 
   @override
-  Size get preferredSize => const Size.fromHeight(SaicLayout.compactHeader);
+  Size get preferredSize => const Size.fromHeight(60);
 
   @override
-  Widget build(BuildContext context) => AppBar(
-    toolbarHeight: SaicLayout.compactHeader,
-    title: DefaultTextStyle.merge(
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      child: title,
-    ),
-    leading: leading,
-    actions: actions,
-    centerTitle: centerTitle,
-    automaticallyImplyLeading: automaticallyImplyLeading,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-    ),
-    systemOverlayStyle: SystemUiOverlayStyle.light,
-    flexibleSpace: RepaintBoundary(
-      child: ValueListenableBuilder<double>(
-        valueListenable: SaicScrollMotion.progress,
-        builder: (context, progress, _) => CustomPaint(
-          painter: SaicHeaderVectorPainter(
-            compact: true,
-            progress: progress,
-            dark: Theme.of(context).brightness == Brightness.dark,
-            surfaceColor: Theme.of(context).colorScheme.surface,
-          ),
-          child: const SizedBox.expand(),
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
+    final canPop = Navigator.of(context).canPop();
+    final effectiveLeading =
+        leading ??
+        (automaticallyImplyLeading && canPop
+            ? IconButton(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  size: 20,
+                  color: scheme.onSurface,
+                ),
+              )
+            : null);
+
+    return AppBar(
+      toolbarHeight: 60,
+      backgroundColor: isDark
+          ? SaicSurfaceColors.darkPage
+          : SaicSurfaceColors.lightPage,
+      foregroundColor: scheme.onSurface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      title: DefaultTextStyle.merge(
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: scheme.onSurface,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
         ),
+        child: title,
       ),
-    ),
-  );
+      leading: effectiveLeading,
+      actions: actions,
+      centerTitle: actions.isEmpty ? centerTitle : false,
+      automaticallyImplyLeading: automaticallyImplyLeading,
+      systemOverlayStyle:
+          (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+              .copyWith(
+                statusBarColor: Colors.transparent,
+                systemNavigationBarColor: Colors.transparent,
+              ),
+    );
+  }
 }
 
 abstract final class SaicScrollMotion {
@@ -632,13 +647,17 @@ class _CircleHeaderButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: Colors.white,
-        shape: const CircleBorder(),
-        elevation: 2,
-        shadowColor: Colors.black.withValues(alpha: .18),
+        color: isDark ? SaicSurfaceColors.darkContent : Colors.white,
+        shape: CircleBorder(
+          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.8)),
+        ),
+        elevation: isDark ? 0 : 1,
+        shadowColor: SaicPalette.skyPrimary.withValues(alpha: .10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onPressed,

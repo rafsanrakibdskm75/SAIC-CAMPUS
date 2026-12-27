@@ -2,12 +2,21 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#0C2348" />
+            <solid android:color="#0A6BE0" />
         </shape>
     </item>
     <item
-        android:width="118dp"
-        android:height="118dp"
+        android:width="104dp"
+        android:height="104dp"
+        android:gravity="center">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFFFFF" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <item
+        android:width="84dp"
+        android:height="84dp"
         android:gravity="center">
         <bitmap
             android:gravity="fill"

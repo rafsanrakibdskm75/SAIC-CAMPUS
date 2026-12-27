@@ -393,13 +393,16 @@ Future<void> _signInWithScenario(
       child: const SaicCampusApp(),
     ),
   );
-  final loginFields = find.byType(TextField);
-  for (var frame = 0; frame < 40 && loginFields.evaluate().isEmpty; frame++) {
+  final emailPill = find.text('Sign in with Email / ID');
+  for (var frame = 0; frame < 40 && emailPill.evaluate().isEmpty; frame++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
-  expect(loginFields, findsWidgets);
+  expect(emailPill, findsOneWidget);
+  await tester.tap(emailPill);
+  await tester.pumpAndSettle();
 
   final fields = find.byType(TextField);
+  expect(fields, findsWidgets);
   await tester.enterText(fields.at(0), 'user@saic.edu.example');
   await tester.enterText(fields.at(1), 'Password123!');
   await tester.tap(find.byType(FilledButton));
@@ -466,9 +469,9 @@ void main() {
         _MockAuthRepository(scenario: 'teacher'),
       );
 
-      expect(find.text('Teacher Portal'), findsOneWidget);
-      expect(find.text('Assigned Classes'), findsOneWidget);
-      expect(find.textContaining('CST-101'), findsOneWidget);
+      expect(find.text('My Classes'), findsWidgets);
+      expect(find.text("Today's Teaching Schedule"), findsOneWidget);
+      expect(find.text('Faculty Teacher'), findsOneWidget);
     },
   );
 
